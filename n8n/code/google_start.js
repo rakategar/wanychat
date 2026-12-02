@@ -6,6 +6,14 @@ const state = $input.first().json.state;
 if (!s.google_client_id) {
   return [{ json: { location: base + '/#/login?error=' + encodeURIComponent('Login Google belum diaktifkan admin.'), cookie: 'wany_gstate=; Path=/webhook; Max-Age=0' } }];
 }
+// Google menolak OAuth di WebView aplikasi (403 disallowed_useragent) dan user terjebak di halaman error Google.
+// Kembalikan ke halaman masuk dengan penjelasan. Daftar UA sama dengan web/src/inapp.ts.
+const ua = String((($('Webhook Google').first().json.headers) || {})['user-agent'] || '');
+const inApp = /Instagram/i.test(ua) ? 'Instagram' : /musical_ly|BytedanceWebview|TikTok/i.test(ua) ? 'TikTok'
+  : /FBAN|FBAV|FB_IAB/.test(ua) ? 'Facebook' : /\bLine\//.test(ua) ? 'LINE' : /Android.*; wv\)/.test(ua) ? 'aplikasi' : '';
+if (inApp) {
+  return [{ json: { location: base + '/#/login?error=' + encodeURIComponent('Login Google tidak bisa di browser bawaan ' + inApp + '. Daftar/masuk pakai email, atau buka Wanychat di Chrome/Safari.'), cookie: 'wany_gstate=; Path=/webhook; Max-Age=0' } }];
+}
 const params = {
   client_id: s.google_client_id,
   redirect_uri: base + '/webhook/wany-google-cb',

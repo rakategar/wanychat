@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { api, connectUrl, type Me, type Onboarding as Ob, type User } from '../api'
 import { Brand, Spinner, useToast } from '../components/ui'
 import { ChannelLogo } from '../components/Connect'
+import { inAppBrowser } from '../inapp'
 import { loadPublicCatalog, planFeatures, rupiahShort, type Plan } from '../plans'
 
 // Onboarding user baru: pilih kanal pertama (atau lihat-lihat dulu) -> untuk siapa -> tahu dari mana -> pilih paket.
@@ -63,6 +64,7 @@ export default function Onboarding({ me, onUser, onDone }: { me: Me; onUser: (u:
 
   const side = SIDE[step]
   const linked = me.accounts.length > 0
+  const inApp = inAppBrowser()
 
   return (
     <div className="auth onboarding">
@@ -86,6 +88,17 @@ export default function Onboarding({ me, onUser, onDone }: { me: Me; onUser: (u:
             <>
               <h1 className="auth-title">Hubungkan akun pertamamu</h1>
               {linked && <div className="callout yellow">Sudah terhubung: {me.accounts.map((a) => '@' + a.username).join(', ')}. Kamu bisa lanjut.</div>}
+              {/* Kembali dari halaman izin tanpa callback (tombol kembali / halaman error Instagram): jelaskan penyebab umum */}
+              {!linked && !error && !connected && (ob.channel === 'instagram' || ob.channel === 'tiktok') && (
+                <div className="callout yellow" role="status">
+                  <b>{ob.channel === 'tiktok' ? 'TikTok' : 'Instagram'} belum terhubung.</b>{' '}
+                  {ob.channel === 'instagram'
+                    ? 'Pastikan akunmu Profesional (Instagram → Pengaturan → Jenis akun → Kreator/Bisnis), lalu coba lagi dan tekan "Izinkan" sampai kembali ke halaman ini.'
+                    : 'Coba lagi dan tekan "Izinkan" sampai kembali ke halaman ini.'}
+                  {inApp && ` Kalau gagal di browser bawaan ${inApp}, buka Wanychat di Chrome/Safari.`}
+                  {' '}Masih gagal? Email <a href="mailto:contact@remot.in">contact@remot.in</a>, atau lanjut lihat-lihat dulu.
+                </div>
+              )}
               <ChannelCard icon={<ChannelLogo type="instagram" size={44} />} title="Instagram" desc="Balas komentar jadi DM otomatis, tombol, follow-up, dan balasan AI." busy={busy === 'instagram'}
                 onClick={() => run('instagram', async () => { await save({ channel: 'instagram', step: 'channel' }); window.location.href = connectUrl('instagram', 'onboarding') })} />
               <ChannelCard icon={<ChannelLogo type="tiktok" size={44} />} title="TikTok" desc="Kelola komentar video TikTok: balas dan sembunyikan spam dari satu tempat." busy={busy === 'tiktok'}
