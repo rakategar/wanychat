@@ -262,29 +262,22 @@ function PhoneScreen({ scene }: { scene: Scene }) {
 
 /* -------------------------------------------------------------- sections */
 
-/* ------------------------------------------------------------------ hero */
-
-// Simulasi yang melayang di atas HP: komentar masuk, dibalas otomatis, lalu uang masuk.
-// Nama dan nominal hanya contoh (ditandai di bawah foto).
+// Simulasi yang melayang di atas HP pria tidur: komentar masuk, dibalas otomatis, lalu uang masuk.
+// Nama dan nominal hanya contoh (ditandai di hero).
 type Ev = { k: 'cm' | 'bot' | 'pay'; app: string; t: string; s: string; av?: string }
-const NIGHT_FEED: Ev[] = [
-  { k: 'cm', app: 'Instagram', av: '/lp/av/2.webp', t: 'nadia.r berkomentar', s: '"harga kak?"' },
-  { k: 'bot', app: 'Wanychat', t: 'Dibalas otomatis, 3 detik', s: 'DM katalog + harga terkirim ke nadia.r' },
+const HERO_FEED: Ev[] = [
+  { k: 'cm', app: 'Instagram', av: '/lp/av/2.webp', t: 'nadia.r berkomentar', s: 'harga kak?' },
+  { k: 'bot', app: 'Wanychat', t: 'Dibalas otomatis · 3 detik', s: 'Katalog + daftar harga terkirim ke DM' },
   { k: 'pay', app: 'm-Banking', t: 'Uang masuk Rp 149.000', s: 'Transfer dari NADIA R' },
-  { k: 'cm', app: 'Instagram', av: '/lp/av/4.webp', t: 'dimas.k mengirim DM', s: '"size L masih ada?"' },
-  { k: 'bot', app: 'Wanychat', t: 'Dijawab AI, 2 detik', s: '"Masih ada, kak. Ini link checkout-nya"' },
+  { k: 'cm', app: 'Instagram', av: '/lp/av/4.webp', t: 'dimas.k mengirim DM', s: 'size L masih ada?' },
+  { k: 'bot', app: 'Wanychat', t: 'Dijawab AI · 2 detik', s: 'Masih ada, kak. Ini link checkout-nya' },
   { k: 'pay', app: 'm-Banking', t: 'Uang masuk Rp 89.000', s: 'Transfer dari DIMAS K' },
-  { k: 'cm', app: 'Instagram', av: '/lp/av/3.webp', t: 'tika.w berkomentar di reels', s: '"mau 2 ya kak"' },
-  { k: 'bot', app: 'Wanychat', t: 'Dibalas otomatis, 4 detik', s: 'Link pesanan 2 pcs terkirim ke tika.w' },
+  { k: 'cm', app: 'Instagram', av: '/lp/av/3.webp', t: 'tika.w berkomentar di reels', s: 'mau 2 ya kak' },
+  { k: 'bot', app: 'Wanychat', t: 'Dibalas otomatis · 4 detik', s: 'Link pesanan 2 pcs terkirim' },
   { k: 'pay', app: 'm-Banking', t: 'Uang masuk Rp 238.000', s: 'Transfer dari TIKA W' },
 ]
-const SLOT = [{ y: 0, s: 1, o: 1 }, { y: -82, s: 0.97, o: 1 }, { y: -104, s: 0.9, o: 0.42 }, { y: -116, s: 0.84, o: 0 }]
-
-function NotifIcon({ e }: { e: Ev }) {
-  if (e.k === 'cm') return <span className="ic"><img src={e.av} alt="" /></span>
-  if (e.k === 'bot') return <span className="ic"><img src="/brand/wanychat.png" alt="" /></span>
-  return <span className="ic rp">Rp</span>
-}
+// Posisi kartu: 0 = terbaru (paling bawah, dekat HP), lalu naik dan memudar
+const SLOT = [{ y: 0, s: 1, o: 1 }, { y: -76, s: 0.97, o: 1 }, { y: -96, s: 0.9, o: 0.4 }, { y: -108, s: 0.84, o: 0 }]
 
 function Hero({ signedIn }: { signedIn: boolean }) {
   const [n, setN] = useState(2)
@@ -294,127 +287,78 @@ function Hero({ signedIn }: { signedIn: boolean }) {
     return () => clearInterval(t)
   }, [])
   const shown = [n - 3, n - 2, n - 1, n].filter((x) => x >= 0)
-  const min = 14 + (n - 2) * 3
-  const clock = `0${2 + Math.floor(min / 60) % 4}.${String(min % 60).padStart(2, '0')}`
   return (
-    <section className="hero" data-nav="ink">
-      <div className="stars" aria-hidden />
-      <div className="lp-wrap hero-in">
-        <div className="hero-copy">
-          <span className="eyebrow"><i />Instagram &amp; TikTok, 24 jam</span>
-          <h1 className="display">
-            <span className="ln"><span>Kamu tidur,</span></span>
-            <span className="ln"><span>Wanychat tetap</span></span>
-            <span className="ln"><span><mark>jualan.</mark></span></span>
-          </h1>
-          <p className="lp-sub">Komentar dan DM Instagram serta komentar TikTok dibalas otomatis, lengkap dengan link katalog dan checkout. Mulai Rp 0, bayar dalam Rupiah.</p>
-          <div className="hero-cta">
-            <a className="pill pink" href={signedIn ? '#/dashboard' : '#/register'}>{signedIn ? 'Buka dasbor' : 'Coba gratis 14 hari'} <Icon name="arrow" size={16} /></a>
-            <a className="pill ghost" href="#cara-kerja">Lihat cara kerja</a>
-          </div>
-          <div className="hero-trust">
-            <span><img src="/brand/instagram.png" alt="" />API resmi Meta</span>
-            <span><img src="/brand/tiktok.png" alt="" />API resmi TikTok</span>
-            <span><Icon name="shield" size={15} />Tanpa password akunmu</span>
-          </div>
+    <section className="hero" data-nav="photo">
+      <div className="hero-stage">
+        <picture className="hero-photo">
+          <source media="(max-width: 860px)" srcSet="/lp/hero-tidur-m.webp" />
+          <img src="/lp/hero-tidur.webp" alt="Pemilik toko tidur nyenyak, HP di meja samping tetap menerima pesanan" {...{ fetchpriority: 'high' }} />
+        </picture>
+        <div className="notifs" aria-hidden>
+          {shown.map((idx) => {
+            const e = HERO_FEED[idx % HERO_FEED.length]
+            const sl = SLOT[n - idx]
+            return (
+              <div key={idx} className={'nt ' + e.k + ' s' + (n - idx)} style={{ '--y': sl.y + 'px', '--s': sl.s, '--o': sl.o } as CSSProperties}>
+                <span className="ic">{e.k === 'pay' ? 'Rp' : <img src={e.k === 'cm' ? e.av : '/brand/wanychat.png'} alt="" />}</span>
+                <span className="bd"><span className="hd"><span>{e.app}</span><span>sekarang</span></span><b>{e.t}</b><span className="tx">{e.s}</span></span>
+              </div>
+            )
+          })}
         </div>
-        <div className="hero-win">
-          <div className="hero-frame">
-            <picture>
-              <source media="(max-width: 700px)" srcSet="/lp/malam-m.webp" />
-              <img src="/lp/malam.webp" width={1116} height={866} alt="Pemilik toko tidur nyenyak, HP di meja samping tetap menerima pesanan" {...{ fetchpriority: 'high' }} />
-            </picture>
-            <span className="zz" aria-hidden><i>z</i><i>z</i><i>z</i></span>
-            <span className="hero-clock" aria-hidden><Icon name="clock" size={13} />{clock}<b>Mode tidur</b></span>
-            <span className="ph-glow" key={'g' + n} aria-hidden />
-          </div>
-          <div className="notifs" aria-hidden>
-            {shown.map((idx) => {
-              const e = NIGHT_FEED[idx % NIGHT_FEED.length]
-              const sl = SLOT[n - idx]
-              return (
-                <div key={idx} className={'nt ' + e.k} style={{ '--y': sl.y + 'px', '--s': sl.s, '--o': sl.o } as CSSProperties}>
-                  <NotifIcon e={e} />
-                  <span className="bd"><span className="hd"><span>{e.app}</span><span>sekarang</span></span><b>{e.t}</b><span className="tx">{e.s}</span></span>
-                </div>
-              )
-            })}
-          </div>
-          <p className="hero-note label">Simulasi tampilan. Nama dan nominal hanya contoh.</p>
+        <span className="hero-sim label">Simulasi · nama dan nominal contoh</span>
+      </div>
+      <div className="hero-copy">
+        <h1 className="display">
+          <span className="ln"><span>Kamu tidur,</span></span>
+          <span className="ln"><span><mark>DM tetap dibalas</mark>,</span></span>
+          <span className="ln"><span>pesanan tetap masuk.</span></span>
+        </h1>
+        <p className="lp-sub">Balas komentar dan DM Instagram serta komentar TikTok otomatis, 24 jam. Mulai Rp 0, bayar dalam Rupiah.</p>
+        <div className="hero-cta">
+          <a className="pill pink" href={signedIn ? '#/dashboard' : '#/register'}>{signedIn ? 'Buka dasbor' : 'Coba gratis 14 hari'} <Icon name="arrow" size={16} /></a>
+          <a className="pill white" href="#cara-kerja">Lihat cara kerja</a>
         </div>
       </div>
+      <div className="hero-trust label">
+        <span><img src="/brand/instagram.png" alt="" />API resmi Meta</span>
+        <span><img src="/brand/tiktok.png" alt="" />API resmi TikTok</span>
+        <span><Icon name="shield" size={16} />Tanpa password akunmu</span>
+      </div>
+      <a className="hero-arrow" href="#contoh" aria-label="Gulir ke bawah"><Icon name="down" size={18} /></a>
     </section>
   )
 }
 
-/* -------------------------------------------------- pita keyword (marquee) */
+const STRIP = [
+  { img: '/lp/toko.webp', who: 'Toko fashion', c: 'Komentar "size" dijawab tabel ukuran' },
+  { img: '/lp/kuliner.webp', who: 'Kuliner', c: 'Komentar "menu" dapat link pesan antar' },
+  { img: '/lp/kreator.webp', who: 'Kreator', c: 'Komentar "mau" dapat link e-book' },
+  { img: '/lp/live.webp', who: 'Live shopping', c: 'Komentar "keranjang" dapat link checkout' },
+  { img: '/lp/cs.webp', who: 'Layanan jasa', c: 'Komentar "jadwal" dapat form booking' },
+  { img: '/lp/pemilik.webp', who: 'Toko offline', c: 'Komentar "lokasi" dapat titik Maps' },
+]
 
-const TAPE_A = [['harga', 'DM katalog'], ['size', 'tabel ukuran'], ['menu', 'link pesan antar'], ['mau', 'link e-book'], ['lokasi', 'titik Maps']]
-const TAPE_B = [['keranjang', 'link checkout'], ['jadwal', 'form booking'], ['promo', 'kode diskon'], ['ongkir', 'cek ongkir'], ['ready?', 'stok terbaru']]
-
-function Tapes() {
-  const row = (xs: string[][]) => xs.map(([k, v]) => (
-    <span className="tp" key={k}><span className="kw">{k}</span><Icon name="arrow" size={18} stroke={2.4} />{v}<span className="sp">&#10022;</span></span>
+function ExampleStrip() {
+  const row = STRIP.map((s) => (
+    <div className="strip-item" key={s.c}>
+      <img src={s.img} alt="" loading="lazy" />
+      <div><span className="who label">{s.who}</span><div style={{ marginTop: 6, fontWeight: 500 }}>{s.c}</div></div>
+    </div>
   ))
   return (
-    <section className="tapes" id="contoh" data-nav="cream" aria-label="Contoh keyword dan balasan">
-      <div className="tape a"><div className="marquee">{row(TAPE_A)}{row(TAPE_A)}{row(TAPE_A)}{row(TAPE_A)}</div></div>
-      <div className="tape b"><div className="marquee rev">{row(TAPE_B)}{row(TAPE_B)}{row(TAPE_B)}{row(TAPE_B)}</div></div>
+    <section className="strip" id="contoh" data-nav="white">
+      <div className="strip-head"><span className="live" aria-hidden />Contoh automasi yang bisa kamu pasang hari ini</div>
+      <div className="strip-track"><div className="marquee slow">{row}{row}</div></div>
     </section>
   )
 }
-
-/* ------------------------------------- kalimat yang menyala saat di-scroll */
-
-const INTRO = 'Setiap komentar adalah *calon pembeli.* Wanychat membalasnya saat kamu sibuk, tidur, atau sedang live, jadi *tidak ada* yang menunggu sampai besok.'
-
-function ScrollWords() {
-  const ref = useRef<HTMLParagraphElement>(null)
-  const [p, setP] = useState(0)
-  useEffect(() => {
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) { setP(1); return }
-    let raf = 0
-    const tick = () => {
-      raf = 0
-      const el = ref.current
-      if (!el) return
-      const r = el.getBoundingClientRect()
-      const vh = window.innerHeight
-      setP(range((vh - r.top) / (vh * 0.55 + r.height), 0.12, 0.95))
-    }
-    const on = () => { if (!raf) raf = requestAnimationFrame(tick) }
-    tick()
-    window.addEventListener('scroll', on, { passive: true })
-    window.addEventListener('resize', on)
-    return () => { window.removeEventListener('scroll', on); window.removeEventListener('resize', on); cancelAnimationFrame(raf) }
-  }, [])
-  let hl = false
-  const words = INTRO.split(' ').map((w) => {
-    const start = w.startsWith('*')
-    if (start) hl = true
-    const item = { w: w.replace(/\*/g, ''), hl }
-    if (w.endsWith('*')) hl = false
-    return item
-  })
-  return (
-    <section className="sec intro" data-nav="cream">
-      <div className="lp-wrap center">
-        <span className="kicker">Kenapa otomatis</span>
-        <p className="words" ref={ref}>
-          {words.map((x, i) => <span key={i} className={'w' + (x.hl ? ' hl' : '') + (i / words.length < p ? ' on' : '')}>{x.w} </span>)}
-        </p>
-      </div>
-    </section>
-  )
-}
-
-/* ---------------------------------------------------- cara kerja (sticky) */
 
 const STEPS = [
-  { scene: 'comment' as Scene, c: 'var(--pink)', cap: 'Komentar masuk', h: 'Seseorang komentar "harga"', p: 'Di post, reels, atau video TikTok mana pun yang kamu pilih. Wanychat mengenali keyword-nya dalam hitungan detik.' },
-  { scene: 'reply' as Scene, c: 'var(--sun)', cap: 'Balasan publik', h: 'Komentarnya dibalas', p: 'Balasan publik dipilih acak dari beberapa variasi, jadi kolom komentar tetap terlihat natural dan ramai.' },
-  { scene: 'dm' as Scene, c: 'var(--lilac)', cap: 'DM dengan tombol', h: 'DM berisi tombol terkirim', p: 'Pesan pertama sesuai aturan Instagram: satu DM per komentar, lengkap dengan tombol yang membuka percakapan.' },
-  { scene: 'link' as Scene, c: 'var(--mint)', cap: 'Link + follow-up', h: 'Link terkirim, follow-up dijadwalkan', p: 'Begitu tombol ditekan, katalog atau link checkout langsung masuk. Pengingat menyusul beberapa jam kemudian.' },
+  { scene: 'comment' as Scene, cap: 'Komentar masuk', h: 'Seseorang komentar "harga"', p: 'Di post, reels, atau video TikTok mana pun yang kamu pilih. Wanychat mengenali keyword-nya dalam hitungan detik.' },
+  { scene: 'reply' as Scene, cap: 'Balasan publik', h: 'Komentarnya dibalas', p: 'Balasan publik dipilih acak dari beberapa variasi, jadi kolom komentar tetap terlihat natural dan ramai.' },
+  { scene: 'dm' as Scene, cap: 'DM dengan tombol', h: 'DM berisi tombol terkirim', p: 'Pesan pertama sesuai aturan Instagram: satu DM per komentar, lengkap dengan tombol yang membuka percakapan.' },
+  { scene: 'link' as Scene, cap: 'Link + follow-up', h: 'Link terkirim, follow-up dijadwalkan', p: 'Begitu tombol ditekan, katalog atau link checkout langsung masuk. Pengingat menyusul beberapa jam kemudian.' },
 ]
 
 function Story({ signedIn, desktop }: { signedIn: boolean; desktop: boolean }) {
@@ -423,40 +367,31 @@ function Story({ signedIn, desktop }: { signedIn: boolean; desktop: boolean }) {
   const raw = p * STEPS.length
   const i = Math.min(STEPS.length - 1, Math.floor(raw))
   const s = STEPS[i]
-  const cta = <a className="pill ink" href={signedIn ? '#/dashboard' : '#/register'}>Coba alur ini gratis <Icon name="arrow" size={16} /></a>
+  const cta = <a className="pill ink block" href={signedIn ? '#/dashboard' : '#/register'}>Coba alur ini gratis <Icon name="arrow" size={16} /></a>
   return (
-    <section className="story" id="cara-kerja" data-nav="cream">
+    <section className="story" id="cara-kerja" data-nav="sun">
       <div className="story-track only-d" ref={ref}>
         <div className="story-pin">
           <div className="story-left">
-            <span className="kicker">Cara kerja</span>
-            <h2 className="display">Dari komentar ke closing, tanpa kamu buka HP</h2>
-            <div className="rail" style={{ '--fill': Math.min(1, raw / (STEPS.length - 0.5)) } as CSSProperties}>
-              <span className="rail-fill" aria-hidden />
-              <ol>
-              {STEPS.map((st, j) => (
-                <li key={st.h} className={j === i ? 'on' : j < i ? 'done' : ''} style={{ '--c': st.c } as CSSProperties}>
-                  <span className="no">{j < i ? <Icon name="check" size={16} stroke={2.6} /> : j + 1}</span>
-                  <div><b>{st.h}</b><div className="ex"><div><p>{st.p}</p></div></div></div>
-                </li>
-              ))}
-              </ol>
+            <div className="pager" aria-hidden>{STEPS.map((_, j) => <i key={j} className={j === i ? 'on' : ''} />)}</div>
+            <div className="story-text" key={i}>
+              <div className="label" style={{ marginBottom: 18 }}>Langkah {i + 1} dari {STEPS.length}</div>
+              <h2 className="display">{s.h}</h2>
+              <p>{s.p}</p>
             </div>
-            <div>{cta}</div>
+            <div className="story-cta">{cta}</div>
           </div>
-          <div className="story-right dots" style={{ '--c': s.c } as CSSProperties}>
-            <span className="big-no" key={i} aria-hidden>0{i + 1}</span>
+          <div className="story-right grid-bg">
             <PhoneScreen scene={s.scene} />
             <div className="caption-bar"><span>{s.cap}</span><span className="n">{i + 1}/{STEPS.length}</span><span className="prog" style={{ width: (raw >= STEPS.length ? 100 : (raw % 1) * 100) + '%' }} /></div>
           </div>
         </div>
       </div>
       <div className="lp-wrap story-mobile">
-        <div className="center"><span className="kicker">Cara kerja</span></div>
         <h2 className="display lp-h2 center" style={{ marginBottom: 12 }}>Dari komentar ke closing, otomatis</h2>
         {STEPS.map((st, j) => (
           <Reveal as="article" key={st.h} className="story-card">
-            <span className="no" style={{ background: st.c }}>{j + 1}</span>
+            <div className="label">Langkah {j + 1}</div>
             <h3 className="display">{st.h}</h3>
             <p>{st.p}</p>
             <PhoneScreen scene={st.scene} />
@@ -468,104 +403,98 @@ function Story({ signedIn, desktop }: { signedIn: boolean; desktop: boolean }) {
   )
 }
 
-/* ------------------------------------------ semalam: malam berganti pagi */
-
-const LOG = [
-  { h: 22.5, t: '22.30', q: '"harga kak?" di reels terbaru', r: 'DM katalog terkirim' },
-  { h: 23.2, t: '23.12', q: '"ukuran L ready?"', r: 'Link checkout terkirim' },
-  { h: 24.75, t: '00.45', q: '"tokonya di mana?"', r: 'Titik Maps terkirim' },
-  { h: 26.1, t: '02.06', q: '"bisa COD?" lewat DM', r: 'Dijawab AI dari info tokomu' },
-  { h: 27.5, t: '03.30', q: 'Komentar promo judi di TikTok', r: 'Disembunyikan otomatis' },
-  { h: 29.2, t: '05.12', q: 'Belum buka link kemarin', r: 'Follow-up terkirim' },
-  { h: 30.8, t: '06.48', q: '"mau 2 kak"', r: 'Link pesanan terkirim' },
+const PLATFORMS = [
+  { nm: 'Instagram', img: '/brand/instagram.png', p: 'Komentar jadi DM, tombol, balasan AI, follow-up, dan balas DM masuk.', k: 'Komentar · DM · AI' },
+  { nm: 'TikTok', img: '/brand/tiktok.png', p: 'Balas komentar video otomatis dan sembunyikan komentar spam dari satu tempat.', k: 'Komentar · Moderasi' },
+  { nm: 'Posting', icon: true, p: 'Unggah satu konten ke banyak akun Instagram dan TikTok, langsung atau terjadwal.', k: 'Multi-akun · Jadwal' },
 ]
-const NIGHT_RGB = [36, 26, 54]
-const DAWN_RGB = [255, 136, 173]
-const DAY_RGB = [253, 248, 236]
-const mix = (a: number[], b: number[], t: number) => a.map((v, k) => Math.round(v + (b[k] - v) * t))
 
-function LogRow({ e }: { e: typeof LOG[number] }) {
+function PlatformCards() {
   return (
-    <div className="log-row">
-      <time className="label">{e.t}</time>
-      <div><div className="q">{e.q}</div><div className="r"><Icon name="check" size={13} stroke={2.6} />{e.r}</div></div>
+    <div className="plat">
+      {PLATFORMS.map((x) => (
+        <article key={x.nm} className="plat-card">
+          <div className="nm">{x.img ? <img src={x.img} alt="" /> : <Icon name="send" size={28} />}{x.nm}</div>
+          <p>{x.p}</p>
+          <div className="label">{x.k}</div>
+        </article>
+      ))}
     </div>
   )
 }
 
-function Overnight({ desktop, still }: { desktop: boolean; still: boolean }) {
+// Teks raksasa di atas foto; scroll memperbesar huruf "O" sampai lubangnya memenuhi layar, lalu kartu platform muncul
+function Zoom({ desktop, still }: { desktop: boolean; still: boolean }) {
   const ref = useRef<HTMLDivElement>(null)
+  const textRef = useRef<SVGTextElement>(null)
   const on = desktop && !still
   const p = useScrollProgress(ref, on)
-  const hp = range(p, 0.04, 0.82)
-  const hour = 22 + hp * 9
-  const hh = Math.floor(hour) % 24
-  const mm = Math.floor((hour % 1) * 60)
-  const t = range(p, 0.38, 0.86)
-  const bg = t < 0.5 ? mix(NIGHT_RGB, DAWN_RGB, t * 2) : mix(DAWN_RGB, DAY_RGB, (t - 0.5) * 2)
-  const light = t > 0.55
-  const seen = LOG.filter((e) => e.h <= hour)
-  const morning = p > 0.84
+  const [box, setBox] = useState({ w: 1440, h: 900 })
+  const [o, setO] = useState<{ x: number; y: number } | null>(null)
+  useEffect(() => {
+    if (!on) return
+    const f = () => setBox({ w: window.innerWidth, h: window.innerHeight })
+    f()
+    window.addEventListener('resize', f)
+    return () => window.removeEventListener('resize', f)
+  }, [on])
+  const fs = Math.min(box.w * 0.19, box.h * 0.46)
+  useEffect(() => {
+    if (!on) return
+    const measure = () => {
+      const t = textRef.current
+      if (!t || t.getNumberOfChars() === 0) return
+      const r = t.getExtentOfChar(0)
+      setO({ x: r.x + r.width / 2, y: box.h / 2 + fs * 0.34 - fs * 0.36 })
+    }
+    measure()
+    document.fonts?.ready.then(measure)
+  }, [on, box, fs])
+
+  const fadeIn = range(p, 0.04, 0.16)
+  const z = ease(range(p, 0.18, 0.66))
+  const s = Math.pow(90, z)
+  const cards = range(p, 0.7, 0.86)
+  const cx = o?.x ?? box.w / 2
+  const cy = o?.y ?? box.h / 2
   return (
     <>
-      <section className="night only-d" data-nav={light ? 'cream' : 'ink'} ref={ref}>
-        <div className={'night-pin' + (light ? ' light' : '')} style={{ background: `rgb(${bg.join(',')})` }}>
-          <div className="stars" style={{ opacity: 1 - t * 1.6 }} aria-hidden />
-          <span className="sunball" style={{ transform: `translateY(${(1 - ease(t)) * 70}vh)` }} aria-hidden />
-          <div className="night-left">
-            <span className="kicker">{morning ? 'Pagi ini' : 'Semalam di akunmu'}</span>
-            <div className="clock">{String(hh).padStart(2, '0')}.{String(mm).padStart(2, '0')}</div>
-            <h2 className="display">{morning ? <>Bangun pagi, semua sudah <mark>dibalas.</mark></> : 'Kamu sudah tidur. Pembeli belum.'}</h2>
-            <p className="night-count"><b>{seen.length}</b> percakapan diurus otomatis selama kamu tidur</p>
+      <section className="zoom only-d" data-nav={cards > 0.2 ? 'lilac' : 'photo'} ref={ref}>
+        <div className="zoom-pin">
+          <img className="zoom-photo" src="/lp/tidur.webp" alt="" loading="lazy" />
+          <svg className="zoom-svg" viewBox={`0 0 ${box.w} ${box.h}`} preserveAspectRatio="none" aria-hidden>
+            <defs>
+              <mask id="zm" maskUnits="userSpaceOnUse" x="0" y="0" width={box.w} height={box.h}>
+                <rect width={box.w} height={box.h} fill="#fff" />
+                <g transform={`translate(${cx} ${cy}) scale(${s}) translate(${-cx} ${-cy})`}>
+                  <text ref={textRef} x={box.w / 2} y={box.h / 2 + fs * 0.34} textAnchor="middle" fontSize={fs} fill="#000">OTOMATIS</text>
+                </g>
+              </mask>
+            </defs>
+            <rect width={box.w} height={box.h} fill="#b7a4ff" mask="url(#zm)" opacity={fadeIn} />
+          </svg>
+          <div className="label" style={{ position: 'absolute', left: 0, right: 0, bottom: 40, textAlign: 'center', opacity: fadeIn * (1 - range(p, 0.24, 0.34)) }}>
+            Kamu istirahat, komentar tetap dibalas
           </div>
-          <div className="log">
-            <div className="log-h"><img src="/brand/wanychat.png" alt="" width={22} height={22} />Aktivitas semalam<span className="label">contoh</span></div>
-            {seen.length === 0 && <div className="log-empty label">Menunggu komentar pertama...</div>}
-            {seen.map((e) => <LogRow key={e.t} e={e} />)}
+          <div className={'zoom-reveal grid-bg' + (cards > 0.5 ? ' on' : '')} style={{ opacity: cards }}>
+            <h2 className="display" style={{ transform: `translateY(${(1 - cards) * 30}px)` }}>Satu dasbor untuk Instagram dan TikTok</h2>
+            <div style={{ transform: `translateY(${(1 - cards) * 50}px)` }}><PlatformCards /></div>
           </div>
         </div>
       </section>
-      <section className="night-static only-m" data-nav="ink">
+      <section className="zoom-static only-m" data-nav="lilac">
+        <picture>
+          <source media="(max-width: 700px)" srcSet="/lp/tidur-m.webp" />
+          <img src="/lp/tidur.webp" alt="" loading="lazy" />
+        </picture>
         <div className="lp-wrap">
-          <span className="kicker">Semalam di akunmu</span>
-          <h2 className="display">Bangun pagi, semua sudah <mark>dibalas.</mark></h2>
-          <div className="log">
-            <div className="log-h"><img src="/brand/wanychat.png" alt="" width={22} height={22} />Aktivitas semalam<span className="label">contoh</span></div>
-            {LOG.map((e) => <LogRow key={e.t} e={e} />)}
-          </div>
+          <h2 className="display">Satu dasbor untuk Instagram dan TikTok</h2>
+          <PlatformCards />
         </div>
       </section>
     </>
   )
 }
-
-const PLATFORMS = [
-  { nm: 'Instagram', img: '/brand/instagram.png', p: 'Komentar jadi DM, tombol, balasan AI, follow-up, dan balas DM masuk.', k: 'Komentar · DM · AI', c: 'var(--pink)' },
-  { nm: 'TikTok', img: '/brand/tiktok.png', p: 'Balas komentar video otomatis dan sembunyikan komentar spam dari satu tempat.', k: 'Komentar · Moderasi', c: 'var(--mint)' },
-  { nm: 'Posting', icon: true, p: 'Unggah satu konten ke banyak akun Instagram dan TikTok, langsung atau terjadwal.', k: 'Multi-akun · Jadwal', c: 'var(--sun)' },
-]
-
-function Platforms() {
-  return (
-    <section className="sec tight" data-nav="cream">
-      <Reveal className="lp-wrap center">
-        <span className="kicker">Satu dasbor</span>
-        <h2 className="display lp-h2 rv">Instagram dan TikTok, satu tempat</h2>
-        <div className="plat">
-          {PLATFORMS.map((x) => (
-            <article key={x.nm} className="plat-card rv" style={{ '--c': x.c } as CSSProperties}>
-              <div className="nm">{x.img ? <img src={x.img} alt="" /> : <Icon name="send" size={28} />}{x.nm}</div>
-              <p>{x.p}</p>
-              <div className="label">{x.k}</div>
-            </article>
-          ))}
-        </div>
-      </Reveal>
-    </section>
-  )
-}
-
-/* -------------------------------------------------------- sebelum/sesudah */
 
 const BEFORE = ['Komentar tenggelam di notifikasi', 'DM baru dibalas besok pagi', 'Link dikirim ulang satu per satu', 'Calon pembeli pindah ke toko lain']
 const AFTER = ['Balasan dalam hitungan detik', 'Tombol katalog langsung di DM', 'Follow-up terjadwal sendiri', 'Jalan 24 jam, juga hari libur']
@@ -574,30 +503,42 @@ function BaCard({ after, signedIn }: { after?: boolean; signedIn: boolean }) {
   const items = after ? AFTER : BEFORE
   return (
     <Reveal as="article" className={'ba-card ' + (after ? 'after' : 'before')}>
-      {after && <span className="stamp" aria-hidden>Beres</span>}
       <div className="k label">{after ? 'Sesudah' : 'Sebelum'}</div>
-      <h3 className="display">{after ? 'Pakai Wanychat' : 'Balas manual'}</h3>
+      <h3 className="display">
+        {after ? <>Pakai Wanychat
+          <svg className="scribble" viewBox="0 0 400 120" preserveAspectRatio="none" aria-hidden><path d="M30 64C40 22 170 8 280 18c92 8 118 40 92 66-34 32-196 34-286 14C30 86 18 58 60 40" /></svg>
+        </> : 'Balas manual'}
+      </h3>
       <ul className="ba-list">
-        {items.map((t) => <li key={t}><span className="txt">{t}</span><span className="tick"><Icon name={after ? 'check' : 'x'} size={13} stroke={2.5} /></span></li>)}
+        {items.map((t) => <li key={t}>{t}<span className="tick"><Icon name={after ? 'check' : 'x'} size={13} stroke={2.5} /></span></li>)}
       </ul>
       {after
         ? <a className="pill sun block" href={signedIn ? '#/dashboard' : '#/register'}>Mulai gratis <Icon name="arrow" size={16} /></a>
-        : <span className="pill line block muted" aria-hidden>Capek, kan?</span>}
+        : <span className="pill line block" aria-hidden style={{ opacity: 0.45, pointerEvents: 'none' }}>Capek, kan?</span>}
     </Reveal>
   )
 }
 
-function BeforeAfter({ signedIn }: { signedIn: boolean }) {
+function BeforeAfter({ signedIn, desktop, still }: { signedIn: boolean; desktop: boolean; still: boolean }) {
+  const ref = useRef<HTMLDivElement>(null)
+  const p = useScrollProgress(ref, desktop && !still)
+  const m = ease(range(p, 0.25, 0.75))
+  const shift = `calc(${m} * (min(560px, 46vw) + 20px) / 2)`
   return (
-    <section className="sec" data-nav="cream">
+    <section className="sec" data-nav="cream" style={{ paddingBottom: desktop ? 40 : undefined }}>
       <Reveal className="lp-wrap center">
-        <span className="kicker">Sebelum / sesudah</span>
+        <img className="sticker" src="/lp/ic/follow-up.svg" alt="" />
         <h2 className="display lp-h2 rv">Balas manual itu melelahkan</h2>
         <p className="lp-sub rv">Setiap komentar yang terlambat dibalas adalah pembeli yang bertanya ke toko sebelah.</p>
       </Reveal>
-      <div className="lp-wrap ba-grid">
+      <div className="ba-cards only-d" ref={ref}>
+        <div className="ba-pin">
+          <div style={{ transform: `translateX(${shift}) scale(${1 - m * 0.08})`, opacity: 1 - m * 0.6, display: 'flex' }}><BaCard signedIn={signedIn} /></div>
+          <div style={{ transform: `translateX(calc(-1 * ${shift}))`, display: 'flex', position: 'relative', zIndex: 2 }}><BaCard after signedIn={signedIn} /></div>
+        </div>
+      </div>
+      <div className="lp-wrap ba-stack only-m" style={{ marginTop: 40 }}>
         <BaCard signedIn={signedIn} />
-        <span className="ba-arrow" aria-hidden><Icon name="arrow" size={26} stroke={2.4} /></span>
         <BaCard after signedIn={signedIn} />
       </div>
     </section>
@@ -624,12 +565,12 @@ function FeatureTabs({ signedIn }: { signedIn: boolean }) {
   return (
     <section className="sec tight" id="fitur" data-nav="cream">
       <Reveal className="lp-wrap center" >
-        <span className="kicker">Automasi</span>
+        <img className="sticker" src="/lp/ic/tombol-dm.svg" alt="" />
         <h2 className="display lp-h2 rv">Pilih automasinya, lihat hasilnya</h2>
         <p className="lp-sub rv" style={{ marginBottom: 48 }}>Semua bisa diatur dari HP, tanpa coding, tanpa template bahasa Inggris.</p>
       </Reveal>
       <div className="lp-wrap">
-        <div className={'tabs-panel dots' + (paused ? ' paused' : '')} onMouseEnter={() => setPaused(true)} onMouseLeave={() => setPaused(false)}>
+        <div className={'tabs-panel grid-bg' + (paused ? ' paused' : '')} onMouseEnter={() => setPaused(true)} onMouseLeave={() => setPaused(false)}>
           <div className="ftabs" role="tablist" aria-label="Contoh automasi">
             <h3>Automasi</h3>
             {TABS.map((t, j) => (
@@ -675,14 +616,13 @@ const WHO = [
 
 function Who() {
   return (
-    <section className="sec who-sec" data-nav="cream">
+    <section className="sec" data-nav="white" style={{ background: '#fff' }}>
       <Reveal className="lp-wrap center">
-        <span className="kicker">Untuk siapa</span>
         <h2 className="display lp-h2 rv">Dipakai untuk apa saja?</h2>
         <p className="lp-sub rv">Selama pembelimu bertanya lewat komentar, Wanychat bisa membalasnya.</p>
         <div className="who-grid">
           {WHO.map((w) => (
-            <article key={w.k} className="who-card rv" style={{ textAlign: 'left' }}>
+            <article key={w.k} className="who-card rv" style={{ background: 'var(--cream)', textAlign: 'left' }}>
               <div className="ph"><img src={w.img} alt="" loading="lazy" /></div>
               <div className="tx">
                 <span className="label" style={{ background: w.bg }}>{w.k}</span>
@@ -701,12 +641,12 @@ function ThreeSteps({ signedIn }: { signedIn: boolean }) {
   return (
     <section className="sec" data-nav="cream">
       <Reveal className="lp-wrap center">
-        <span className="kicker">Mulai</span>
+        <img className="sticker" src="/lp/ic/izin.svg" alt="" />
         <h2 className="display lp-h2 rv">Jalan dalam 3 langkah</h2>
         <p className="lp-sub rv">Kebanyakan pengguna selesai menyiapkan automasi pertama dalam 5 menit.</p>
         <div className="steps3" style={{ textAlign: 'left' }}>
           <article className="step3 rv">
-            <div className="vis v2">
+            <div className="vis v2" style={{ borderRadius: 20 }}>
               <div className="chain">
                 <span className="c"><img src="/brand/instagram.png" alt="" /></span>
                 <span className="lnk"><Icon name="link" size={16} /></span>
@@ -719,7 +659,7 @@ function ThreeSteps({ signedIn }: { signedIn: boolean }) {
             <p>Lewat halaman izin resmi Instagram dan TikTok. Password tidak pernah kami lihat.</p>
           </article>
           <article className="step3 rv">
-            <div className="vis v3">
+            <div className="vis v3" style={{ borderRadius: 20 }}>
               <div className="rule-row"><span>harga, pricelist</span><span className="t">DM KATALOG</span></div>
               <div className="rule-row"><span>size, ukuran</span><span className="t">DM TABEL</span></div>
               <div className="rule-row"><span>lokasi, alamat</span><span className="t">DM MAPS</span></div>
@@ -728,7 +668,7 @@ function ThreeSteps({ signedIn }: { signedIn: boolean }) {
             <p>Atau pakai template siap jalan, lalu ubah kalimatnya sesuai gaya tokomu.</p>
           </article>
           <article className="step3 rv">
-            <div className="vis v1 dots">
+            <div className="vis v1 grid-bg" style={{ borderRadius: 20 }}>
               <span className="pill ink">Aktifkan automasi</span>
               <svg className="cursor" viewBox="0 0 24 24" aria-hidden><path d="M4 2l16 9-7 2-3 7z" fill="#fff" stroke="#161514" strokeWidth="1.6" strokeLinejoin="round" /></svg>
             </div>
@@ -753,10 +693,9 @@ function Pricing({ signedIn }: { signedIn: boolean }) {
   const pro = plans.find((p) => p.id === 'pro') || plans[plans.length - 1]
   const cta = (p: Plan) => (signedIn ? (p.price ? '#/billing?plan=' + p.id : '#/dashboard') : '#/register')
   return (
-    <section className="sec price-sec" id="harga" data-nav="cream">
+    <section className="sec" id="harga" data-nav="cream" style={{ background: 'var(--stone)' }}>
       <Reveal className="lp-wrap">
         <div className="center">
-          <span className="kicker">Harga</span>
           <h2 className="display lp-h2 rv">Harga jujur, dalam Rupiah</h2>
           <p className="lp-sub rv">Mulai gratis, atau coba Pro 14 hari tanpa kartu. Naik paket kalau DM-nya sudah ramai. Tanpa tagihan otomatis.</p>
         </div>
@@ -795,9 +734,8 @@ function Pricing({ signedIn }: { signedIn: boolean }) {
 function Faq() {
   const [open, setOpen] = useState<number | null>(0)
   return (
-    <section className="sec faq-sec" id="faq" data-nav="lilac">
+    <section className="sec faq-sec" id="faq" data-nav="ink">
       <div className="lp-wrap">
-        <div className="center"><span className="kicker">FAQ</span></div>
         <h2 className="display lp-h2 center">Pertanyaan yang sering muncul</h2>
         <div className="faq-list">
           {FAQ.map((f, i) => (
@@ -809,30 +747,12 @@ function Faq() {
             </div>
           ))}
         </div>
-        <p className="center faq-more">
-          Masih ada pertanyaan? <a href="#/kontak">Hubungi kami</a>. <InstallButton className="linklike" />
+        <p className="center" style={{ marginTop: 40, color: 'rgba(253,248,236,.7)' }}>
+          Masih ada pertanyaan? <a href="#/kontak" style={{ color: 'var(--sun)' }}>Hubungi kami</a>. <InstallButton className="linklike" />
         </p>
       </div>
     </section>
   )
-}
-
-// Garis progres baca di paling atas layar (diubah langsung lewat style, tanpa re-render)
-function ScrollBar() {
-  const ref = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    let raf = 0
-    const tick = () => {
-      raf = 0
-      const h = document.documentElement.scrollHeight - window.innerHeight
-      if (ref.current) ref.current.style.transform = `scaleX(${h > 0 ? window.scrollY / h : 0})`
-    }
-    const on = () => { if (!raf) raf = requestAnimationFrame(tick) }
-    tick()
-    window.addEventListener('scroll', on, { passive: true })
-    return () => { window.removeEventListener('scroll', on); cancelAnimationFrame(raf) }
-  }, [])
-  return <div className="readbar" ref={ref} aria-hidden />
 }
 
 export default function Landing({ signedIn }: { signedIn: boolean }) {
@@ -846,15 +766,19 @@ export default function Landing({ signedIn }: { signedIn: boolean }) {
   return (
     <div className="landing">
       <SiteNav signedIn={signedIn} home />
-      <ScrollBar />
       <main>
         <Hero signedIn={signedIn} />
-        <Tapes />
-        <ScrollWords />
+        <ExampleStrip />
+        <section className="sec" data-nav="cream">
+          <Reveal className="lp-wrap center">
+            <img className="sticker" src="/lp/ic/komentar.svg" alt="" />
+            <h2 className="display lp-h2 rv" style={{ maxWidth: '13em', margin: '0 auto' }}>Setiap komentar adalah calon pembeli</h2>
+            <p className="lp-sub rv">Wanychat membalas komentar dan DM Instagram serta komentar TikTok saat kamu sibuk, tidur, atau sedang live. Kamu cukup fokus closing.</p>
+          </Reveal>
+        </section>
         <Story signedIn={signedIn} desktop={desktop} />
-        <Overnight desktop={desktop} still={still} />
-        <Platforms />
-        <BeforeAfter signedIn={signedIn} />
+        <Zoom desktop={desktop} still={still} />
+        <BeforeAfter signedIn={signedIn} desktop={desktop} still={still} />
         <FeatureTabs signedIn={signedIn} />
         <Features />
         <Who />
