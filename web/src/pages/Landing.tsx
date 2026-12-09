@@ -461,7 +461,7 @@ function Zoom({ desktop, still }: { desktop: boolean; still: boolean }) {
     <>
       <section className="zoom only-d" data-nav={cards > 0.2 ? 'lilac' : 'photo'} ref={ref}>
         <div className="zoom-pin">
-          <img className="zoom-photo" src="/lp/tidur.webp" alt="" loading="lazy" />
+          <img className="zoom-photo" src="/lp/hero.webp" alt="" loading="lazy" />
           <svg className="zoom-svg" viewBox={`0 0 ${box.w} ${box.h}`} preserveAspectRatio="none" aria-hidden>
             <defs>
               <mask id="zm" maskUnits="userSpaceOnUse" x="0" y="0" width={box.w} height={box.h}>
@@ -474,7 +474,7 @@ function Zoom({ desktop, still }: { desktop: boolean; still: boolean }) {
             <rect width={box.w} height={box.h} fill="#b7a4ff" mask="url(#zm)" opacity={fadeIn} />
           </svg>
           <div className="label" style={{ position: 'absolute', left: 0, right: 0, bottom: 40, textAlign: 'center', opacity: fadeIn * (1 - range(p, 0.24, 0.34)) }}>
-            Kamu istirahat, komentar tetap dibalas
+            Tim kecil, balasan tetap secepat tim besar
           </div>
           <div className={'zoom-reveal grid-bg' + (cards > 0.5 ? ' on' : '')} style={{ opacity: cards }}>
             <h2 className="display" style={{ transform: `translateY(${(1 - cards) * 30}px)` }}>Satu dasbor untuk Instagram dan TikTok</h2>
@@ -484,8 +484,8 @@ function Zoom({ desktop, still }: { desktop: boolean; still: boolean }) {
       </section>
       <section className="zoom-static only-m" data-nav="lilac">
         <picture>
-          <source media="(max-width: 700px)" srcSet="/lp/tidur-m.webp" />
-          <img src="/lp/tidur.webp" alt="" loading="lazy" />
+          <source media="(max-width: 700px)" srcSet="/lp/hero-m.webp" />
+          <img src="/lp/hero.webp" alt="" loading="lazy" />
         </picture>
         <div className="lp-wrap">
           <h2 className="display">Satu dasbor untuk Instagram dan TikTok</h2>
