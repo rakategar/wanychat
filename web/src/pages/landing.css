@@ -516,7 +516,7 @@
 .ig-stories { display: flex; gap: 10px; padding: 4px 12px 8px; overflow: hidden; }
 .ig-stories .st { display: flex; flex-direction: column; align-items: center; gap: 3px; flex: none; }
 .ig-stories img { width: 42px; height: 42px; border-radius: 50%; object-fit: cover; border: 2px solid #fff; box-shadow: 0 0 0 1.5px #dbdbdb; }
-.ig-stories .ring img { box-shadow: 0 0 0 2px #ff7a3d, 0 0 0 2.5px #d62f8a; }
+.ig-stories .ig-ring img { box-shadow: 0 0 0 2px #ff7a3d, 0 0 0 2.5px #d62f8a; }
 .ig-stories small { display: block; width: 46px; text-align: center; font-size: 9px; color: #333; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ig-post { border-top: 1px solid #efefef; }
 .ig-ph { display: flex; align-items: center; gap: 7px; padding: 7px 12px; font-size: 12px; }

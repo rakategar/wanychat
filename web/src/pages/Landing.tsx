@@ -190,7 +190,7 @@ function PhoneScreen({ scene }: { scene: Scene }) {
 
         {feed && <div className="ig-app" key={scene}>
           <div className="ig-top"><span className="ig-wm">Instagram</span><span className="ig-ic"><G n="heart" /><G n="send" /></span></div>
-          <div className="ig-stories">{STORIES.map(([src, n], i) => <span key={n} className={'st' + (i ? ' ring' : '')}><img src={src} alt="" /><small>{n}</small></span>)}</div>
+          <div className="ig-stories">{STORIES.map(([src, n], i) => <span key={n} className={'st' + (i ? ' ig-ring' : '')}><img src={src} alt="" /><small>{n}</small></span>)}</div>
           <div className="ig-post">
             <div className="ig-ph"><img src="/lp/av/5.webp" alt="" /><b>warungsenja</b><span className="dots">&middot;&middot;&middot;</span></div>
             <img className="ig-img" src="/lp/kuliner.webp" alt="" loading="lazy" />
