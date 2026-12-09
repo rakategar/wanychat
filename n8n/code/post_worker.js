@@ -149,6 +149,8 @@ function ttErr(r) {
   const m = String(r.error || '');
   const known = Object.keys(TT_FAIL).find(k => m.includes(k));
   if (known) return ttFailText(known);
+  // Domain media (media.remot.in) belum diverifikasi di URL properties app TikTok: pesannya teks bebas, bukan kode
+  if (/url ownership|ownership verification/i.test(m)) return ttFailText('url_ownership_unverified');
   if (r.code === 40105 || /access.?token|scope|unauthori/i.test(m)) return { error: 'Izin TikTok kedaluwarsa atau belum mencakup posting. Klik "Izinkan posting" untuk akun ini.', retryable: false };
   return { error: 'TikTok: ' + m.slice(0, 300), retryable: true };
 }

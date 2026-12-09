@@ -125,7 +125,7 @@ const TT_FAIL = {
   spam_risk_text: ['TikTok menilai caption berisiko spam. Ubah caption lalu posting ulang.', false],
   spam_risk: ['TikTok menolak posting karena risiko spam. Coba lagi nanti dari aplikasi TikTok.', false],
   publish_cancelled: ['Posting dibatalkan.', false],
-  url_ownership_unverified: ['Domain media belum diverifikasi di TikTok (admin Wanychat perlu memverifikasinya).', true],
+  url_ownership_unverified: ['TikTok belum mengizinkan domain media Wanychat (verifikasi domain sedang diurus admin). Coba lagi nanti dengan tombol "Coba lagi".', true],
 };
 const ttFailText = (reason) => {
   const r = TT_FAIL[String(reason || '')];
