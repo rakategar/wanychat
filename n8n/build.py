@@ -739,8 +739,8 @@ def tiktok():
 # ---------------------------------------------------------------- Automasi komentar TikTok (polling)
 def tiktok_auto():
     n = [
-        node("Setiap Menit", "n8n-nodes-base.scheduleTrigger", 1.2, [0, 0],
-             {"rule": {"interval": [{"field": "minutes", "minutesInterval": 1}]}}),
+        node("Setiap 2 Menit", "n8n-nodes-base.scheduleTrigger", 1.2, [0, 0],
+             {"rule": {"interval": [{"field": "minutes", "minutesInterval": 2}]}}),
         dt_get("Baca Settings", [220, 0], "settings", alwaysOutputData=True, executeOnce=True),
         dt_get("Baca Rules TikTok", [440, 0], "rules", filters=[("channel", "eq", "tiktok")], alwaysOutputData=True, executeOnce=True),
         dt_get("Baca Akun TikTok", [660, 0], "tt_accounts", alwaysOutputData=True, executeOnce=True),
@@ -773,7 +773,7 @@ def tiktok_auto():
         dt_write("Simpan Log AI", [2980, 520], "events", "insert", LOG_VALUES),
     ]
     c = {}
-    chain(c, "Setiap Menit", "Baca Settings", "Baca Rules TikTok", "Baca Akun TikTok", "Baca Akun IG", "Baca Billing",
+    chain(c, "Setiap 2 Menit", "Baca Settings", "Baca Rules TikTok", "Baca Akun TikTok", "Baca Akun IG", "Baca Billing",
           "Baca Usage", "Baca Kredit", "Baca Log TikTok", "Proses TikTok", "Rute TikTok")
     for i, t in enumerate(["Simpan Log", "Simpan Token", "Simpan Usage", "Simpan Kredit", "AI Jawab Komentar"]):
         connect(c, "Rute TikTok", t, i)
