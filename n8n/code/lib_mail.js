@@ -74,4 +74,17 @@ function mailBroadcast(to, name, uid, subject, body) {
     + '<a href="' + escHtml(unsub) + '" style="color:#555">Berhenti berlangganan</a>.');
   return { from: mailFrom(), to, subject: String(subject).slice(0, 150), text, html, reply_to: '' };
 }
+// Pesan dari form kontak publik ke tim (Reply-To = pengirim, jadi tinggal tekan Balas)
+function mailContact(to, m) {
+  const clean = (v) => String(v || '').replace(/[\r\n]+/g, ' ').trim();
+  const subject = '[Wanychat] ' + clean(m.topic) + ' · ' + clean(m.name);
+  const rows = [['Nama', clean(m.name)], ['Email', m.email], ['Topik', clean(m.topic)], ['Pengguna terdaftar', m.registered ? 'Ya' : 'Tidak'], ['IP', m.ip || '-']];
+  const text = rows.map(r => r[0] + ': ' + r[1]).join('\n') + '\n\n' + m.message + '\n\n— dikirim dari form ' + mailBase() + '/#/kontak';
+  const html = mailLayout(subject, '<p><b>Pesan baru dari form kontak.</b> Tekan Balas untuk menjawab langsung ke pengirim.</p>'
+    + '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border-collapse:collapse;margin:14px 0">'
+    + rows.map(r => '<tr><td style="padding:6px 0;border-bottom:1px solid #ddd;color:#555;width:40%">' + escHtml(r[0]) + '</td><td style="padding:6px 0;border-bottom:1px solid #ddd;font-weight:700">' + escHtml(r[1]) + '</td></tr>').join('')
+    + '</table><div style="white-space:pre-wrap;background:#f6f6f6;border:2px solid #111;border-radius:10px;padding:12px">' + escHtml(m.message) + '</div>',
+    'Dikirim otomatis dari form kontak Wanychat · PT Remotin Cloud Infrastructure.');
+  return { from: mailFrom(), to, subject: subject.slice(0, 150), text, html, reply_to: m.email };
+}
 // ---- akhir lib_mail.js ----
