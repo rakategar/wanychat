@@ -138,7 +138,7 @@ function Connected({ tiktok, billing, inactive, view, go }: { tiktok: TikTokAcco
           ))}
         </div>
       )}
-      {view === 'dashboard' && <p className="hint" style={{ margin: 0 }}>Komentar baru dicek berkala: tiap 30 menit di paket Gratis, tiap 5 menit di paket berbayar.</p>}
+      {view === 'dashboard' && <p className="hint" style={{ margin: 0 }}>Komentar baru dicek tiap menit di paket berbayar, tiap 30 menit di paket Gratis.</p>}
 
       {view === 'automations' && <TtAutomations tiktok={tiktok} billing={billing} videos={videos} />}
       {view === 'activity' && <TtActivity />}

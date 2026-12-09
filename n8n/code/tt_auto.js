@@ -11,13 +11,15 @@ for (const it of $('Baca Settings').all()) if (it.json.key) settings[it.json.key
 if (!ttReady() || settings.engine_enabled === 'false') return [];
 
 const NOW = Date.now();
-const BUDGET_MS = 120000; // sisa waktu untuk AI & penulisan log sebelum batas eksekusi workflow
+const BUDGET_MS = 20000; // putaran tiap 1 menit: baca/balas ≤ 20 dtk, sisanya untuk AI & log (batas eksekusi 58 dtk, tidak tumpang tindih)
 const MAX_VIDEOS = 10; // video terbaru yang dipantau untuk rule "semua video"
 const MAX_PAGES = 3; // halaman komentar (30/halaman) per video per putaran
-const MAX_AI = 10; // balasan AI per putaran (sisanya di putaran berikut)
+const MAX_AI = 3; // balasan AI per putaran (sisanya di putaran berikut, 1 menit kemudian)
+const MAX_RETRY = 3; // balasan yang gagal karena gangguan jaringan / server TikTok dicoba lagi di putaran berikut
+const transient = (r) => r.code === -1 || Number(r.code) >= 500 && Number(r.code) < 600 || /EPROTO|ECONN|ETIMEDOUT|EAI_AGAIN|socket|timeout|TLS|SSL/i.test(String(r.error || ''));
 const SEEN_KEEP = 600;
 const freeMin = Math.max(5, Number(settings.tt_poll_free_min) || 30);
-const paidMin = Math.max(5, Number(settings.tt_poll_paid_min) || 5);
+const paidMin = Math.max(1, Number(settings.tt_poll_paid_min) || 1);
 
 const plans = loadPlans(settings);
 const month = monthKey(NOW);
@@ -98,9 +100,10 @@ for (const { a } of queue) {
   const ruleStart = ruleTimes.length ? Math.max(nowS - 1800, Math.min(nowS, ...ruleTimes)) : nowS;
   let st = sd.tt[oid];
   if (!st) st = sd.tt[oid] = { since: ruleStart, last: 0, videos: {}, seen: [] };
+  if (!st.retry || typeof st.retry !== 'object') st.retry = {};
   else if (ruleStart < Number(st.since)) { st.since = ruleStart; st.videos = {}; } // state dibuat terlambat: baca ulang sekali
   const every = (Number(plan.price) > 0 ? paidMin : freeMin) * 60000;
-  if (st.last && NOW - st.last < every - 60000) continue;
+  if (st.last && NOW - st.last < every - 30000) continue;
   st.last = NOW;
 
   const logBase = { account_id: oid, ig_user_id: '', username: '', ref_id: '', media_id: '', rule_id: '', rule_name: '' };
@@ -194,12 +197,20 @@ for (const { a } of queue) {
         if (aiRule && text.trim() && aiCount >= MAX_AI) { done = false; break; } // batas per putaran: sisanya putaran berikut
       }
       seenSet.add(cid); st.seen.push(cid);
-      log(Object.assign({ type: 'tt_comment_in', text }, who));
-      u.comments++; u.changed = true;
+      const retrying = !!st.retry[cid];
+      if (!retrying) { log(Object.assign({ type: 'tt_comment_in', text }, who)); u.comments++; u.changed = true; }
+      // Gagal sementara (jaringan / server TikTok): komentar dibuka lagi untuk putaran berikut, tanpa log dobel
+      const again = (r) => {
+        if (r.ok || !transient(r) || (st.retry[cid] || 0) >= MAX_RETRY) { delete st.retry[cid]; return false; }
+        st.retry[cid] = (st.retry[cid] || 0) + 1;
+        seenSet.delete(cid); st.seen = st.seen.filter(x => x !== cid); done = false;
+        return true;
+      };
 
       if (rule) {
         if (isTrue(rule.hide_comment)) {
           const r = await ttHide(oid, token, vid, cid, true);
+          if (again(r)) continue;
           log(Object.assign({ type: 'tt_hide', status: r.ok ? 'ok' : 'error', rule, text, error: r.error }, who));
           continue;
         }
@@ -207,6 +218,7 @@ for (const { a } of queue) {
         if (variants.length) {
           const reply = fill(pick(variants), username).slice(0, 150);
           const r = await ttReplyComment(oid, token, vid, cid, reply);
+          if (again(r)) continue;
           log(Object.assign({ type: 'tt_reply', status: r.ok ? 'ok' : 'error', rule, text: reply, error: r.error }, who));
         }
         continue;
@@ -233,6 +245,8 @@ for (const { a } of queue) {
     else delete st.videos[vid];
   }
   if (st.seen.length > SEEN_KEEP) st.seen = st.seen.slice(-SEEN_KEEP);
+  const rk = Object.keys(st.retry);
+  if (rk.length > 200) for (const k of rk.slice(0, rk.length - 200)) delete st.retry[k];
   const vids = Object.keys(st.videos);
   if (vids.length > 60) for (const k of vids.slice(0, vids.length - 60)) delete st.videos[k];
 }
