@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react'
+import { memo, useEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react'
 import { SiteFooter, SiteNav } from '../components/Site'
 import { InstallButton } from '../components/Install'
 import { Icon } from '../components/Icon'
@@ -112,6 +112,37 @@ function useScrollProgress(ref: RefObject<HTMLElement>, enabled = true) {
   return p
 }
 
+// Sama seperti useScrollProgress, tetapi nilainya "mengejar" posisi scroll secara halus
+// (lerp per frame), jadi lompatan roda mouse tidak membuat animasi tersentak.
+function useSmoothProgress(ref: RefObject<HTMLElement>, enabled = true) {
+  const [p, setP] = useState(0)
+  useEffect(() => {
+    if (!enabled) return
+    let raf = 0
+    let cur = -1
+    const target = () => {
+      const el = ref.current
+      if (!el) return 0
+      const r = el.getBoundingClientRect()
+      const total = r.height - window.innerHeight
+      return total > 0 ? Math.min(1, Math.max(0, -r.top / total)) : 0
+    }
+    const tick = () => {
+      const t = target()
+      cur = cur < 0 ? t : cur + (t - cur) * 0.14
+      if (Math.abs(t - cur) < 0.0004) cur = t
+      setP(cur)
+      raf = cur === t ? 0 : requestAnimationFrame(tick)
+    }
+    const on = () => { if (!raf) raf = requestAnimationFrame(tick) }
+    tick()
+    window.addEventListener('scroll', on, { passive: true })
+    window.addEventListener('resize', on)
+    return () => { window.removeEventListener('scroll', on); window.removeEventListener('resize', on); cancelAnimationFrame(raf) }
+  }, [enabled, ref])
+  return p
+}
+
 function useMedia(q: string) {
   const [m, setM] = useState(false)
   useEffect(() => {
@@ -146,6 +177,7 @@ function Reveal({ as: Tag = 'div', className = '', children, ...rest }: { as?: '
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v))
 const range = (p: number, a: number, b: number) => clamp01((p - a) / (b - a))
 const ease = (t: number) => 1 - Math.pow(1 - t, 3)
+const easeIO = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2)
 
 /* ------------------------------------------------------------- mockup HP */
 
@@ -408,7 +440,7 @@ const PLATFORMS = [
   { nm: 'Posting', icon: true, p: 'Unggah satu konten ke banyak akun Instagram dan TikTok, langsung atau terjadwal.', k: 'Multi-akun · Jadwal' },
 ]
 
-function PlatformCards() {
+const PlatformCards = memo(function PlatformCards() {
   return (
     <div className="plat">
       {PLATFORMS.map((x) => (
@@ -420,14 +452,14 @@ function PlatformCards() {
       ))}
     </div>
   )
-}
+})
 
 // Teks raksasa di atas foto; scroll memperbesar huruf "O" sampai lubangnya memenuhi layar, lalu kartu platform muncul
 function Zoom({ desktop, still }: { desktop: boolean; still: boolean }) {
   const ref = useRef<HTMLDivElement>(null)
   const textRef = useRef<SVGTextElement>(null)
   const on = desktop && !still
-  const p = useScrollProgress(ref, on)
+  const p = useSmoothProgress(ref, on)
   const [box, setBox] = useState({ w: 1440, h: 900 })
   const [o, setO] = useState<{ x: number; y: number } | null>(null)
   useEffect(() => {
@@ -443,8 +475,9 @@ function Zoom({ desktop, still }: { desktop: boolean; still: boolean }) {
     const measure = () => {
       const t = textRef.current
       if (!t || t.getNumberOfChars() === 0) return
-      const r = t.getExtentOfChar(0)
-      setO({ x: r.x + r.width / 2, y: box.h / 2 + fs * 0.34 - fs * 0.36 })
+      const x0 = t.getStartPositionOfChar(0).x
+      const x1 = t.getEndPositionOfChar(0).x
+      setO({ x: (x0 + x1) / 2, y: box.h / 2 + fs * 0.34 - fs * 0.36 })
     }
     measure()
     document.fonts?.ready.then(measure)
@@ -453,27 +486,27 @@ function Zoom({ desktop, still }: { desktop: boolean; still: boolean }) {
   // Urutan: overlay lilac muncul -> teks OTOMATIS masuk dari kiri -> zoom menembus huruf O
   // -> foto tersisa di dua topeng (jajar genjang kiri, lengkung kanan) yang menyusut lalu keluar layar.
   const fadeIn = range(p, 0.02, 0.08)
-  const slide = ease(range(p, 0.06, 0.2))
+  const slide = easeIO(range(p, 0.05, 0.22))
   const z = ease(range(p, 0.24, 0.56))
   const s = Math.pow(90, z)
   const cx = o?.x ?? box.w / 2
   const cy = o?.y ?? box.h / 2
   const after = p > 0.56
-  const mA = ease(range(p, 0.58, 0.76))
-  const mB = ease(range(p, 0.78, 0.96))
+  const mA = easeIO(range(p, 0.58, 0.76))
+  const mB = easeIO(range(p, 0.82, 0.98))
   const { w, h } = box
   const lerp = (a: number, b: number, t: number) => a + (b - a) * t
-  // Jajar genjang kiri: tepi kanan miring, menyusut lalu bergeser keluar ke kiri
-  const pr = lerp(0.64 * w, 0.32 * w, mA) - mB * 0.6 * w
-  const pw = lerp(1.1 * w, 0.17 * w, mA)
-  const sk = lerp(0.2 * w, 0.17 * w, mA)
+  // Setelah menembus O layar penuh lilac; kedua topeng foto masuk dari tepi (tanpa lompatan),
+  // tertahan sebentar, lalu keluar layar lagi.
+  const pw = 0.17 * w
+  const sk = 0.17 * w
+  const pr = lerp(-0.05 * w, 0.32 * w, mA) - mB * 0.6 * w
   const para = `M${pr - pw} 0 L${pr} 0 L${pr - sk} ${h} L${pr - pw - sk} ${h} Z`
-  // Lengkung kanan: kolom berujung setengah lingkaran, menyusut lalu turun keluar layar
-  const ax = lerp(0.44 * w, 0.74 * w, mA)
-  const aw = lerp(0.9 * w, 0.17 * w, mA)
+  const ax = 0.74 * w
+  const aw = 0.17 * w
   const r = aw / 2
-  const at = lerp(-0.35 * h, 0.43 * h, mA) + mB * 1.1 * h
-  const ab = h + 10 + mB * 1.1 * h
+  const at = lerp(h + 20, 0.43 * h, mA) + mB * 1.1 * h
+  const ab = Math.max(h + 10, at + r) + 10
   const arch = `M${ax} ${ab} L${ax} ${at + r} A${r} ${r} 0 0 1 ${ax + aw} ${at + r} L${ax + aw} ${ab} Z`
   return (
     <>
@@ -486,12 +519,14 @@ function Zoom({ desktop, still }: { desktop: boolean; still: boolean }) {
                 <rect width={box.w} height={box.h} fill="#fff" />
                 <g transform={`translate(${(slide - 1) * box.w} 0)`}>
                   <g transform={`translate(${cx} ${cy}) scale(${s}) translate(${-cx} ${-cy})`}>
-                    <text ref={textRef} x={box.w / 2} y={box.h / 2 + fs * 0.34} textAnchor="middle" fontSize={fs} fill="#000">OTOMATIS</text>
+                    <text x={box.w / 2} y={box.h / 2 + fs * 0.34} textAnchor="middle" fontSize={fs} fill="#000">OTOMATIS</text>
                   </g>
                 </g>
               </mask>
             </defs>
             <rect width={box.w} height={box.h} fill="#b7a4ff" mask="url(#zm)" opacity={fadeIn} />
+            {/* Salinan tak terlihat untuk mengukur posisi huruf O (teks di dalam <mask> tidak diukur dengan font yang benar) */}
+            <text ref={textRef} x={box.w / 2} y={box.h / 2 + fs * 0.34} textAnchor="middle" fontSize={fs} visibility="hidden">OTOMATIS</text>
           </svg>
           <div className="label" style={{ position: 'absolute', left: 0, right: 0, bottom: 40, textAlign: 'center', opacity: slide * (1 - range(p, 0.26, 0.34)) }}>
             Tim kecil, balasan tetap secepat tim besar
