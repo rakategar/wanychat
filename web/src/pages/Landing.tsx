@@ -27,7 +27,7 @@ export const FEATURES = [
 const compare = (pro: Plan): [string, string, string][] => [
   ['Harga paket menengah', `${rupiahShort(pro.price)} / bulan`, '± Rp 520rb / bulan (Pro, $29)'],
   ['Balasan AI', `Termasuk (${fmt(pro.ai)} / bulan) + top-up`, 'Add-on berbayar terpisah'],
-  ['Akun Instagram', `${pro.accounts || 1} akun di paket ${pro.name}`, 'Bayar per akun'],
+  ['Instagram & TikTok', `${pro.accounts || 1} IG + ${pro.accounts || 1} TikTok (paket ${pro.name})`, 'Bayar per akun'],
   ['Bahasa & bantuan', 'Bahasa Indonesia', 'Bahasa Inggris'],
   ['Mata uang', 'Rupiah', 'Dolar AS (USD)'],
 ]
@@ -40,8 +40,12 @@ export const FAQ = [
       Pengikut, postingan, dan DM tetap sama. Akun tidak boleh privat.</>,
   },
   {
-    q: 'Apakah aman? Password saya disimpan?',
-    a: <>Tidak. Kamu masuk lewat halaman resmi Instagram, lalu Instagram memberi izin terbatas (baca komentar & kirim pesan). Izin bisa dicabut kapan saja dari pengaturan Instagram.</>,
+    q: 'Daftarnya pakai apa?',
+    a: <>Cukup email atau akun Google. Setelah masuk, hubungkan akun Instagram dan/atau TikTok dari dasbor.</>,
+  },
+  {
+    q: 'Apakah aman? Password Instagram/TikTok saya disimpan?',
+    a: <>Tidak. Akun dihubungkan lewat halaman izin resmi Instagram (Meta) dan TikTok, yang hanya memberi izin terbatas. Izin bisa dicabut kapan saja.</>,
   },
   {
     q: 'Kenapa harus pakai tombol di DM?',
@@ -56,7 +60,7 @@ export const FAQ = [
     a: <>Bisa. Tidak ada tagihan otomatis: tiap pembayaran (Virtual Account, minimarket, atau e-wallet lewat payment gateway resmi) berlaku 1 bulan. Kalau tidak diperpanjang, paket kembali ke Gratis setelah masa aktif habis.</>,
   },
   {
-    q: 'Bisa pakai beberapa akun Instagram?',
+    q: 'Bisa pakai beberapa akun?',
     a: <>Bisa. Paket <b>Pro</b> untuk 2 akun dan <b>Bisnis</b> untuk 5 akun per platform, jadi Pro bisa 2 Instagram + 2 TikTok. Paket Gratis pun bisa 1 Instagram + 1 TikTok. Tambahkan dari menu <b>Akun → Tambah Instagram / Tambah TikTok</b>.
       Tiap akun punya automasi dan dasbor sendiri, kuota paket dipakai bersama.</>,
   },
@@ -75,17 +79,9 @@ export const FAQ = [
   },
 ]
 
-function IgButton({ label, className = '' }: { label: string; className?: string }) {
-  return (
-    <a className={'btn ig-btn ' + className} href="#/register">
-      <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden fill="none" stroke="currentColor" strokeWidth="2.2">
-        <rect x="3" y="3" width="18" height="18" rx="5" />
-        <circle cx="12" cy="12" r="4.2" />
-        <circle cx="17.4" cy="6.6" r="1.1" fill="currentColor" stroke="none" />
-      </svg>
-      {label}
-    </a>
-  )
+// CTA daftar: akun Wanychat dibuat dengan email atau Google, Instagram/TikTok dihubungkan setelahnya
+function StartButton({ label, signedIn }: { label: string; signedIn: boolean }) {
+  return <a className="btn dark lp-start" href={signedIn ? '#/dashboard' : '#/register'}>{signedIn ? 'Buka dasbor' : label} →</a>
 }
 
 export default function Landing({ signedIn }: { signedIn: boolean }) {
@@ -107,14 +103,14 @@ export default function Landing({ signedIn }: { signedIn: boolean }) {
       <main>
         <section className="lp-hero">
           <div className="stack" style={{ gap: 20 }}>
-            <span className="badge yellow" style={{ alignSelf: 'flex-start' }}>Auto-DM Instagram · buatan Indonesia</span>
+            <span className="badge yellow" style={{ alignSelf: 'flex-start' }}>Instagram & TikTok · buatan Indonesia</span>
             <h1>Komentar masuk, <mark>DM terkirim</mark>, kamu tinggal closing.</h1>
             <p className="lead">Balas komentar & DM Instagram dan TikTok otomatis, 24 jam. Mulai Rp 0.</p>
             <div className="row hero-cta">
-              <IgButton label="Mulai gratis" />
+              <StartButton label="Mulai gratis" signedIn={signedIn} />
               <a className="btn" href="#harga">Lihat harga</a>
             </div>
-            <p className="hint">Tanpa kartu kredit. Untuk akun Instagram Kreator/Bisnis & TikTok. <InstallButton className="linklike" /></p>
+            <p className="hint">Daftar pakai email atau Google. Tanpa kartu kredit. <InstallButton className="linklike" /></p>
           </div>
 
           <div className="phone lp-phone" aria-label="Contoh percakapan otomatis">
@@ -219,7 +215,7 @@ export default function Landing({ signedIn }: { signedIn: boolean }) {
         <section className="lp-section">
           <div className="card tint-yellow lp-cta">
             <h2 style={{ margin: 0 }}>Komentar berikutnya bisa jadi pembeli.</h2>
-            <IgButton label="Mulai gratis sekarang" />
+            <StartButton label="Mulai gratis sekarang" signedIn={signedIn} />
           </div>
         </section>
       </main>

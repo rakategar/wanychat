@@ -566,7 +566,7 @@ img.lp-icon { padding: 8px; background: var(--surface); }
 .ob-dots li.on { background: var(--ink); }
 .ob-channel { display: flex; align-items: center; gap: 16px; width: 100%; cursor: pointer; font: inherit; color: inherit; text-align: left; transition: transform .08s, box-shadow .08s; }
 .ob-channel:hover:not(:disabled) { transform: translate(-2px, -2px); box-shadow: var(--shadow-lg); }
-.ob-channel-icon { width: 52px; height: 52px; border: var(--border-thin); border-radius: 50%; display: grid; place-items: center; font-size: 26px; background: var(--paper); flex: none; }
+.ob-channel-icon { width: 52px; height: 52px; display: grid; place-items: center; font-size: 26px; flex: none; }
 .ob-option { display: flex; align-items: center; gap: 12px; width: 100%; padding: 16px 18px; background: var(--surface); border: var(--border-thin); border-radius: var(--radius); font: inherit; font-weight: 700; color: inherit; cursor: pointer; text-align: left; }
 .ob-option > :last-child { margin-left: auto; }
 .ob-option.on { background: var(--yellow); box-shadow: var(--shadow-sm); }
@@ -603,8 +603,8 @@ img.ch-logo { display: inline-block; vertical-align: middle; object-fit: contain
 }
 .ws-current:hover { transform: translate(-1px, -1px); box-shadow: 3px 3px 0 var(--ink); }
 .ws-avatar { position: relative; flex: none; }
-.ws-avatar img, .ws-avatar .avatar { width: 38px; height: 38px; border-radius: 50%; border: var(--border-thin); object-fit: cover; }
-.ws-badge { position: absolute; right: -4px; bottom: -4px; background: #fff; border-radius: 50%; padding: 2px; border: 1.5px solid var(--ink); display: grid; line-height: 0; }
+.ws-avatar > img, .ws-avatar > .avatar { width: 38px; height: 38px; border-radius: 50%; border: var(--border-thin); object-fit: cover; }
+.ws-badge { position: absolute; right: -5px; bottom: -5px; display: grid; line-height: 0; filter: drop-shadow(0 0 1.5px #fff) drop-shadow(0 0 1px #fff); }
 .ws-text { display: flex; flex-direction: column; min-width: 0; flex: 1; line-height: 1.25; }
 .ws-caret { flex: none; font-size: 12px; }
 .ws-menu {
@@ -621,7 +621,7 @@ img.ch-logo { display: inline-block; vertical-align: middle; object-fit: contain
 .ws-item.add { justify-content: center; border: var(--border-thin); border-style: dashed; color: var(--muted); margin-top: 2px; }
 .ws.compact { flex: 1; }
 .ws.compact .ws-current { padding: 6px 8px; box-shadow: none; }
-.ws.compact .ws-avatar img, .ws.compact .ws-avatar .avatar { width: 30px; height: 30px; }
+.ws.compact .ws-avatar > img, .ws.compact .ws-avatar > .avatar { width: 30px; height: 30px; }
 @media (max-width: 860px) { .ws.compact .ws-menu { right: auto; width: min(320px, calc(100vw - 2 * var(--gutter))); } }
 .grid.three { grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); }
 .tt-shortcut { font: inherit; color: inherit; text-align: left; cursor: pointer; gap: 6px; }
@@ -658,3 +658,5 @@ img.ch-logo { display: inline-block; vertical-align: middle; object-fit: contain
   .feed-item > :nth-child(3) { grid-column: 2; grid-row: 1; justify-self: end; }
 }
 .status-card { align-self: start; }
+
+.lp-start { padding: 14px 22px; font-size: 17px; justify-content: center; }
