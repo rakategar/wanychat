@@ -310,8 +310,8 @@ function Hero({ signedIn }: { signedIn: boolean }) {
       </div>
       <div className="hero-copy">
         <h1 className="display">
-          <span className="ln"><span>Kamu terlelap,</span></span>
-          <span className="ln"><span>DM dibalas sigap.</span></span>
+          <span className="ln"><span>Kamu tidur pulas,</span></span>
+          <span className="ln"><span>komen tetap terbalas.</span></span>
         </h1>
         <p className="lp-sub">Balas komentar dan DM Instagram serta komentar TikTok otomatis, 24 jam. Mulai Rp 0, bayar dalam Rupiah.</p>
         <div className="hero-cta">
