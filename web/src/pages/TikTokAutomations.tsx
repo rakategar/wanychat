@@ -8,7 +8,7 @@ import { KeywordInput, Section } from './RuleEditor'
 // bukan real-time, karena TikTok tidak mengirim notifikasi komentar ke aplikasi.
 const T = { type: 'tiktok' }
 const MAX = 150
-export const pollMinutes = (b: Billing | null) => (b && b.plan.price > 0 ? 5 : 30)
+export const pollMinutes = (b: Billing | null) => (b && b.plan.price > 0 ? 1 : 30)
 
 type Kind = 'reply' | 'hide'
 
@@ -51,7 +51,7 @@ export function TtAutomations({ tiktok, billing, videos }: { tiktok: TikTokAccou
     <div className="stack" style={{ gap: 18 }}>
       <div className="row between">
         <p className="muted" style={{ margin: 0, maxWidth: 620 }}>
-          Komentar baru dicek tiap <b>{pollMinutes(billing)} menit</b>{billing && billing.plan.price === 0 && <> (paket berbayar: tiap 5 menit)</>}.
+          Komentar baru dicek tiap <b>{pollMinutes(billing) === 1 ? 'menit' : pollMinutes(billing) + ' menit'}</b>{billing && billing.plan.price === 0 && <> (paket berbayar: tiap menit)</>}.
           Hanya komentar yang masuk setelah automasi aktif yang diproses.{limit > 0 && rules && <> <b>{rules.length}/{limit}</b> automasi terpakai.</>}
         </p>
         <button className="btn primary" onClick={() => create()}>+ Automasi baru</button>
