@@ -395,7 +395,7 @@ function WorkspaceSwitcher({ accounts, channel, go, compact }: { accounts: Socia
               })}
             </div>
           ))}
-          <button role="menuitem" className="ws-item add" onClick={() => { setOpen(false); go('settings') }}><Icon name="plus" size={15} /> {accounts.length ? 'Hubungkan / kelola akun' : 'Hubungkan akun'}</button>
+          <button role="menuitem" className="ws-item add" onClick={() => { setOpen(false); go('settings') }}><Icon name="plus" size={15} /> {accounts.length ? 'Tambah / kelola akun' : 'Hubungkan akun'}</button>
         </div>
       )}
     </div>

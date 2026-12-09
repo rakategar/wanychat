@@ -53,12 +53,15 @@ const sb = Array.isArray(short.body.data) ? short.body.data[0] : short.body;
 
 // 2. token jangka panjang (60 hari)
 const long = await call({ method: 'GET', url: 'https://graph.instagram.com/access_token', qs: { grant_type: 'ig_exchange_token', client_secret: s.app_secret, access_token: sb.access_token }, json: true });
-if (!long.ok) return fail('Gagal membuat token jangka panjang: ' + long.error);
+// Meta menolak akun di luar peran aplikasi selama izin masih "Standard access" dengan pesan teknis ini
+const notApproved = (e) => /Unsupported (get )?request|method type/i.test(String(e));
+const NOT_APPROVED = 'Akun Instagram ini belum bisa dihubungkan: izin Wanychat dari Meta masih tahap persetujuan. Hubungi admin Wanychat.';
+if (!long.ok) return fail(notApproved(long.error) ? NOT_APPROVED : 'Gagal membuat token jangka panjang: ' + long.error);
 const token = long.body.access_token;
 
 // 3. profil
 const me = await call({ method: 'GET', url: G + '/me', qs: { fields: 'user_id,username,name,profile_picture_url,account_type', access_token: token }, json: true });
-if (!me.ok) return fail('Gagal membaca profil: ' + me.error);
+if (!me.ok) return fail(notApproved(me.error) ? NOT_APPROVED : 'Gagal membaca profil: ' + me.error);
 const igId = String(me.body.user_id || sb.user_id || me.body.id);
 const handle = '@' + (me.body.username || igId);
 

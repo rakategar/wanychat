@@ -558,7 +558,9 @@ img.tt-cover { width: 100%; object-fit: cover; display: block; }
 .ws-item:hover:not(:disabled) { background: var(--n50); }
 .ws-item.on { background: var(--n200); font-weight: 500; }
 .ws-item .ico { color: var(--brand); }
-.ws-item.add { justify-content: center; border: 1px solid var(--line); margin-top: 6px; color: var(--n800); }
+.ws-item.add { justify-content: center; border: 1px solid var(--line); margin-top: 6px; color: var(--n800); height: auto; min-height: 36px; padding: 8px; white-space: normal; text-align: center; }
+/* Di sidebar, menu selebar pemilih akun supaya tidak terpotong tepi sidebar */
+.ws:not(.compact) .ws-menu { width: 100%; min-width: 200px; }
 .ws-item.add .ico { color: var(--n600); }
 .ws.compact { flex: 1; min-width: 0; }
 .ws.compact .ws-current { height: 36px; background: var(--n50); }
