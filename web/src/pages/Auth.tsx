@@ -49,6 +49,8 @@ export default function AuthPage({ mode, error, onSignedIn }: { mode: AuthMode; 
   }
   const [title, sub] = titles[mode]
   const inApp = inAppBrowser()
+  // Uji coba: #/login?gtest=1 tetap menampilkan tombol Google di browser bawaan aplikasi
+  const gtest = /[?&]gtest=1/.test(window.location.hash + window.location.search)
 
   return (
     <div className="auth">
@@ -83,7 +85,7 @@ export default function AuthPage({ mode, error, onSignedIn }: { mode: AuthMode; 
           {(mode === 'login' || mode === 'register') && (
             <>
               <div className="or"><span>atau</span></div>
-              {inApp ? <InAppNotice app={inApp} /> : <a className="btn google-btn" href={GOOGLE_URL}><GoogleIcon /> Lanjut dengan Google</a>}
+              {inApp && !gtest ? <InAppNotice app={inApp} /> : <a className="btn google-btn" href={GOOGLE_URL + (inApp ? '?force=1' : '')}><GoogleIcon /> Lanjut dengan Google</a>}
             </>
           )}
           <p className="small muted" style={{ margin: 0, textAlign: 'center' }}>
