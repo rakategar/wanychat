@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Brand } from '../components/ui'
+import { SiteFooter, SiteNav } from '../components/Site'
 import { InstallButton } from '../components/Install'
 import { DEFAULT_PLANS, DEFAULT_TOPUPS, fmt, loadPublicCatalog, planFeatures, rupiahShort, type Plan } from '../plans'
 
@@ -14,20 +14,20 @@ const LOOK: Record<string, { tint: string; pitch: string; tag?: string }> = {
 }
 
 export const FEATURES = [
-  { icon: '💬', tint: 'tint-blue', title: 'Komentar jadi DM', desc: 'Orang komentar "info", "mau", atau "harga", langsung dapat DM. Walau belum pernah chat kamu.' },
-  { icon: '👆', tint: 'tint-yellow', title: 'Tombol di DM', desc: 'DM pertama berisi tombol. Sekali ditekan, kamu bisa kirim link, katalog, dan pesan lanjutan.' },
-  { icon: '✨', tint: 'tint-green', title: 'AI yang ngerti produkmu', desc: 'Komentar yang tidak cocok keyword? AI menjawab sesuai info produk yang kamu tulis.' },
-  { icon: '⏰', tint: 'tint-pink', title: 'Follow-up otomatis', desc: 'Kirim pengingat beberapa jam kemudian ke yang sudah tekan tombol. Closing jalan terus.' },
-  { icon: '🎯', tint: 'tint-purple', title: 'Pilih postingan', desc: 'Atur automasi untuk semua postingan atau hanya reels tertentu, langsung dari galeri.' },
-  { icon: '🔒', tint: 'tint-blue', title: 'Izin resmi Instagram & TikTok', desc: 'Akun dihubungkan lewat halaman izin resmi. Wanychat tidak pernah melihat password Instagram/TikTok kamu.' },
-  { icon: '📊', tint: 'tint-yellow', title: 'Analitik lead', desc: 'Lihat postingan mana yang paling banyak menghasilkan lead, jam komentar teramai, dan unduh daftar lead terpanas.' },
-  { icon: '👥', tint: 'tint-green', title: 'Banyak akun, satu langganan', desc: 'Kelola beberapa akun Instagram (Pro 2, Bisnis 5) dan pindah dasbor dengan sekali klik.' },
+  { icon: '💬', tint: 'tint-blue', title: 'Komentar jadi DM', desc: 'Komen "info" atau "harga", langsung dapat DM.' },
+  { icon: '👆', tint: 'tint-yellow', title: 'Tombol di DM', desc: 'Sekali tekan, link & katalog terkirim.' },
+  { icon: '✨', tint: 'tint-green', title: 'Balasan AI', desc: 'Menjawab sesuai info produkmu.' },
+  { icon: '⏰', tint: 'tint-pink', title: 'Follow-up otomatis', desc: 'Pengingat terkirim beberapa jam kemudian.' },
+  { icon: '🎯', tint: 'tint-purple', title: 'Pilih postingan', desc: 'Semua post atau reels tertentu saja.' },
+  { icon: '🔒', tint: 'tint-blue', title: 'Izin resmi', desc: 'Tanpa password Instagram/TikTok.' },
+  { icon: '📊', tint: 'tint-yellow', title: 'Analitik lead', desc: 'Post terlaris, jam ramai, lead terpanas.' },
+  { icon: '👥', tint: 'tint-green', title: 'Banyak akun', desc: 'Pro 2 akun, Bisnis 5 akun per platform.' },
 ]
 
 const compare = (pro: Plan): [string, string, string][] => [
   ['Harga paket menengah', `${rupiahShort(pro.price)} / bulan`, '± Rp 520rb / bulan (Pro, $29)'],
   ['Balasan AI', `Termasuk (${fmt(pro.ai)} / bulan) + top-up`, 'Add-on berbayar terpisah'],
-  ['Akun Instagram', `${pro.accounts || 1} akun di paket ${pro.name}`, 'Bayar per akun'],
+  ['Instagram & TikTok', `${pro.accounts || 1} IG + ${pro.accounts || 1} TikTok (paket ${pro.name})`, 'Bayar per akun'],
   ['Bahasa & bantuan', 'Bahasa Indonesia', 'Bahasa Inggris'],
   ['Mata uang', 'Rupiah', 'Dolar AS (USD)'],
 ]
@@ -40,8 +40,12 @@ export const FAQ = [
       Pengikut, postingan, dan DM tetap sama. Akun tidak boleh privat.</>,
   },
   {
-    q: 'Apakah aman? Password saya disimpan?',
-    a: <>Tidak. Kamu masuk lewat halaman resmi Instagram, lalu Instagram memberi izin terbatas (baca komentar & kirim pesan). Izin bisa dicabut kapan saja dari pengaturan Instagram.</>,
+    q: 'Daftarnya pakai apa?',
+    a: <>Cukup email atau akun Google. Setelah masuk, hubungkan akun Instagram dan/atau TikTok dari dasbor.</>,
+  },
+  {
+    q: 'Apakah aman? Password Instagram/TikTok saya disimpan?',
+    a: <>Tidak. Akun dihubungkan lewat halaman izin resmi Instagram (Meta) dan TikTok, yang hanya memberi izin terbatas. Izin bisa dicabut kapan saja.</>,
   },
   {
     q: 'Kenapa harus pakai tombol di DM?',
@@ -56,7 +60,7 @@ export const FAQ = [
     a: <>Bisa. Tidak ada tagihan otomatis: tiap pembayaran (Virtual Account, minimarket, atau e-wallet lewat payment gateway resmi) berlaku 1 bulan. Kalau tidak diperpanjang, paket kembali ke Gratis setelah masa aktif habis.</>,
   },
   {
-    q: 'Bisa pakai beberapa akun Instagram?',
+    q: 'Bisa pakai beberapa akun?',
     a: <>Bisa. Paket <b>Pro</b> untuk 2 akun dan <b>Bisnis</b> untuk 5 akun per platform, jadi Pro bisa 2 Instagram + 2 TikTok. Paket Gratis pun bisa 1 Instagram + 1 TikTok. Tambahkan dari menu <b>Akun → Tambah Instagram / Tambah TikTok</b>.
       Tiap akun punya automasi dan dasbor sendiri, kuota paket dipakai bersama.</>,
   },
@@ -75,17 +79,9 @@ export const FAQ = [
   },
 ]
 
-function IgButton({ label, className = '' }: { label: string; className?: string }) {
-  return (
-    <a className={'btn ig-btn ' + className} href="#/register">
-      <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden fill="none" stroke="currentColor" strokeWidth="2.2">
-        <rect x="3" y="3" width="18" height="18" rx="5" />
-        <circle cx="12" cy="12" r="4.2" />
-        <circle cx="17.4" cy="6.6" r="1.1" fill="currentColor" stroke="none" />
-      </svg>
-      {label}
-    </a>
-  )
+// CTA daftar: akun Wanychat dibuat dengan email atau Google, Instagram/TikTok dihubungkan setelahnya
+function StartButton({ label, signedIn }: { label: string; signedIn: boolean }) {
+  return <a className="btn dark lp-start" href={signedIn ? '#/dashboard' : '#/register'}>{signedIn ? 'Buka dasbor' : label} →</a>
 }
 
 export default function Landing({ signedIn }: { signedIn: boolean }) {
@@ -95,34 +91,26 @@ export default function Landing({ signedIn }: { signedIn: boolean }) {
   const cheapest = topups.reduce((a, b) => (b.price < a.price ? b : a), topups[0])
   const pro = plans.find((p) => p.id === 'pro') || plans[plans.length - 1]
   const cta = (p: Plan) => (signedIn ? (p.price ? '#/billing?plan=' + p.id : '#/dashboard') : '#/register')
+  // Datang dari halaman lain lewat /#harga dst: gulir ke bagian itu setelah landing dirender
+  useEffect(() => {
+    const id = window.location.hash.slice(1)
+    if (/^(fitur|harga|faq)$/.test(id)) document.getElementById(id)?.scrollIntoView()
+  }, [])
   return (
     <div className="landing">
-      <header className="lp-nav">
-        <a href="/" className="brand-link" aria-label="Wanychat, beranda"><Brand /></a>
-        <nav className="lp-links" aria-label="Navigasi halaman">
-          <a href="#fitur">Fitur</a>
-          <a href="#harga">Harga</a>
-          <a href="#faq">FAQ</a>
-        </nav>
-        {signedIn
-          ? <a className="btn sm dark" href="#/dashboard">Buka dasbor</a>
-          : <span className="row" style={{ gap: 8, flexWrap: 'nowrap' }}><a className="btn sm ghost" href="#/login">Masuk</a><a className="btn sm dark" href="#/register">Daftar</a></span>}
-      </header>
+      <SiteNav signedIn={signedIn} home />
 
       <main>
         <section className="lp-hero">
           <div className="stack" style={{ gap: 20 }}>
-            <span className="badge yellow" style={{ alignSelf: 'flex-start' }}>Auto-DM Instagram · buatan Indonesia</span>
+            <span className="badge yellow" style={{ alignSelf: 'flex-start' }}>Instagram & TikTok · buatan Indonesia</span>
             <h1>Komentar masuk, <mark>DM terkirim</mark>, kamu tinggal closing.</h1>
-            <p className="lead">
-              Wanychat membalas komentar dan DM Instagram kamu secara otomatis, 24 jam, dan kini juga mengelola komentar TikTok.
-              Daftar, hubungkan akunmu, tulis keyword, selesai. Fitur seperti ManyChat, harga mulai Rp 0.
-            </p>
+            <p className="lead">Balas komentar & DM Instagram dan TikTok otomatis, 24 jam. Mulai Rp 0.</p>
             <div className="row hero-cta">
-              <IgButton label="Mulai gratis" />
+              <StartButton label="Mulai gratis" signedIn={signedIn} />
               <a className="btn" href="#harga">Lihat harga</a>
             </div>
-            <p className="hint">Daftar dengan email atau Google. Untuk akun Instagram Kreator/Bisnis dan TikTok. Tanpa kartu kredit. <InstallButton className="linklike" /></p>
+            <p className="hint">Daftar pakai email atau Google. Tanpa kartu kredit. <InstallButton className="linklike" /></p>
           </div>
 
           <div className="phone lp-phone" aria-label="Contoh percakapan otomatis">
@@ -143,8 +131,8 @@ export default function Landing({ signedIn }: { signedIn: boolean }) {
         </section>
 
         <section className="lp-strip">
-          {[['1', 'Daftar & hubungkan Instagram/TikTok'], ['2', 'Tulis keyword & pesan'], ['3', 'Biarkan Wanychat bekerja']].map(([n, t]) => (
-            <div key={n} className="row" style={{ flexWrap: 'nowrap' }}>
+          {[['1', 'Hubungkan akun'], ['2', 'Tulis keyword & pesan'], ['3', 'Wanychat bekerja 24 jam']].map(([n, t]) => (
+            <div key={n} className="lp-step">
               <span className="step-num">{n}</span><b>{t}</b>
             </div>
           ))}
@@ -153,11 +141,11 @@ export default function Landing({ signedIn }: { signedIn: boolean }) {
         <div className="lp-official">
           <img src="/brand/instagram.png" alt="Instagram" width={26} height={26} />
           <img src="/brand/tiktok.png" alt="TikTok" width={26} height={26} />
-          <span>Terhubung lewat <b>API resmi Instagram (Meta)</b> dan <b>TikTok API for Business</b>. Wanychat tidak pernah meminta password akunmu.</span>
+          <span>Lewat <b>API resmi Meta</b> & <b>TikTok</b>. Tanpa password akunmu.</span>
         </div>
 
         <section id="fitur" className="lp-section">
-          <h2>Semua yang kamu butuhkan untuk jualan lewat komentar</h2>
+          <h2>Jualan lewat komentar, otomatis</h2>
           <div className="grid lp-features">
             {FEATURES.map((f) => (
               <article key={f.title} className="card">
@@ -172,6 +160,7 @@ export default function Landing({ signedIn }: { signedIn: boolean }) {
         <section id="harga" className="lp-section">
           <h2>Harga jujur, dalam Rupiah</h2>
           <p className="lead" style={{ marginTop: -8 }}>Mulai gratis. Naik paket kalau DM-nya sudah ramai.</p>
+          <p className="hint lp-swipe" aria-hidden>Geser untuk lihat paket lain →</p>
           <div className="grid lp-plans">
             {plans.map((p) => {
               const look = LOOK[p.id] || { tint: '', pitch: '' }
@@ -192,8 +181,7 @@ export default function Landing({ signedIn }: { signedIn: boolean }) {
             })}
           </div>
           <p className="hint" style={{ marginTop: 16 }}>
-            Harga per langganan per bulan, sudah termasuk biaya server dan AI. Tanpa tagihan otomatis: bayar lagi kalau mau lanjut.
-            {cheapest && <> Butuh balasan AI lebih? Top-up mulai {rupiahShort(cheapest.price)} untuk {fmt(cheapest.credits)} balasan, tidak hangus.</>}
+            Tanpa tagihan otomatis.{cheapest && <> Top-up AI mulai {rupiahShort(cheapest.price)} / {fmt(cheapest.credits)} balasan, tidak hangus.</>}
           </p>
 
           <div className="card lp-compare">
@@ -227,15 +215,12 @@ export default function Landing({ signedIn }: { signedIn: boolean }) {
         <section className="lp-section">
           <div className="card tint-yellow lp-cta">
             <h2 style={{ margin: 0 }}>Komentar berikutnya bisa jadi pembeli.</h2>
-            <IgButton label="Mulai gratis sekarang" />
+            <StartButton label="Mulai gratis sekarang" signedIn={signedIn} />
           </div>
         </section>
       </main>
 
-      <footer className="lp-foot">
-        <Brand />
-        <span className="small muted">© {new Date().getFullYear()} Wanychat · <a href="/privacy.html">Privasi</a> · <a href="/terms.html">Syarat</a> · Tidak berafiliasi dengan Instagram, Meta, TikTok, atau ManyChat.</span>
-      </footer>
+      <SiteFooter />
     </div>
   )
 }

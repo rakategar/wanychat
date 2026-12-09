@@ -134,8 +134,6 @@ export const EVENT_META: Record<string, { label: string; color: string; icon: st
   tt_ai_reply: { label: 'Balasan AI', color: 'green', icon: '✨' },
   tt_hide: { label: 'Disembunyikan', color: 'orange', icon: '🙈' },
   tt_error: { label: 'Koneksi TikTok', color: 'red', icon: '⚠️' },
-  post_published: { label: 'Posting terbit', color: 'green', icon: '📤' },
-  post_failed: { label: 'Posting gagal', color: 'red', icon: '📤' },
 }
 
 export function Brand({ size = 20 }: { size?: number }) {
@@ -145,3 +143,6 @@ export function Brand({ size = 20 }: { size?: number }) {
     </div>
   )
 }
+
+// Status log dalam bahasa manusia (bukan kode mentah ok/error)
+export const STATUS_LABEL: Record<string, string> = { ok: '✓ berhasil', error: '✕ gagal', skipped: 'dilewati' }

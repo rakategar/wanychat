@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { api, emptyTtRule, type Billing, type EventRow, type MatchMode, type Rule, type TikTokAccount } from '../api'
-import { Confirm, EVENT_META, Empty, Field, Segmented, Spinner, Switch, timeAgo, useToast } from '../components/ui'
+import { Confirm, Empty, EVENT_META, Field, Segmented, Spinner, STATUS_LABEL, Switch, timeAgo, useToast } from '../components/ui'
 import type { TtVideo } from '../tiktok'
 import { KeywordInput, Section } from './RuleEditor'
 
@@ -315,7 +315,7 @@ export function TtActivity() {
                   {e.text && <div className="text">{e.text}</div>}
                   {e.error && <div className="err">⚠ {e.error}</div>}
                 </div>
-                <span className={'badge ' + (e.status === 'error' ? 'red' : e.status === 'skipped' ? '' : 'green')}>{e.status}</span>
+                <span className={'badge status-badge ' + (e.status === 'error' ? 'red' : e.status === 'skipped' ? '' : 'green')}>{STATUS_LABEL[e.status] || e.status}</span>
               </div>
             )
           })}

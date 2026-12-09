@@ -5,6 +5,7 @@
 //   otp_mail -> simpan OTP + kirim email (kirim ulang, lupa password, login akun belum terverifikasi)
 //   otp_fail -> tambah hitungan salah OTP
 //   session  -> tandai OTP terpakai + simpan user + (cabut sesi lama) + buat sesi + set cookie
+//   mail     -> hanya kirim email (form kontak publik -> contact@remot.in)
 //#include lib_user.js
 const req = $('Webhook Auth').first().json;
 const headers = req.headers || {};
@@ -149,6 +150,23 @@ switch (action) {
     if (r.wrong) return out('otp_fail', { ok: false, error: r.left > 0 ? 'Kode salah. Sisa ' + r.left + ' kali percobaan.' : 'Kode salah. Kirim ulang kode baru.' }, { otp_update: r.otp_update }, 400);
     // Lolos OTP = pemilik email: password diganti, email dianggap terverifikasi, semua sesi lain dicabut
     return login(user, { password_hash: hashPw(pw), email_verified: true }, r.otp_update, true);
+  }
+
+  // Form kontak publik (#/kontak): pesan dikirim ke contact@remot.in, Reply-To = email pengirim
+  case 'contact': {
+    // Honeypot terisi = bot: pura-pura berhasil tanpa mengirim apa pun
+    if (String(p.website || '').trim()) return out('direct', { ok: true });
+    if (limit.over('contact:' + ip, 3) || limit.over('contact:all', 40)) return fail('Terlalu banyak pesan. Coba lagi dalam 15 menit.', 429);
+    const name = String(p.name || '').trim().replace(/\s+/g, ' ').slice(0, 80);
+    const topic = String(p.topic || '').trim().slice(0, 60) || 'Pertanyaan umum';
+    const message = String(p.message || '').trim().slice(0, 4000);
+    if (name.length < 2) return fail('Nama wajib diisi');
+    if (!validEmail(email)) return fail('Format email tidak valid');
+    if (message.length < 10) return fail('Pesan terlalu pendek (minimal 10 karakter)');
+    limit.hit('contact:' + ip);
+    limit.hit('contact:all');
+    const to = String(settings.contact_to || 'contact@remot.in').replace(/[\s<>"]/g, '');
+    return out('mail', { ok: true }, { mail: mailContact(to, { name, email, topic, message, ip, registered: !!user }) });
   }
 
   default:

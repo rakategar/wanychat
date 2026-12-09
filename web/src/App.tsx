@@ -3,6 +3,7 @@ import { api, ApiError, channelPref, switchAccount, type Me, type SocialAccount,
 import { Brand, Spinner, useToast } from './components/ui'
 import { CHANNEL, ChannelLogo } from './components/Connect'
 import Landing from './pages/Landing'
+import Contact from './pages/Contact'
 import AuthPage, { type AuthMode } from './pages/Auth'
 import Onboarding from './pages/Onboarding'
 import Dashboard from './pages/Dashboard'
@@ -12,13 +13,12 @@ import BillingPage from './pages/Billing'
 import SettingsPage from './pages/Settings'
 import AnalyticsPage from './pages/Analytics'
 import TikTokPage from './pages/TikTok'
-import PostingPage from './pages/Posting'
 
 // Dasbor superadmin dimuat terpisah: tidak ikut terunduh oleh pengguna biasa
 const AdminApp = lazy(() => import('./admin/AdminApp'))
 
 // 'tiktok' = alamat lama (redirect OAuth TikTok): membuka dasbor kanal TikTok
-export type Page = 'dashboard' | 'automations' | 'comments' | 'activity' | 'analytics' | 'billing' | 'settings' | 'tiktok' | 'posting'
+export type Page = 'dashboard' | 'automations' | 'comments' | 'activity' | 'analytics' | 'billing' | 'settings' | 'tiktok'
 type Channel = SocialAccount['type'] | 'none'
 type NavItem = { id: Page; label: string; icon: string }
 
@@ -26,25 +26,23 @@ type NavItem = { id: Page; label: string; icon: string }
 const CHANNEL_NAV: Record<Channel, NavItem[]> = {
   instagram: [
     { id: 'dashboard', label: 'Dasbor', icon: '🏠' },
-    { id: 'posting', label: 'Posting', icon: '📤' },
     { id: 'automations', label: 'Automasi', icon: '⚡' },
     { id: 'activity', label: 'Aktivitas', icon: '📜' },
     { id: 'analytics', label: 'Analitik', icon: '📊' },
   ],
   tiktok: [
     { id: 'dashboard', label: 'Dasbor', icon: '🏠' },
-    { id: 'posting', label: 'Posting', icon: '📤' },
     { id: 'automations', label: 'Automasi', icon: '⚡' },
     { id: 'comments', label: 'Komentar', icon: '💬' },
     { id: 'activity', label: 'Aktivitas', icon: '📜' },
   ],
-  none: [{ id: 'dashboard', label: 'Dasbor', icon: '🏠' }, { id: 'posting', label: 'Posting', icon: '📤' }],
+  none: [{ id: 'dashboard', label: 'Dasbor', icon: '🏠' }],
 }
 const ACCOUNT_NAV: NavItem[] = [
   { id: 'billing', label: 'Langganan', icon: '💳' },
   { id: 'settings', label: 'Akun', icon: '👤' },
 ]
-const PAGES: Page[] = ['dashboard', 'automations', 'comments', 'activity', 'analytics', 'billing', 'settings', 'tiktok', 'posting']
+const PAGES: Page[] = ['dashboard', 'automations', 'comments', 'activity', 'analytics', 'billing', 'settings', 'tiktok']
 const AUTH_MODES: AuthMode[] = ['login', 'register', 'verify', 'forgot', 'reset']
 
 // Hash route: "" / "#/" = landing (tanpa panggilan API), "#/login" dst = halaman akun, "#/onboarding" = user baru,
@@ -106,9 +104,8 @@ function UserApp() {
     if (params.get('error') && isPanel(path)) toast(params.get('error')!, 'error')
     if (params.get('linked') === 'instagram') channelPref.set('instagram')
     if (params.get('linked') === 'instagram') toast(params.get('claimed') === '1' ? 'Instagram terhubung. Automasi & data lamanya ikut masuk 🎉' : 'Instagram terhubung 🎉')
-    if (params.get('connected') === '1') toast(path === 'posting' ? 'Izin posting TikTok tersimpan 🎉' : 'TikTok terhubung 🎉')
-    // ?post= di #/posting adalah alamat halaman status, bukan pesan sekali jalan
-    if (isPanel(path) && params.size && !params.has('paid') && !params.has('plan') && !params.has('post')) window.history.replaceState(null, '', '#/' + path)
+    if (params.get('connected') === '1') toast('TikTok terhubung 🎉')
+    if (isPanel(path) && params.size && !params.has('paid') && !params.has('plan')) window.history.replaceState(null, '', '#/' + path)
   }, [toast])
 
   const checkAuth = useCallback(() => {
@@ -166,6 +163,7 @@ function UserApp() {
   const setUser = (u: User) => { if (meRef.current) setMe({ ...meRef.current, user: u }) }
 
   const { path, params } = route
+  if (path === 'kontak') return <Contact signedIn={!!me || hint.get()} />
   if (AUTH_MODES.includes(path as AuthMode)) return <AuthPage mode={path as AuthMode} error={params.get('error') || ''} onSignedIn={signedIn} />
   if (auth === 'checking') return <div className="login"><Spinner /></div>
   if (auth === 'out' || !me || !needsSession(path)) return <Landing signedIn={!!me || hint.get()} />
@@ -237,7 +235,6 @@ function UserApp() {
           {page === 'activity' && <Activity account={account} />}
           {page === 'analytics' && <AnalyticsPage account={account} billing={billing} go={go} />}
         </>}
-        {page === 'posting' && <PostingPage me={me} params={params} reload={loadMe} />}
         {page === 'billing' && <BillingPage billing={billing} reload={loadMe} />}
         {page === 'settings' && <SettingsPage me={me} reload={loadMe} logout={logout} />}
       </main>

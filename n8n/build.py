@@ -242,13 +242,17 @@ def session_write(name, pos, src, **extra):
                     types=SESSION_COLS, **extra)
 
 
-def mail_node(name, pos, src="$json.mail", **extra):
-    """Kirim email lewat SMTP (kredensial "Wanychat SMTP"). Gagal kirim tidak menghentikan workflow: $json.error terisi."""
+def mail_node(name, pos, src="$json.mail", reply=False, **extra):
+    """Kirim email lewat SMTP (kredensial "Wanychat SMTP"). Gagal kirim tidak menghentikan workflow: $json.error terisi.
+    reply=True: header Reply-To diisi dari <src>.reply_to (form kontak)."""
+    opts = {"appendAttribution": False}
+    if reply:
+        opts["replyTo"] = "={{ " + src + ".reply_to }}"
     return node(name, "n8n-nodes-base.emailSend", 2.1, pos, {
         "resource": "email", "operation": "send",
         "fromEmail": "={{ " + src + ".from }}", "toEmail": "={{ " + src + ".to }}", "subject": "={{ " + src + ".subject }}",
         "emailFormat": "both", "text": "={{ " + src + ".text }}", "html": "={{ " + src + ".html }}",
-        "options": {"appendAttribution": False},
+        "options": opts,
     }, onError="continueRegularOutput", **({"credentials": {"smtp": SMTP_CRED}} if SMTP_CRED else {}), **extra)
 
 
@@ -594,7 +598,7 @@ def auth():
         dt_get("Baca OTP Auth", [660, 300], "otp", filters=[("email", "eq", email_expr)], order=("createdAt", "DESC"), limit=10,
                alwaysOutputData=True, executeOnce=True),
         code_node("Proses Auth", [880, 300], "auth_route.js"),
-        switch("Rute Auth", [1100, 300], "route", ["direct", "user_otp", "otp_mail", "otp_fail", "session"]),
+        switch("Rute Auth", [1100, 300], "route", ["direct", "user_otp", "otp_mail", "otp_fail", "session", "mail"]),
         respond("Balas Auth", [1340, 0], "={{ $json.response }}", "{{ $json.status || 200 }}", executeOnce=True),
         # daftar: user + OTP + email
         user_write("Simpan User Daftar", [1340, 160], "$json.user", executeOnce=True),
@@ -621,6 +625,9 @@ def auth():
         session_write("Simpan Sesi", [2000, 640], first + ".session", executeOnce=True),
         respond("Balas Masuk", [2220, 640], "={{ " + first + ".response }}", executeOnce=True,
                 headers={"Set-Cookie": "={{ " + first + ".cookie }}"}),
+        # form kontak publik -> contact@remot.in
+        mail_node("Kirim Email Kontak", [1340, 800], first + ".mail", reply=True, executeOnce=True),
+        respond("Balas Kontak", [1560, 800], mail_reply, mail_status, executeOnce=True),
 
         # --- Lanjut dengan Google
         webhook("Webhook Google", [0, 900], "GET", "wany-google", "responseNode"),
@@ -658,8 +665,9 @@ def auth():
     ]
     c = {}
     chain(c, "Webhook Auth", "Baca Settings Auth", "Baca User Auth", "Baca OTP Auth", "Proses Auth", "Rute Auth")
-    for i, t in enumerate(["Balas Auth", "Simpan User Daftar", "Simpan OTP", "Catat OTP Salah", "Pakai OTP"]):
+    for i, t in enumerate(["Balas Auth", "Simpan User Daftar", "Simpan OTP", "Catat OTP Salah", "Pakai OTP", "Kirim Email Kontak"]):
         connect(c, "Rute Auth", t, i)
+    chain(c, "Kirim Email Kontak", "Balas Kontak")
     chain(c, "Simpan User Daftar", "Simpan OTP Daftar", "Kirim OTP Daftar", "Balas Daftar")
     chain(c, "Simpan OTP", "Kirim OTP", "Balas OTP")
     chain(c, "Catat OTP Salah", "Balas OTP Salah")

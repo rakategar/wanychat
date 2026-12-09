@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { api, type Account, type EventRow, type Followup } from '../api'
 import { NeedInstagram } from '../components/Connect'
-import { Confirm, EVENT_META, Empty, Segmented, Spinner, timeAgo, useToast } from '../components/ui'
+import { Confirm, EVENT_META, Empty, Segmented, Spinner, STATUS_LABEL, timeAgo, useToast } from '../components/ui'
 
 type Tab = 'events' | 'followups'
 const FILTERS: { id: string; label: string; match: (e: EventRow) => boolean }[] = [
@@ -11,6 +11,7 @@ const FILTERS: { id: string; label: string; match: (e: EventRow) => boolean }[] 
   { id: 'error', label: 'Error', match: (e) => e.status === 'error' },
 ]
 const FU_COLOR: Record<string, string> = { pending: 'yellow', sent: 'green', expired: '', error: 'red' }
+const FU_LABEL: Record<string, string> = { pending: 'terjadwal', sent: 'terkirim', expired: 'kedaluwarsa', error: 'gagal' }
 
 export default function Activity({ account }: { account: Account | null }) {
   if (!account) return <><div className="page-head"><div><h1>Aktivitas</h1><p>Log komentar, DM, dan follow-up.</p></div></div><NeedInstagram what="Log aktivitas" /></>
@@ -59,10 +60,7 @@ function ActivityLog() {
           <h1>Aktivitas</h1>
           <p>Semua komentar, DM, dan balasan yang diproses. Diperbarui otomatis setiap 20 detik.</p>
         </div>
-        <div className="row">
-          <button className="btn sm danger" onClick={() => setClearing(true)}>Bersihkan log</button>
-          <button className="btn" onClick={load} disabled={loading}>{loading ? <Spinner /> : '↻ Muat ulang'}</button>
-        </div>
+        <button className="btn sm" onClick={load} disabled={loading} aria-label="Muat ulang">{loading ? <Spinner /> : '↻ Muat ulang'}</button>
       </div>
 
       <div className="row" style={{ marginBottom: 18 }}>
@@ -98,7 +96,7 @@ function ActivityLog() {
                       {e.text && <div className="text">{e.text}</div>}
                       {e.error && <div className="err">⚠ {e.error}</div>}
                     </div>
-                    <span className={'badge ' + (e.status === 'error' ? 'red' : e.status === 'skipped' ? '' : 'green')}>{e.status}</span>
+                    <span className={'badge status-badge ' + (e.status === 'error' ? 'red' : e.status === 'skipped' ? '' : 'green')}>{STATUS_LABEL[e.status] || e.status}</span>
                   </div>
                 )
               })}
@@ -111,7 +109,7 @@ function ActivityLog() {
             {followups.map((f) => (
               <div className="feed-item" key={f.id}>
                 <div>
-                  <span className={'badge ' + FU_COLOR[f.status]}>{f.status}</span>
+                  <span className={'badge ' + FU_COLOR[f.status]}>{FU_LABEL[f.status] || f.status}</span>
                   <div className="meta" style={{ marginTop: 4 }}>{f.status === 'sent' ? 'terkirim ' + timeAgo(f.sent_at) : 'jadwal ' + timeAgo(f.due_at)}</div>
                 </div>
                 <div style={{ minWidth: 0 }}>
@@ -125,6 +123,13 @@ function ActivityLog() {
           </div>
         )}
       </section>
+
+      {/* Aksi berbahaya dijauhkan dari tombol utama */}
+      {tab === 'events' && !!events?.length && (
+        <div className="row" style={{ justifyContent: 'flex-end', marginTop: 14 }}>
+          <button className="btn sm ghost danger-text" onClick={() => setClearing(true)}>Bersihkan log</button>
+        </div>
+      )}
 
       {clearing && (
         <Confirm
