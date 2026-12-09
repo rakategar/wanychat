@@ -70,7 +70,7 @@ export default function BillingPage({ billing: initial, reload }: { billing: Bil
         const r = await load()
         const last = r.payments[0]
         if (last && ['settlement', 'capture'].includes(last.status)) {
-          clearInterval(t); setWaiting(false); reload(); toast('Pembayaran berhasil, paket aktif 🎉')
+          clearInterval(t); setWaiting(false); reload(); toast('Pembayaran berhasil, paket aktif.')
           window.history.replaceState(null, '', '#/billing')
         }
       } catch { /* coba lagi */ }

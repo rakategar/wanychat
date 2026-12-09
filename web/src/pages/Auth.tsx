@@ -89,7 +89,7 @@ export default function AuthPage({ mode, error, onSignedIn }: { mode: AuthMode; 
           <p className="small muted" style={{ margin: 0, textAlign: 'center' }}>
             {mode === 'login' && <>Belum punya akun? <a href="#/register">Daftar gratis</a></>}
             {mode === 'register' && <>Sudah punya akun? <a href="#/login">Masuk</a></>}
-            {(mode === 'verify' || mode === 'forgot' || mode === 'reset') && <a href="#/login">← Kembali ke halaman masuk</a>}
+            {(mode === 'verify' || mode === 'forgot' || mode === 'reset') && <a href="#/login">Kembali ke halaman masuk</a>}
           </p>
         </div>
         {mode === 'register' && (
@@ -271,7 +271,7 @@ function InAppNotice({ app }: { app: string }) {
       <span>Login Google tidak bisa dipakai di browser bawaan {app}. Pakai email di atas, atau buka Wanychat di {chrome ? 'Chrome' : 'Safari/Chrome'}.</span>
       <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
         {chrome && <a className="btn sm" href={chrome}>Buka di Chrome</a>}
-        <button type="button" className="btn sm ghost" onClick={copy}>{copied ? 'Link tersalin ✓' : 'Salin link'}</button>
+        <button type="button" className="btn sm ghost" onClick={copy}>{copied ? 'Link tersalin' : 'Salin link'}</button>
       </div>
     </div>
   )

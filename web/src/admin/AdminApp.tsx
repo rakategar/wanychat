@@ -1,17 +1,18 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import { ApiError, saApi } from '../api'
+import { Icon } from '../components/Icon'
 import { Brand, Confirm, Field, Spinner, Switch, timeAgo, useToast } from '../components/ui'
 import { DEFAULT_PLANS, fmt, rupiah, type Plan } from '../plans'
 import type { AuditRow, Overview, PaymentRow, SettingsView, UserRow } from './types'
 
 type Tab = 'overview' | 'users' | 'payments' | 'plans' | 'settings' | 'security'
 const TABS: { id: Tab; label: string; icon: string }[] = [
-  { id: 'overview', label: 'Ringkasan', icon: '📊' },
-  { id: 'users', label: 'Pengguna', icon: '👥' },
-  { id: 'payments', label: 'Pembayaran', icon: '💳' },
-  { id: 'plans', label: 'Paket', icon: '🏷️' },
-  { id: 'settings', label: 'Teknis', icon: '⚙️' },
-  { id: 'security', label: 'Keamanan', icon: '🛡️' },
+  { id: 'overview', label: 'Ringkasan', icon: 'chart' },
+  { id: 'users', label: 'Pengguna', icon: 'users' },
+  { id: 'payments', label: 'Pembayaran', icon: 'card' },
+  { id: 'plans', label: 'Paket', icon: 'target' },
+  { id: 'settings', label: 'Teknis', icon: 'gear' },
+  { id: 'security', label: 'Keamanan', icon: 'shield' },
 ]
 const IDLE_MS = 30 * 60 * 1000 // keluar otomatis setelah 30 menit tanpa aktivitas
 const date = (iso?: string | null) => (iso ? new Date(iso).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' }) : '-')
@@ -69,15 +70,15 @@ export default function AdminApp() {
   return (
     <div className="shell admin">
       <aside className="sidebar">
-        <div><Brand /><span className="badge dark" style={{ marginTop: 10 }}>Superadmin</span></div>
+        <div className="row" style={{ padding: '0 9px', gap: 8 }}><Brand size={18} /><span className="badge dark">SA</span></div>
         <nav className="nav">
           {TABS.map((n) => (
             <button key={n.id} className={'nav-item' + (tab === n.id ? ' active' : '')} onClick={() => go(n.id)}>
-              <span aria-hidden>{n.icon}</span> {n.label}
+              <Icon name={n.icon} /> <span>{n.label}</span>
             </button>
           ))}
         </nav>
-        <div className="sidebar-foot">
+        <div className="sidebar-foot" style={{ marginTop: 'auto', display: 'flex', flexDirection: 'column', gap: 8, padding: '0 8px' }}>
           <div className="small">Masuk sebagai <b>{user}</b></div>
           <button className="btn sm" onClick={() => logout()}>Keluar</button>
         </div>
@@ -91,7 +92,7 @@ export default function AdminApp() {
       <main className="main">
         <nav className="admin-tabs" aria-label="Menu superadmin">
           {TABS.map((n) => (
-            <button key={n.id} className={'chip' + (tab === n.id ? ' on' : '')} onClick={() => go(n.id)}>{n.icon} {n.label}</button>
+            <button key={n.id} className={'chip' + (tab === n.id ? ' on' : '')} onClick={() => go(n.id)}>{n.label}</button>
           ))}
         </nav>
         {tab === 'overview' && <OverviewTab guard={guard} go={go} />}
@@ -155,7 +156,7 @@ function Login({ onIn }: { onIn: (u: string) => void }) {
           </Field>
         )}
         <button className="btn dark" disabled={busy}>{busy ? <Spinner /> : 'Masuk'}</button>
-        <a className="small muted" href="#/">← Kembali ke Wanychat</a>
+        <a className="small muted" href="#/">Kembali ke Wanychat</a>
       </form>
     </div>
   )
@@ -190,7 +191,7 @@ function OverviewTab({ guard, go }: { guard: Guard; go: (t: Tab) => void }) {
           <h1>Ringkasan</h1>
           <p>Bisnis Wanychat bulan {new Date(o.month + '-01').toLocaleDateString('id-ID', { month: 'long', year: 'numeric' })}.</p>
         </div>
-        <button className="btn sm" onClick={load}>↻ Muat ulang</button>
+        <button className="btn sm" onClick={load}>Muat ulang</button>
       </div>
 
       <div className="grid stats" style={{ marginBottom: 24 }}>
@@ -236,7 +237,7 @@ function OverviewTab({ guard, go }: { guard: Guard; go: (t: Tab) => void }) {
             <h2 className="card-title">Kesehatan sistem</h2>
             {checks.map(([ok, t, d]) => (
               <div className="check" key={t}>
-                <span className={'dot ' + (ok ? 'ok' : 'bad')} aria-hidden>{ok ? '✓' : '✕'}</span>
+                <span className={'dot ' + (ok ? 'ok' : 'bad')} aria-hidden><Icon name={ok ? 'check' : 'x'} size={13} stroke={2.5} /></span>
                 <div style={{ minWidth: 0 }}><b>{t}</b><div className="small muted" style={{ wordBreak: 'break-word' }}>{d}</div></div>
               </div>
             ))}
@@ -305,7 +306,7 @@ function UsersTab({ guard }: { guard: Guard }) {
     <>
       <div className="page-head">
         <div><h1>Pengguna</h1><p>{data.users.filter((u) => !u.legacy).length} akun Wanychat · {data.users.filter((u) => u.legacy).length} akun lama (login Instagram, belum diklaim).</p></div>
-        <button className="btn sm" onClick={load}>↻ Muat ulang</button>
+        <button className="btn sm" onClick={load}>Muat ulang</button>
       </div>
       <div className="row" style={{ marginBottom: 16 }}>
         <input className="input" style={{ maxWidth: 320 }} placeholder="Cari email / nama / @username…" value={q} onChange={(e) => setQ(e.target.value)} />
@@ -338,8 +339,8 @@ function UsersTab({ guard }: { guard: Guard }) {
               <span>Daftar</span><b>{date(u.created_at)}</b>
               {u.last_login_at && <><span>Login terakhir</span><b>{timeAgo(u.last_login_at)}</b></>}
             </div>
-            {u.token_refresh_error && <div className="small" style={{ color: '#b3261e' }}>⚠ token: {u.token_refresh_error}</div>}
-            {u.note && <div className="small muted">📝 {u.note}</div>}
+            {u.token_refresh_error && <div className="small" style={{ color: 'var(--danger)' }}>token: {u.token_refresh_error}</div>}
+            {u.note && <div className="small muted">Catatan: {u.note}</div>}
             <button className="btn sm" style={{ alignSelf: 'flex-start' }} onClick={() => setEdit(u)}>Kelola</button>
           </article>
         ))}
@@ -425,7 +426,7 @@ function PaymentsTab({ guard }: { guard: Guard }) {
         <div><h1>Pembayaran</h1><p>{shown.length} transaksi · lunas {rupiah(total)}</p></div>
         <div className="row">
           {[['all', 'Semua'], ['paid', 'Lunas'], ['other', 'Lainnya']].map(([k, l]) => <button key={k} className={'chip' + (filter === k ? ' on' : '')} onClick={() => setFilter(k)}>{l}</button>)}
-          <button className="btn sm" onClick={load}>↻</button>
+          <button className="btn sm" onClick={load}>Muat ulang</button>
         </div>
       </div>
       <section className="card">
@@ -438,7 +439,7 @@ function PaymentsTab({ guard }: { guard: Guard }) {
                   <tr key={p.id}>
                     <td>{date(p.paid_at || p.createdAt)}</td>
                     <td>{p.username ? '@' + p.username : <span className="muted">{p.account_id || '?'}</span>}</td>
-                    <td>{p.kind === 'topup' ? `${fmt(p.credits || 0)} kredit AI` : p.plan}{p.kind === 'renewal' ? ' ↻' : ''}</td>
+                    <td>{p.kind === 'topup' ? `${fmt(p.credits || 0)} kredit AI` : p.plan}{p.kind === 'renewal' ? ' (perpanjang)' : ''}</td>
                     <td>{rupiah(p.amount)}</td><td>{rupiah(p.fee || 0)}</td>
                     <td><span className={'badge ' + (PAY_COLOR[p.status] || '')}>{p.status}</span>{p.note && <div className="small muted">{p.note}</div>}</td>
                     <td>{p.payment_type || '-'}</td>
@@ -483,7 +484,7 @@ function PlansTab({ guard }: { guard: Guard }) {
           <section key={i} className="card stack">
             <div className="row between">
               <input className="input" style={{ fontWeight: 700 }} value={p.name} onChange={(e) => set(i, 'name', e.target.value)} aria-label="Nama paket" />
-              {p.id !== 'free' && <button className="btn sm ghost" aria-label="Hapus paket" onClick={() => setPlans(plans.filter((_, j) => j !== i))}>✕</button>}
+              {p.id !== 'free' && <button className="btn sm ghost" aria-label="Hapus paket" onClick={() => setPlans(plans.filter((_, j) => j !== i))}><Icon name="x" size={16} /></button>}
             </div>
             <Field label="ID" hint="huruf kecil/angka, jangan diubah setelah ada pelanggan">
               <input className="input mono" value={p.id} disabled={p.id === 'free'} onChange={(e) => set(i, 'id', e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, ''))} />
@@ -747,7 +748,7 @@ function SecurityTab({ guard }: { guard: Guard }) {
           <h2 className="card-title">Verifikasi dua langkah (2FA)</h2>
           {!me ? <Spinner /> : me.totp ? (
             <>
-              <div className="callout" style={{ background: 'var(--green)' }}>✓ 2FA aktif. Login butuh kode dari aplikasi authenticator.</div>
+              <div className="callout" style={{ background: 'var(--success-soft)', color: 'var(--success)' }}>2FA aktif. Login butuh kode dari aplikasi authenticator.</div>
               <details>
                 <summary className="small" style={{ cursor: 'pointer' }}>Matikan 2FA</summary>
                 <div className="stack" style={{ marginTop: 10 }}>
@@ -782,7 +783,7 @@ function SecurityTab({ guard }: { guard: Guard }) {
         </section>
 
         <section className="card" style={{ gridColumn: '1 / -1' }}>
-          <div className="row between"><h2 className="card-title">Log audit</h2><button className="btn sm" onClick={reloadAudit}>↻</button></div>
+          <div className="row between"><h2 className="card-title">Log audit</h2><button className="btn sm" onClick={reloadAudit}>Muat ulang</button></div>
           <p className="card-sub">Login, perubahan setelan, pembayaran, dan tindakan pada pengguna (300 terbaru).</p>
           {!audit ? <Spinner /> : <AuditTable rows={audit.audit} />}
         </section>

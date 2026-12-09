@@ -1,6 +1,7 @@
 import { useState, type KeyboardEvent, type ReactNode } from 'react'
 import { api, type MatchMode, type Media, type Rule } from '../api'
 import { Field, Segmented, Spinner, Switch, useToast } from '../components/ui'
+import { Icon } from '../components/Icon'
 import type { Plan } from '../plans'
 
 interface Props {
@@ -56,7 +57,7 @@ export default function RuleEditor({ initial, media, mediaError, username, plan,
     <>
       <div className="page-head">
         <div>
-          <button className="btn sm ghost" onClick={onCancel} style={{ marginLeft: -10, marginBottom: 6 }}>← Kembali</button>
+          <button className="btn sm ghost" onClick={onCancel} style={{ marginLeft: -10, marginBottom: 6 }}><Icon name="back" size={15} /> Kembali</button>
           <h1>{initial.id ? 'Edit automasi' : 'Automasi baru'}</h1>
         </div>
         <div className="row save-bar">
@@ -73,13 +74,13 @@ export default function RuleEditor({ initial, media, mediaError, username, plan,
         <div className="stack" style={{ gap: 22 }}>
           <Section n={1} title="Nama & pemicu">
             <Field label="Nama automasi" htmlFor="name">
-              <input id="name" className="input" value={r.name} onChange={(e) => set('name', e.target.value)} placeholder="mis. Promo kelas — kirim link" />
+              <input id="name" className="input" value={r.name} onChange={(e) => set('name', e.target.value)} placeholder="mis. Promo kelas, kirim link" />
             </Field>
             <Field label="Dipicu oleh">
               <Segmented
                 value={r.channel}
                 onChange={(v) => set('channel', v)}
-                options={[{ value: 'comment', label: '💬 Komentar post' }, { value: 'dm', label: '📥 DM masuk' }]}
+                options={[{ value: 'comment', label: 'Komentar post' }, { value: 'dm', label: 'DM masuk' }]}
               />
             </Field>
             <Field label="Cocokkan" hint={r.match_mode === 'any' ? 'Setiap komentar/DM akan dibalas.' : r.match_mode === 'exact' ? 'Hanya jika isinya persis sama dengan keyword (tidak peka huruf besar/kecil).' : 'Jika mengandung salah satu keyword (tidak peka huruf besar/kecil).'}>
@@ -99,8 +100,8 @@ export default function RuleEditor({ initial, media, mediaError, username, plan,
           {r.channel === 'comment' && (
             <Section n={2} title="Postingan">
               <div className="row">
-                <button type="button" className={'chip' + (allPosts ? ' on' : '')} onClick={() => setSpecific(false)}>🌐 Semua post</button>
-                <button type="button" className={'chip' + (!allPosts ? ' on' : '')} onClick={() => setSpecific(true)}>🎯 Pilih post tertentu {selected.length > 0 && `(${selected.length})`}</button>
+                <button type="button" className={'chip' + (allPosts ? ' on' : '')} onClick={() => setSpecific(false)}>Semua post</button>
+                <button type="button" className={'chip' + (!allPosts ? ' on' : '')} onClick={() => setSpecific(true)}>Pilih post tertentu {selected.length > 0 && `(${selected.length})`}</button>
               </div>
               {!allPosts && (
                 media === null ? <Spinner /> : mediaError ? <div className="callout pink">{mediaError}</div> : (
@@ -110,7 +111,7 @@ export default function RuleEditor({ initial, media, mediaError, username, plan,
                       return (
                         <button key={m.id} type="button" className={'post' + (on ? ' on' : '')} onClick={() => togglePost(m.id)} title={m.caption || ''} aria-pressed={on}>
                           <img src={m.thumbnail_url || m.media_url} alt={m.caption?.slice(0, 60) || 'post'} loading="lazy" />
-                          <span className="tick">{on ? '✓' : ''}</span>
+                          <span className="tick">{on && <Icon name="check" size={13} stroke={2.5} />}</span>
                           <span className="cap">{m.media_type === 'VIDEO' ? '▶ ' : ''}{m.caption || new Date(m.timestamp).toLocaleDateString('id-ID')}</span>
                         </button>
                       )
@@ -135,7 +136,7 @@ export default function RuleEditor({ initial, media, mediaError, username, plan,
             </Field>
             <div className="grid two" style={{ gap: 14 }}>
               <Field label="Judul tombol (opsional)" hint={`${r.dm_button_title.length}/20 karakter`}>
-                <input className="input" maxLength={20} value={r.dm_button_title} onChange={(e) => set('dm_button_title', e.target.value)} placeholder="Kirim linknya 👉" />
+                <input className="input" maxLength={20} value={r.dm_button_title} onChange={(e) => set('dm_button_title', e.target.value)} placeholder="Kirim linknya" />
               </Field>
             </div>
             {r.dm_button_title && (
@@ -193,7 +194,7 @@ export default function RuleEditor({ initial, media, mediaError, username, plan,
                   <div className="sys">Komentar di post</div>
                   <div className="bubble comment"><b>@pembeli</b> {r.match_mode === 'any' ? 'mau dong kak' : `kak ${firstKeyword} dong`}</div>
                   {variants[0] && <div className="bubble comment" style={{ marginLeft: 18 }}><b>@{username}</b> {sample(variants[0])}</div>}
-                  <div className="sys">— Direct Message —</div>
+                  <div className="sys">Direct Message</div>
                 </>
               ) : (
                 <div className="bubble them">{r.match_mode === 'any' ? 'halo kak' : firstKeyword}</div>
@@ -208,7 +209,7 @@ export default function RuleEditor({ initial, media, mediaError, username, plan,
               )}
               {r.followup_enabled && r.followup_message && (
                 <>
-                  <div className="sys">⏰ {r.followup_delay_min} menit kemudian</div>
+                  <div className="sys"><Icon name="clock" size={13} /> {r.followup_delay_min} menit kemudian</div>
                   <div className="bubble me">{sample(r.followup_message)}</div>
                 </>
               )}

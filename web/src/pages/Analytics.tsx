@@ -55,7 +55,7 @@ function AnalyticsView({ billing, go }: { billing: Billing | null; go: (p: Page)
         <div className="locked">
           <div className="locked-overlay">
             <div className="card stack">
-              <div style={{ fontSize: 36 }} aria-hidden>📊</div>
+              <img src="/lp/il/analitik-lead.svg" alt="" style={{ width: '100%', borderRadius: 10 }} />
               <h2 className="card-title" style={{ margin: 0 }}>Analitik lead ada di paket Bisnis</h2>
               <p className="muted" style={{ margin: 0 }}>Lihat postingan mana yang paling banyak menghasilkan lead, automasi yang paling sering ditekan, jam komentar paling ramai, dan daftar lead terpanas yang bisa diunduh.</p>
               <button className="btn dark" onClick={() => go('billing')}>Lihat paket Bisnis</button>
@@ -71,7 +71,7 @@ function AnalyticsView({ billing, go }: { billing: Billing | null; go: (p: Page)
     <>
       {head}
       {!data || loading ? <Spinner /> : data.events === 0
-        ? <Empty icon="📊" title="Belum ada data">Analitik muncul setelah ada komentar atau DM yang diproses dalam {data.days} hari terakhir.</Empty>
+        ? <Empty art="/lp/il/analitik-lead.svg" title="Belum ada data">Analitik muncul setelah ada komentar atau DM yang diproses dalam {data.days} hari terakhir.</Empty>
         : <Report data={data} media={media} />}
     </>
   )

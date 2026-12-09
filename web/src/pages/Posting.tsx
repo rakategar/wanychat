@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api, channelPref, emptyRule, emptyTtRule, type Me, type MatchMode, type Rule } from '../api'
 import { ChannelLogo, CHANNEL } from '../components/Connect'
-import { Confirm, Empty, Field, Segmented, Spinner, Switch, timeAgo, useToast } from '../components/ui'
+import { Confirm, Empty, Field, scrollTop, Segmented, Spinner, Switch, timeAgo, useToast } from '../components/ui'
+import { Icon } from '../components/Icon'
 import {
   captionStats, checkTarget, faststart, fmtMb, inspectMp4, planImage, postApi, publishAuthUrl, sniffFile, toJpeg, uploadPut,
   POST_LABEL, TARGET_LABEL, type CheckItem, type Destination, type Mp4Info, type Platform, type PostConfig, type PostTarget, type PostView, type TtOptions,
@@ -15,7 +16,7 @@ export default function PostingPage({ me, params, reload }: { me: Me; params: UR
 }
 
 const key = (d: { type: Platform; id: string }) => d.type + ':' + d.id
-const openPost = (id: string) => { window.location.hash = '/posting?post=' + encodeURIComponent(id); window.scrollTo(0, 0) }
+const openPost = (id: string) => { window.location.hash = '/posting?post=' + encodeURIComponent(id); scrollTop() }
 
 // ---------------------------------------------------------------- tulis posting
 interface Item {
@@ -171,7 +172,7 @@ function Composer() {
         ...(when === 'later' ? { schedule_at: new Date(at).toISOString() } : {}),
       })
       refRef.current = newRef()
-      toast(when === 'later' ? 'Posting dijadwalkan 🗓️' : 'Posting masuk antrean 🚀')
+      toast(when === 'later' ? 'Posting dijadwalkan.' : 'Posting masuk antrean.')
       openPost(r.post.post_id)
     } catch (e) {
       setServerErr((e as Error).message)
@@ -192,7 +193,7 @@ function Composer() {
       {!cfg.ready && <div className="callout pink" style={{ marginBottom: 16 }}>Penyimpanan media belum disiapkan admin Wanychat, jadi posting belum bisa dikirim.</div>}
       {!dests.length && (
         <section className="card" style={{ marginBottom: 20 }}>
-          <Empty icon="📤" title="Belum ada akun">Hubungkan akun Instagram atau TikTok di menu <a href="#/settings">Akun</a> dulu.</Empty>
+          <Empty art="/lp/il/tiga-langkah.svg" title="Belum ada akun">Hubungkan akun Instagram atau TikTok di menu <a href="#/settings">Akun</a> dulu.</Empty>
         </section>
       )}
 
@@ -213,7 +214,7 @@ function Composer() {
                   <div key={it.uid} className={'media-item' + (it.error ? ' bad' : '')}>
                     {it.kind === 'video' ? <video src={it.preview} muted playsInline preload="metadata" /> : <img src={it.preview} alt="" />}
                     <div className="media-meta">
-                      <b>{items.length > 1 ? `#${i + 1} ` : ''}{it.kind === 'video' ? '🎬 Video' : '🖼️ Foto'}</b>
+                      <b>{items.length > 1 ? `#${i + 1} ` : ''}{it.kind === 'video' ? 'Video' : 'Foto'}</b>
                       <span className="small muted">
                         {it.width ? `${it.width}×${it.height}` : ''}{it.duration ? ` · ${Math.round(it.duration * 10) / 10} dtk` : ''}{it.fps ? ` · ${Math.round(it.fps)} fps` : ''} · {fmtMb(it.file.size)}
                       </span>
@@ -225,13 +226,13 @@ function Composer() {
                         <button className="btn sm ghost" aria-label="Geser ke kiri" disabled={i === 0 || !!busy} onClick={() => move(it.uid, -1)}>◀</button>
                         <button className="btn sm ghost" aria-label="Geser ke kanan" disabled={i === items.length - 1 || !!busy} onClick={() => move(it.uid, 1)}>▶</button>
                       </>}
-                      <button className="btn sm ghost" aria-label="Hapus" disabled={!!busy} onClick={() => remove(it.uid)}>✕</button>
+                      <button className="btn sm ghost" aria-label="Hapus" disabled={!!busy} onClick={() => remove(it.uid)}><Icon name="x" size={16} /></button>
                     </div>
                   </div>
                 ))}
               </div>
             )}
-            {croppedCount > 0 && <p className="hint">✂️ {croppedCount} foto di luar rasio Instagram (4:5–1.91:1) akan dipotong tengah otomatis.</p>}
+            {croppedCount > 0 && <p className="hint">{croppedCount} foto di luar rasio Instagram (4:5–1.91:1) akan dipotong tengah otomatis.</p>}
           </section>
 
           <section className="card stack">
@@ -273,7 +274,7 @@ function Composer() {
                 <Switch checked={tt.brand_organic} onChange={(v) => setTt({ ...tt, brand_organic: v })} label='TikTok: promosi brand/bisnis sendiri (label "Konten promosi")' />
                 <Switch checked={tt.branded} onChange={(v) => setTt({ ...tt, branded: v })} label='TikTok: kerja sama berbayar (label "Kemitraan berbayar")' />
                 <Switch checked={tt.ai_generated} onChange={(v) => setTt({ ...tt, ai_generated: v })} label="TikTok: konten dibuat AI (label permanen)" />
-                {tt.disable_comment && <p className="hint">⚠️ Komentar dimatikan: automasi komentar tidak akan berjalan untuk video ini.</p>}
+                {tt.disable_comment && <p className="hint">Komentar dimatikan: automasi komentar tidak akan berjalan untuk video ini.</p>}
               </>}
             </section>
           )}
@@ -372,7 +373,7 @@ function RecentPosts() {
               </span>
               <span className="ellipsis" style={{ display: 'block', marginTop: 4 }}>{p.caption || '(tanpa caption)'}</span>
               <span className="row small" style={{ gap: 6, marginTop: 4 }}>
-                {p.targets.map((t) => <span key={t.platform + t.account_id} className="row" style={{ gap: 3 }}><ChannelLogo type={t.platform} size={14} />@{t.username}{t.status === 'published' ? ' ✓' : t.status === 'failed' ? ' ✕' : ''}</span>)}
+                {p.targets.map((t) => <span key={t.platform + t.account_id} className="row" style={{ gap: 3 }}><ChannelLogo type={t.platform} size={14} />@{t.username}{t.status === 'published' ? <Icon name="check" size={13} className="ok-ico" /> : t.status === 'failed' ? <Icon name="x" size={13} className="bad-ico" /> : null}</span>)}
               </span>
             </span>
           </button>
@@ -383,7 +384,7 @@ function RecentPosts() {
 }
 
 function Thumb({ m }: { m?: PostView['media'][number] }) {
-  if (!m || !m.url) return <span className="post-thumb">📤</span>
+  if (!m || !m.url) return <span className="post-thumb"><Icon name="image" /></span>
   return m.kind === 'video' ? <video className="post-thumb" src={m.url} muted playsInline preload="metadata" /> : <img className="post-thumb" src={m.url} alt="" loading="lazy" />
 }
 
@@ -458,7 +459,7 @@ function PostStatusView({ postId, me, reload }: { postId: string; me: Me; reload
                 {t.error && t.status !== 'canceled' && <div className="small err">{t.error}</div>}
                 {t.note && t.status === 'published' && <div className="small muted">{t.note}</div>}
               </div>
-              {t.permalink && <a className="btn sm" href={t.permalink} target="_blank" rel="noreferrer">Lihat ↗</a>}
+              {t.permalink && <a className="btn sm" href={t.permalink} target="_blank" rel="noreferrer">Lihat <Icon name="external" size={13} /></a>}
               {t.status === 'failed' && t.retryable && <button className="btn sm" onClick={() => retry(t)}>Coba lagi</button>}
             </div>
           ))}
@@ -473,7 +474,7 @@ function PostStatusView({ postId, me, reload }: { postId: string; me: Me; reload
 
       <div ref={autoRef}>
         {active && post.status !== 'scheduled' && (
-          <div className="callout small"><b>⚡ Langkah berikutnya: automasi.</b> Setelah semua akun selesai, kamu langsung bisa membuat balasan komentar & DM otomatis khusus untuk postingan ini.</div>
+          <div className="callout small"><b>Langkah berikutnya: automasi.</b> Setelah semua akun selesai, kamu langsung bisa membuat balasan komentar & DM otomatis khusus untuk postingan ini.</div>
         )}
         {finished && published.length > 0 && <PostAutomation post={post} me={me} reload={reload} />}
         {finished && !published.length && <div className="callout pink small">Tidak ada akun yang berhasil terbit, jadi automasi belum bisa dibuat. Perbaiki penyebabnya lalu coba lagi.</div>}
@@ -488,7 +489,7 @@ function BackHead() {
   return (
     <div className="page-head">
       <div>
-        <a className="btn sm ghost" href="#/posting" style={{ marginLeft: -10, marginBottom: 6 }}>← Posting</a>
+        <a className="btn sm ghost" href="#/posting" style={{ marginLeft: -10, marginBottom: 6 }}><Icon name="back" size={15} /> Posting</a>
         <h1>Status posting</h1>
       </div>
     </div>
@@ -564,7 +565,7 @@ function PostAutomation({ post, me, reload }: { post: PostView; me: Me; reload: 
     }
     setResults(out)
     const good = out.filter((x) => x.ok).length
-    if (good) toast(`Automasi aktif di ${good} akun ⚡`)
+    if (good) toast(`Automasi aktif di ${good} akun.`)
   }
 
   const openAutomations = async (t: PostTarget) => {
@@ -579,7 +580,7 @@ function PostAutomation({ post, me, reload }: { post: PostView; me: Me; reload: 
   if (results) {
     return (
       <section className="card tint-green stack">
-        <h3 className="card-title">⚡ Automasi postingan ini</h3>
+        <h3 className="card-title">Automasi postingan ini</h3>
         {results.map((r) => (
           <div key={r.t.platform + r.t.account_id} className="row">
             <ChannelLogo type={r.t.platform} size={18} /> <b>@{r.t.username}</b>
@@ -598,7 +599,7 @@ function PostAutomation({ post, me, reload }: { post: PostView; me: Me; reload: 
     <section className="card stack automation-step">
       <div>
         <span className="badge yellow">Langkah berikutnya</span>
-        <h3 className="card-title" style={{ marginTop: 8 }}>⚡ Buat automasi untuk postingan ini</h3>
+        <h3 className="card-title" style={{ marginTop: 8 }}>Buat automasi untuk postingan ini</h3>
         <p className="card-sub" style={{ margin: 0 }}>Orang yang komentar keyword di postingan baru ini langsung dibalas{igT.length ? ' dan dapat DM (Instagram)' : ''}. Dibuat sekaligus di semua akun yang terbit.</p>
       </div>
       {noId.length > 0 && <div className="callout small">ID postingan {noId.map((t) => '@' + t.username).join(', ')} belum diberikan {noId.some((t) => t.platform === 'tiktok') ? 'TikTok (masih moderasi / bukan publik)' : 'platform'}, jadi automasinya dibuat nanti dari menu Automasi akun itu.</div>}
@@ -630,7 +631,7 @@ function PostAutomation({ post, me, reload }: { post: PostView; me: Me; reload: 
         {ttT.length > 0 && chosen.some((t) => t.platform === 'tiktok') && (
           <div className="stack sub-block">
             <div className="label row" style={{ gap: 6 }}><ChannelLogo type="tiktok" size={16} /> TikTok</div>
-            <Field label="Balasan komentar (satu per baris, maks 150 karakter)" hint={ttLong ? `⚠️ ${ttLong} baris lebih dari 150 karakter.` : 'TikTok tidak punya DM otomatis; balasan muncul di kolom komentar.'}>
+            <Field label="Balasan komentar (satu per baris, maks 150 karakter)" hint={ttLong ? `${ttLong} baris lebih dari 150 karakter.` : 'TikTok tidak punya DM otomatis; balasan muncul di kolom komentar.'}>
               <textarea className="input" rows={3} value={ttReplies} onChange={(e) => setTtReplies(e.target.value)} />
             </Field>
           </div>

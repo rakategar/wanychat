@@ -1,3 +1,4 @@
+import { Icon } from './Icon'
 import { cloneElement, createContext, isValidElement, useCallback, useContext, useId, useState, type ReactElement, type ReactNode } from 'react'
 
 // Label otomatis terhubung ke input tunggal di dalamnya (aksesibilitas & klik label)
@@ -54,12 +55,15 @@ export function Spinner() {
   return <span className="spin" aria-label="memuat" />
 }
 
-export function Empty(props: { icon: ReactNode; title: string; children?: ReactNode }) {
+// Pola empty state ManyChat: ilustrasi, judul, teks, lalu tombol
+export function Empty(props: { icon?: ReactNode; art?: string; title: string; children?: ReactNode; action?: ReactNode }) {
+  const icon = typeof props.icon === 'string' ? <Icon name={props.icon} size={44} stroke={1.5} /> : props.icon
   return (
     <div className="empty">
-      <div className="big" aria-hidden>{props.icon}</div>
-      <h3 style={{ margin: '8px 0 4px' }}>{props.title}</h3>
+      {(props.art || icon) && <div className="big" aria-hidden>{props.art ? <img src={props.art} alt="" loading="lazy" /> : icon}</div>}
+      <h3>{props.title}</h3>
       {props.children && <div className="muted">{props.children}</div>}
+      {props.action && <div style={{ marginTop: 16 }}>{props.action}</div>}
     </div>
   )
 }
@@ -96,12 +100,15 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       {children}
       <div className="toast-wrap" aria-live="polite">
         {toasts.map((t) => (
-          <div key={t.id} className={'toast ' + (t.kind === 'error' ? 'error' : '')}>{t.text}</div>
+          <div key={t.id} className={'toast ' + (t.kind === 'error' ? 'error' : '')}><Icon name={t.kind === 'error' ? 'alert' : 'check'} size={16} /><span>{t.text}</span></div>
         ))}
       </div>
     </ToastCtx.Provider>
   )
 }
+
+// Halaman panel di-scroll di dalam <main> (desktop) atau dokumen (HP)
+export const scrollTop = () => { window.scrollTo(0, 0); document.getElementById('main')?.scrollTo(0, 0) }
 
 // ----- Formatting -----
 export function timeAgo(iso?: string | null) {
@@ -119,32 +126,32 @@ export function timeAgo(iso?: string | null) {
 }
 
 export const EVENT_META: Record<string, { label: string; color: string; icon: string }> = {
-  comment_in: { label: 'Komentar masuk', color: 'blue', icon: '💬' },
-  comment_reply: { label: 'Balas komentar', color: 'purple', icon: '↩️' },
-  private_reply: { label: 'DM pertama', color: 'pink', icon: '📩' },
-  button_tap: { label: 'Tombol ditekan', color: 'yellow', icon: '👆' },
-  dm_in: { label: 'DM masuk', color: 'blue', icon: '📥' },
-  dm_out: { label: 'DM terkirim', color: 'pink', icon: '📤' },
-  ai_reply: { label: 'Balasan AI', color: 'green', icon: '✨' },
-  followup: { label: 'Follow-up', color: 'orange', icon: '⏰' },
-  quota: { label: 'Kuota habis', color: 'orange', icon: '⛔' },
-  security: { label: 'Keamanan', color: 'red', icon: '🛡️' },
-  tt_comment_in: { label: 'Komentar TikTok', color: 'blue', icon: '💬' },
-  tt_reply: { label: 'Balas komentar', color: 'purple', icon: '↩️' },
-  tt_ai_reply: { label: 'Balasan AI', color: 'green', icon: '✨' },
-  tt_hide: { label: 'Disembunyikan', color: 'orange', icon: '🙈' },
-  tt_error: { label: 'Koneksi TikTok', color: 'red', icon: '⚠️' },
-  post_published: { label: 'Posting terbit', color: 'green', icon: '📤' },
-  post_failed: { label: 'Posting gagal', color: 'red', icon: '📤' },
+  comment_in: { label: 'Komentar masuk', color: 'blue', icon: 'chat' },
+  comment_reply: { label: 'Balas komentar', color: 'purple', icon: 'reply' },
+  private_reply: { label: 'DM pertama', color: 'pink', icon: 'mail' },
+  button_tap: { label: 'Tombol ditekan', color: 'yellow', icon: 'tap' },
+  dm_in: { label: 'DM masuk', color: 'blue', icon: 'inbox' },
+  dm_out: { label: 'DM terkirim', color: 'pink', icon: 'send' },
+  ai_reply: { label: 'Balasan AI', color: 'green', icon: 'spark' },
+  followup: { label: 'Follow-up', color: 'orange', icon: 'clock' },
+  quota: { label: 'Kuota habis', color: 'orange', icon: 'stop' },
+  security: { label: 'Keamanan', color: 'red', icon: 'shield' },
+  tt_comment_in: { label: 'Komentar TikTok', color: 'blue', icon: 'chat' },
+  tt_reply: { label: 'Balas komentar', color: 'purple', icon: 'reply' },
+  tt_ai_reply: { label: 'Balasan AI', color: 'green', icon: 'spark' },
+  tt_hide: { label: 'Disembunyikan', color: 'orange', icon: 'eyeoff' },
+  tt_error: { label: 'Koneksi TikTok', color: 'red', icon: 'alert' },
+  post_published: { label: 'Posting terbit', color: 'green', icon: 'send' },
+  post_failed: { label: 'Posting gagal', color: 'red', icon: 'send' },
 }
 
 export function Brand({ size = 20 }: { size?: number }) {
   return (
     <div className="brand" style={{ fontSize: size }}>
-      <span className="brand-mark" aria-hidden>W</span> Wanychat
+      <img className="brand-mark" src="/brand/wanychat.png" alt="" /> Wanychat
     </div>
   )
 }
 
 // Status log dalam bahasa manusia (bukan kode mentah ok/error)
-export const STATUS_LABEL: Record<string, string> = { ok: '✓ berhasil', error: '✕ gagal', skipped: 'dilewati' }
+export const STATUS_LABEL: Record<string, string> = { ok: 'Berhasil', error: 'Gagal', skipped: 'Dilewati' }

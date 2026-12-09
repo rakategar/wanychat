@@ -222,6 +222,7 @@ export async function saApi<T = Record<string, unknown>>(action: string, payload
 }
 
 async function post<T>(url: string, headers: Record<string, string>, action: string, payload?: unknown): Promise<T> {
+  if (import.meta.env.VITE_DEMO && url === '/api') return (await import('./demo')).demo(action) as Promise<T>
   let res: Response
   try {
     res = await fetch(url, {
@@ -266,7 +267,7 @@ export const emptyTtRule = (): Rule => ({
   post_ids: '*',
   keywords: '',
   match_mode: 'contains',
-  comment_replies: 'Makasih udah komen {username}! Info lengkap di bio ya 🙌\nSiap kak {username}, cek link di bio ✨',
+  comment_replies: 'Makasih udah komen {username}! Info lengkap di bio ya\nSiap kak {username}, cek link di bio',
   dm_message: '',
   dm_button_title: '',
   dm_content: '',
@@ -285,13 +286,34 @@ export const emptyRule = (): Rule => ({
   post_ids: '*',
   keywords: '',
   match_mode: 'contains',
-  comment_replies: 'Cek DM ya {username} 🙌\nUdah aku kirim ke DM kak!\nSiap kak, cek inbox ya ✨',
-  dm_message: 'Halo {nama}! Makasih udah komen 😊 Tekan tombol di bawah ya, nanti aku kirim detailnya.',
-  dm_button_title: 'Kirim detailnya 👉',
+  comment_replies: 'Cek DM ya {username}\nUdah aku kirim ke DM kak!\nSiap kak, cek inbox ya',
+  dm_message: 'Halo {nama}! Makasih udah komen. Tekan tombol di bawah ya, nanti aku kirim detailnya.',
+  dm_button_title: 'Kirim detailnya',
   dm_content: '',
   followup_enabled: false,
   followup_delay_min: 60,
-  followup_message: 'Halo kak, gimana? Ada yang mau ditanyain lagi? 😊',
+  followup_message: 'Halo kak, gimana? Ada yang mau ditanyain lagi?',
   ai_fallback: false,
   ai_context: '',
 })
+
+// Template automasi siap pakai (Beranda): dipilih di Beranda, dibuka di editor halaman Automasi
+export const RULE_TEMPLATES: { id: string; title: string; desc: string; rule: Partial<Rule> }[] = [
+  {
+    id: 'katalog', title: 'Kirim katalog lewat DM', desc: 'Orang komentar "katalog" atau "harga", langsung dapat DM berisi tombol ke katalogmu.',
+    rule: { name: 'Kirim katalog', keywords: 'katalog, harga, pricelist', dm_message: 'Halo {nama}! Makasih udah komen. Tekan tombol di bawah ya, katalog lengkapnya aku kirim.', dm_button_title: 'Lihat katalog', dm_content: 'Ini katalog + harga lengkapnya kak: (tempel link katalogmu)' },
+  },
+  {
+    id: 'giveaway', title: 'Catat peserta giveaway', desc: 'Setiap komentar "ikut" dibalas publik, lalu peserta dapat DM berisi syarat dan link.',
+    rule: { name: 'Giveaway', keywords: 'ikut, mau, join', comment_replies: 'Sudah tercatat {username}, cek DM ya\nSiap {username}, syaratnya ada di DM', dm_message: 'Makasih sudah ikut giveaway, {nama}! Tekan tombol untuk lihat syarat lengkapnya.', dm_button_title: 'Lihat syarat', dm_content: 'Syarat giveaway: (tulis syaratnya di sini)' },
+  },
+  {
+    id: 'tanya-ai', title: 'Jawab pertanyaan pakai AI', desc: 'Pertanyaan seperti "ready?" atau "bisa COD?" dijawab AI dari info produk yang kamu tulis.',
+    rule: { name: 'Tanya produk (AI)', keywords: 'ready, cod, ukuran, stok', ai_fallback: true, ai_context: 'Tulis info produkmu di sini: harga, ukuran, stok, ongkir, cara order.' },
+  },
+]
+const TPL = 'wany_tpl'
+export const pendingTemplate = {
+  set: (id: string) => { try { sessionStorage.setItem(TPL, id) } catch { /* mode privat */ } },
+  take: () => { try { const v = sessionStorage.getItem(TPL); sessionStorage.removeItem(TPL); return RULE_TEMPLATES.find((t) => t.id === v) || null } catch { return null } },
+}

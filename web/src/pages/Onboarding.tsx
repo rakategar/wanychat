@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { api, connectUrl, type Me, type Onboarding as Ob, type User } from '../api'
 import { Brand, Spinner, useToast } from '../components/ui'
+import { Icon } from '../components/Icon'
 import { ChannelLogo } from '../components/Connect'
 import { inAppBrowser } from '../inapp'
 import { loadPublicCatalog, planFeatures, rupiahShort, type Plan } from '../plans'
@@ -11,22 +12,22 @@ type Step = 'channel' | 'about' | 'source' | 'plan'
 const STEPS: Step[] = ['channel', 'about', 'source', 'plan']
 
 const SOURCES: [string, string, string][] = [
-  ['search', '🔎', 'Mesin pencari (Google, Bing)'],
-  ['instagram', '📸', 'Instagram'],
-  ['tiktok', '🎵', 'TikTok'],
-  ['friend', '🧑‍🤝‍🧑', 'Dari teman'],
-  ['creator', '⭐', 'Dari kreator yang saya ikuti'],
-  ['ai_search', '✨', 'AI (ChatGPT, Gemini, Claude, Perplexity)'],
-  ['ads', '📣', 'Iklan online'],
-  ['agency', '🏢', 'Dari agensi'],
-  ['other', '💬', 'Lainnya'],
+  ['search', 'search', 'Mesin pencari (Google, Bing)'],
+  ['instagram', 'image', 'Instagram'],
+  ['tiktok', 'video', 'TikTok'],
+  ['friend', 'users', 'Dari teman'],
+  ['creator', 'user', 'Dari kreator yang saya ikuti'],
+  ['ai_search', 'spark', 'AI (ChatGPT, Gemini, Claude, Perplexity)'],
+  ['ads', 'target', 'Iklan online'],
+  ['agency', 'flow', 'Dari agensi'],
+  ['other', 'chat', 'Lainnya'],
 ]
 
 const SIDE: Record<Step, { icon: string; title: string; sub: string }> = {
-  channel: { icon: '👋', title: 'Mau mulai dari mana?', sub: 'Tenang, kanal lain bisa dihubungkan nanti.' },
-  about: { icon: '🙌', title: 'Sedikit tentang kamu', sub: 'Supaya Wanychat menyiapkan titik awal yang pas.' },
-  source: { icon: '📣', title: 'Satu lagi dan selesai!', sub: 'Bantu kami muncul di tempat yang tepat.' },
-  plan: { icon: '🚀', title: 'Pilih paket', sub: 'Mulai gratis, naik paket kapan saja.' },
+  channel: { icon: 'link', title: 'Mau mulai dari mana?', sub: 'Tenang, kanal lain bisa dihubungkan nanti.' },
+  about: { icon: 'user', title: 'Sedikit tentang kamu', sub: 'Supaya Wanychat menyiapkan titik awal yang pas.' },
+  source: { icon: 'target', title: 'Satu lagi dan selesai!', sub: 'Bantu kami muncul di tempat yang tepat.' },
+  plan: { icon: 'card', title: 'Pilih paket', sub: 'Mulai gratis, naik paket kapan saja.' },
 }
 
 const readStep = (): Step => {
@@ -48,7 +49,7 @@ export default function Onboarding({ me, onUser, onDone }: { me: Me; onUser: (u:
     window.addEventListener('hashchange', f)
     return () => window.removeEventListener('hashchange', f)
   }, [])
-  useEffect(() => { if (connected) toast((connected === 'tiktok' ? 'TikTok' : 'Instagram') + ' terhubung 🎉') }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (connected) toast((connected === 'tiktok' ? 'TikTok' : 'Instagram') + ' terhubung.') }, []) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (params.get('claimed') === '1') toast('Automasi & data akun Instagram lamamu ikut terhubung.') }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   const save = async (patch: Partial<Ob> & { done?: boolean }) => {
@@ -71,7 +72,7 @@ export default function Onboarding({ me, onUser, onDone }: { me: Me; onUser: (u:
       <aside className="auth-side card tint-yellow">
         <Brand />
         <div className="auth-pitch">
-          <div className="ob-icon" aria-hidden>{connected && step === 'about' ? '🎉' : side.icon}</div>
+          <div className="ob-icon" aria-hidden><Icon name={connected && step === 'about' ? 'check' : side.icon} size={26} /></div>
           <h2>{connected && step === 'about' ? (connected === 'tiktok' ? 'TikTok kamu terhubung!' : 'Instagram kamu terhubung!') : side.title}</h2>
           <p style={{ margin: 0 }}>{side.sub}</p>
         </div>
@@ -93,7 +94,7 @@ export default function Onboarding({ me, onUser, onDone }: { me: Me; onUser: (u:
                 <div className="callout yellow" role="status">
                   <b>{ob.channel === 'tiktok' ? 'TikTok' : 'Instagram'} belum terhubung.</b>{' '}
                   {ob.channel === 'instagram'
-                    ? 'Pastikan akunmu Profesional (Instagram → Pengaturan → Jenis akun → Kreator/Bisnis), lalu coba lagi dan tekan "Izinkan" sampai kembali ke halaman ini.'
+                    ? 'Pastikan akunmu Profesional (di Instagram: Pengaturan > Jenis akun > Kreator atau Bisnis), lalu coba lagi dan tekan "Izinkan" sampai kembali ke halaman ini.'
                     : 'Coba lagi dan tekan "Izinkan" sampai kembali ke halaman ini.'}
                   {inApp && ` Kalau gagal di browser bawaan ${inApp}, buka Wanychat di Chrome/Safari.`}
                   {' '}Masih gagal? Email <a href="mailto:contact@remot.in">contact@remot.in</a>, atau lanjut lihat-lihat dulu.
@@ -104,7 +105,7 @@ export default function Onboarding({ me, onUser, onDone }: { me: Me; onUser: (u:
               <ChannelCard icon={<ChannelLogo type="tiktok" size={44} />} title="TikTok" desc="Kelola komentar video TikTok: balas dan sembunyikan spam dari satu tempat." busy={busy === 'tiktok'}
                 onClick={() => run('tiktok', async () => { await save({ channel: 'tiktok', step: 'channel' }); window.location.href = connectUrl('tiktok', 'onboarding') })} />
               <button className="btn ghost" disabled={!!busy} onClick={() => run('explore', async () => { await save({ channel: ob.channel || 'explore', step: 'about' }); goStep('about') })}>
-                {linked ? 'Lanjut →' : 'Lihat-lihat dulu tanpa menghubungkan →'}
+                {linked ? 'Lanjut' : 'Lihat-lihat dulu tanpa menghubungkan'}
               </button>
               <p className="hint" style={{ margin: 0 }}>Instagram harus akun Profesional (Kreator/Bisnis). Kamu masuk lewat halaman resmi Instagram/TikTok; Wanychat tidak pernah melihat password-nya.</p>
             </>
@@ -114,14 +115,14 @@ export default function Onboarding({ me, onUser, onDone }: { me: Me; onUser: (u:
             <>
               <h1 className="auth-title">Akun ini untuk siapa?</h1>
               <div className="stack" role="radiogroup">
-                {([['employer', '💼', 'Untuk kantor / tempat kerja'], ['myself', '💡', 'Untuk diri sendiri'], ['client', '🤝', 'Untuk klien']] as const).map(([v, icon, label]) => (
+                {([['employer', 'users', 'Untuk kantor / tempat kerja'], ['myself', 'user', 'Untuk diri sendiri'], ['client', 'flow', 'Untuk klien']] as const).map(([v, icon, label]) => (
                   <button key={v} type="button" role="radio" aria-checked={ob.for_whom === v} className={'ob-option' + (ob.for_whom === v ? ' on' : '')} disabled={!!busy}
                     onClick={() => run(v, async () => { await save({ for_whom: v, step: 'source' }); goStep('source') })}>
-                    <span aria-hidden>{icon}</span> {label} {busy === v ? <Spinner /> : <span className="ob-radio" aria-hidden />}
+                    <Icon name={icon} /> {label} {busy === v ? <Spinner /> : <span className="ob-radio" aria-hidden />}
                   </button>
                 ))}
               </div>
-              <button className="btn ghost sm" style={{ alignSelf: 'flex-start' }} onClick={() => goStep('channel')}>← Kembali</button>
+              <button className="btn ghost sm" style={{ alignSelf: 'flex-start' }} onClick={() => goStep('channel')}><Icon name="back" size={15} /> Kembali</button>
             </>
           )}
 
@@ -144,7 +145,7 @@ function ChannelCard({ icon, title, desc, onClick, busy }: { icon: ReactNode; ti
         <b style={{ fontSize: 20 }}>{title}</b>
         <span className="small muted" style={{ display: 'block' }}>{desc}</span>
       </span>
-      {busy ? <Spinner /> : <span aria-hidden>→</span>}
+      {busy ? <Spinner /> : <Icon name="right" />}
     </button>
   )
 }
@@ -158,13 +159,13 @@ function SourceStep({ initial, busy, back, next }: { initial: string[]; busy: bo
       <div className="stack" style={{ gap: 10 }}>
         {SOURCES.map(([k, icon, label]) => (
           <label key={k} className={'ob-option' + (sel.includes(k) ? ' on' : '')}>
-            <span aria-hidden>{icon}</span> {label}
+            <Icon name={icon} /> {label}
             <input type="checkbox" checked={sel.includes(k)} onChange={() => toggle(k)} />
           </label>
         ))}
       </div>
       <div className="row between">
-        <button className="btn ghost sm" onClick={back}>← Kembali</button>
+        <button className="btn ghost sm" onClick={back}><Icon name="back" size={15} /> Kembali</button>
         <button className="btn primary" disabled={busy} onClick={() => next(sel)}>{busy ? <Spinner /> : 'Lanjut'}</button>
       </div>
     </>
@@ -193,7 +194,7 @@ function PlanStep({ busy, back, choose }: { busy: string; back: () => void; choo
         ))}
       </div>
       <div className="row between">
-        <button className="btn ghost sm" onClick={back}>← Kembali</button>
+        <button className="btn ghost sm" onClick={back}><Icon name="back" size={15} /> Kembali</button>
         {free && (
           <button className="btn" disabled={!!busy} onClick={() => choose(free)}>
             {busy === free.id ? <Spinner /> : 'Lanjut dengan paket ' + free.name}

@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from 'react'
-import { api, type Account, type Billing, type EventRow, type Me, type Profile, type Rule } from '../api'
+import { api, pendingTemplate, RULE_TEMPLATES, type Account, type Billing, type EventRow, type Me, type Profile, type Rule } from '../api'
 import { CHANNEL, ChannelLogo, ConnectButtons } from '../components/Connect'
 import type { Page } from '../App'
 import { EVENT_META, Spinner, timeAgo } from '../components/ui'
+import { Icon, type IconName } from '../components/Icon'
 import { Meter } from './Billing'
 
 type Sub = { subscribed_fields: string[] }
@@ -17,34 +18,38 @@ function StartDashboard({ me, go }: { me: Me; go: (p: Page) => void }) {
   const { user, billing, accounts } = me
   return (
     <>
-      <div className="page-head">
-        <div>
-          <h1>Halo, {(user.name || user.email).split(' ')[0]} 👋</h1>
-          <p>{accounts.length ? 'Akun sosialmu sudah terhubung. Lanjutkan dari sini.' : 'Hubungkan akun sosial pertamamu untuk mulai membalas otomatis.'}</p>
-        </div>
-      </div>
-      <div className="grid two">
-        <section className="card stack tint-yellow">
-          <h2 className="card-title" style={{ margin: 0 }}>Hubungkan akun</h2>
-          <p style={{ margin: 0 }}>Instagram: komentar jadi DM otomatis + tombol + AI. TikTok: kelola & balas komentar video dari satu tempat.
-            Kamu masuk lewat halaman izin resmi masing-masing; Wanychat tidak pernah melihat password-nya.</p>
-          <ConnectButtons />
-          <p className="hint" style={{ margin: 0 }}>Instagram harus akun Profesional (Kreator/Bisnis). Paket {billing.plan.name}: {billing.accounts_limit} Instagram + {billing.accounts_limit} TikTok.</p>
-        </section>
-        <section className="card stack">
-          <h2 className="card-title" style={{ margin: 0 }}>Akun terhubung</h2>
-          {accounts.length === 0 ? <p className="muted" style={{ margin: 0 }}>Belum ada.</p> : accounts.map((a) => (
-            <div key={a.type + a.id} className="member-row">
-              {a.avatar ? <img className="avatar" src={a.avatar} alt="" /> : <span className="avatar" />}
-              <div><div className="ellipsis" style={{ fontWeight: 700 }}>@{a.username || a.id}</div><div className="small muted row" style={{ gap: 4 }}><ChannelLogo type={a.type} size={14} /> {CHANNEL[a.type].label}</div></div>
-              <button className="btn sm" onClick={() => go(a.type === 'tiktok' ? 'tiktok' : 'dashboard')}>Buka</button>
+      <div className="page-head"><div><h1>Beranda</h1></div></div>
+      <div className="page-wrap">
+        <h2 className="hello">Halo, {(user.name || user.email).split(' ')[0]}</h2>
+        <div className="hello-sub">{accounts.length ? `${accounts.length} akun terhubung` : 'Belum ada akun yang terhubung'}</div>
+
+        <div className="section-head"><h2>Hubungkan akun pertamamu</h2></div>
+        <section className="card" style={{ padding: 0, overflow: 'hidden' }}>
+          <div className="connect-hero">
+            <div className="stack" style={{ gap: 12 }}>
+              <h3 className="card-title" style={{ fontSize: 18, margin: 0 }}>Instagram dan TikTok, dari satu dasbor</h3>
+              <p className="muted" style={{ margin: 0 }}>Instagram: komentar jadi DM otomatis, tombol, dan balasan AI. TikTok: balas dan sembunyikan komentar video.
+                Kamu masuk lewat halaman izin resmi masing-masing; Wanychat tidak pernah melihat password-nya.</p>
+              <ConnectButtons />
+              <p className="hint">Instagram harus akun Profesional (Kreator/Bisnis). Paket {billing.plan.name}: {billing.accounts_limit} Instagram + {billing.accounts_limit} TikTok.</p>
             </div>
-          ))}
-          <div className="row between">
-            <span className="small muted">Paket <b>{billing.plan.name}</b></span>
-            <button className="btn sm" onClick={() => go('billing')}>{billing.plan.id === 'free' ? 'Lihat paket' : 'Kelola langganan'}</button>
+            <img src="/lp/il/tiga-langkah.svg" alt="" className="connect-art" />
           </div>
         </section>
+
+        {accounts.length > 0 && <>
+          <div className="section-head"><h2>Akun terhubung</h2></div>
+          <section className="card">
+            {accounts.map((a) => (
+              <div key={a.type + a.id} className="member-row">
+                {a.avatar ? <img className="avatar" src={a.avatar} alt="" /> : <span className="avatar" />}
+                <div><div className="ellipsis" style={{ fontWeight: 500 }}>@{a.username || a.id}</div><div className="small muted row" style={{ gap: 4 }}><ChannelLogo type={a.type} size={14} /> {CHANNEL[a.type].label}</div></div>
+                <button className="btn sm" onClick={() => go(a.type === 'tiktok' ? 'tiktok' : 'dashboard')}>Buka</button>
+              </div>
+            ))}
+          </section>
+        </>}
+        <Discover />
       </div>
     </>
   )
@@ -106,117 +111,158 @@ function IgDashboard({ account, billing, go }: { account: Account; billing: Bill
   ]
 
   const allOk = checks.every((c) => c.ok === 'ok')
+  const name = profile?.name ? profile.name.split(/[|·-]/)[0].trim() : account.username
+  const useTemplate = (id: string) => { pendingTemplate.set(id); go('automations') }
 
   return (
     <>
       <div className="page-head">
-        <div>
-          <h1>Halo{profile?.name ? `, ${profile.name.split(/[|·-]/)[0].trim()}` : ''} 👋</h1>
-          <p>Ringkasan auto-reply komentar & DM Instagram hari ini.</p>
+        <div><h1>Beranda</h1></div>
+        <button className="btn primary" onClick={() => go('automations')}><Icon name="plus" size={16} /> Automasi baru</button>
+      </div>
+
+      <div className="page-wrap">
+        <h2 className="hello">Halo, {name}</h2>
+        <div className="hello-sub">
+          <ChannelLogo type="instagram" size={14} /> @{account.username}
+          <span aria-hidden>·</span> {activeRules} automasi aktif
+          {billing?.plan.analytics && <><span aria-hidden>·</span><button className="linklike" onClick={() => go('analytics')}>Lihat analitik</button></>}
         </div>
-        <button className="btn primary" onClick={() => go('automations')}>+ Automasi baru</button>
-      </div>
 
-      <div className="grid stats dash-stats" style={{ marginBottom: stats.errors ? 14 : 24 }}>
-        <Stat n={stats.comments} label="Komentar" tint="blue" loading={!events} />
-        <Stat n={stats.dms} label="DM terkirim" tint="pink" loading={!events} />
-        <Stat n={stats.taps} label="Tombol ditekan" tint="yellow" loading={!events} />
-        <Stat n={stats.ai} label="Balasan AI" tint="green" loading={!events} />
-      </div>
-      {/* Error hanya muncul kalau ada, langsung menuju log yang gagal */}
-      {stats.errors > 0 && (
-        <button className="callout pink err-callout" onClick={() => go('activity')}>
-          <b>⚠ {stats.errors} error hari ini</b><span>Lihat →</span>
-        </button>
-      )}
+        {stats.errors > 0 && (
+          <button className="callout pink err-callout" style={{ marginTop: 24, marginBottom: 0 }} onClick={() => go('activity')}>
+            <b>{stats.errors} balasan gagal hari ini</b><span className="row" style={{ gap: 4 }}>Lihat log <Icon name="right" size={15} /></span>
+          </button>
+        )}
 
-      {billing && (
-        <section className="card quota-card" style={{ marginBottom: 24 }}>
-          <div className="row between">
-            <h2 className="card-title" style={{ margin: 0 }}>Kuota paket {billing.plan.name}</h2>
-            <button className="btn sm" onClick={() => go('billing')}>{billing.plan.id === 'free' ? 'Upgrade' : 'Kelola'}</button>
-          </div>
-          <div className="grid quota-grid">
-            <Meter label="DM bulan ini" used={billing.usage.dm} limit={billing.plan.dm} />
-            <Meter label="Balasan AI" used={billing.usage.ai} limit={billing.plan.ai} none={billing.credits > 0 ? `${billing.credits.toLocaleString("id-ID")} kredit top-up` : "Mulai paket Kreator atau top-up"} />
-          </div>
-        </section>
-      )}
+        <div className="section-head"><h2>Hari ini</h2><button className="linklike" onClick={() => go('activity')}>Lihat aktivitas</button></div>
+        <div className="grid stats dash-stats">
+          <Stat n={stats.comments} label="Komentar masuk" loading={!events} />
+          <Stat n={stats.dms} label="DM terkirim" loading={!events} />
+          <Stat n={stats.taps} label="Tombol ditekan" loading={!events} />
+          <Stat n={stats.ai} label="Balasan AI" loading={!events} />
+        </div>
 
-      <div className="grid two">
-        <details className="card status-card" open={!allOk}>
-          <summary>
-            <h2 className="card-title">Status sistem</h2>
-            {allOk ? <span className="badge green">✓ Semua normal</span> : <span className="badge red">Perlu dicek</span>}
-          </summary>
-          {checks.map((c) => (
-            <div className="check" key={c.title}>
-              <span className={'dot ' + c.ok} aria-hidden>{c.ok === 'ok' ? '✓' : c.ok === 'bad' ? '✕' : '!'}</span>
-              <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ fontWeight: 700 }}>{c.title}</div>
-                <div className="small muted" style={{ wordBreak: 'break-word' }}>{c.desc}</div>
-              </div>
-              {c.action && c.ok !== 'ok' && <button className="btn sm" onClick={() => go(c.action!)}>Perbaiki</button>}
-            </div>
+        <div className="section-head"><h2>Mulai otomatisasi</h2></div>
+        <div className="action-cards">
+          <ActionCard icon="chat" title="Komentar jadi DM" desc="Balas komentar keyword, lalu kirim DM berisi tombol." onClick={() => go('automations')} />
+          <ActionCard icon="inbox" title="Balas DM masuk" desc="Jawab DM dengan keyword yang sama setiap hari." onClick={() => go('automations')} />
+          <ActionCard icon="send" title="Posting ke banyak akun" desc="Satu konten ke Instagram dan TikTok sekaligus." onClick={() => go('posting')} />
+        </div>
+
+        <div className="section-head"><h2>Atau pakai template siap jalan</h2><button className="linklike" onClick={() => go('automations')}>Lihat semua automasi</button></div>
+        <div className="tpl-cards">
+          {RULE_TEMPLATES.map((t) => (
+            <button key={t.id} className="tpl-card" onClick={() => useTemplate(t.id)}>
+              <span className="t">{t.title}</span>
+              <span className="d">{t.desc}</span>
+              <span className="foot"><Icon name="flow" size={14} /> Automasi komentar</span>
+            </button>
           ))}
-        </details>
+        </div>
 
-        <section className="card">
-          <div className="row between">
-            <h2 className="card-title">Aktivitas terbaru</h2>
-            <button className="btn sm" onClick={() => go('activity')}>Lihat semua</button>
-          </div>
-          {!events ? <Spinner /> : events.length === 0 ? (
-            <p className="muted">Belum ada aktivitas. Komentar & DM yang masuk akan muncul di sini.</p>
-          ) : (
-            <div className="feed">
-              {events.slice(0, 7).map((e) => {
-                const m = EVENT_META[e.type] || { label: e.type, color: '', icon: '•' }
-                return (
-                  <div key={e.id} className="row mini-feed" style={{ flexWrap: 'nowrap' }}>
-                    <span aria-hidden>{m.icon}</span>
-                    <div style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                      <b>{e.username ? '@' + e.username : m.label}</b> <span className="muted">{e.text}</span>
-                    </div>
-                    {e.status === 'error' && <span className="badge red">error</span>}
-                    <span className="small muted" style={{ whiteSpace: 'nowrap' }}>{timeAgo(e.createdAt)}</span>
-                  </div>
-                )
-              })}
-            </div>
+        <div className="grid two" style={{ marginTop: 40 }}>
+          {billing && (
+            <section className="card quota-card">
+              <div className="row between">
+                <h2 className="card-title" style={{ margin: 0 }}>Kuota paket {billing.plan.name}</h2>
+                <button className="btn sm" onClick={() => go('billing')}>{billing.plan.id === 'free' ? 'Upgrade' : 'Kelola'}</button>
+              </div>
+              <Meter label="DM bulan ini" used={billing.usage.dm} limit={billing.plan.dm} />
+              <Meter label="Balasan AI" used={billing.usage.ai} limit={billing.plan.ai} none={billing.credits > 0 ? `${billing.credits.toLocaleString('id-ID')} kredit top-up` : 'Mulai paket Kreator atau top-up'} />
+            </section>
           )}
-        </section>
 
-        {/* Panduan terbuka untuk pengguna baru (belum ada automasi), selebihnya cukup dilipat */}
-        <details className="card tint-purple how-card" style={{ gridColumn: '1 / -1' }} open={rules.length === 0}>
-          <summary><h2 className="card-title">Cara kerjanya</h2></summary>
-          <div className="grid how" style={{ marginTop: 12 }}>
-            <HowStep n={1} title="Orang komentar keyword" desc="Siapa saja, walau belum pernah DM akunmu." />
-            <HowStep n={2} title="Balas komentar + DM pertama" desc="Private reply: 1 DM per komentar, maksimal 7 hari setelah komentar." />
-            <HowStep n={3} title="Dia tekan tombol" desc="Ini membuka jendela chat 24 jam." />
-            <HowStep n={4} title="Kirim link & follow-up" desc="Pesan lanjutan hanya bisa dikirim di dalam jendela 24 jam itu." />
-          </div>
-        </details>
+          <details className="card status-card" open={!allOk}>
+            <summary>
+              <h2 className="card-title">Status sistem</h2>
+              {allOk ? <span className="badge green">Semua normal</span> : <span className="badge red">Perlu dicek</span>}
+            </summary>
+            {checks.map((c) => (
+              <div className="check" key={c.title}>
+                <span className={'dot ' + c.ok} aria-hidden><Icon name={c.ok === 'ok' ? 'check' : c.ok === 'bad' ? 'x' : 'dots'} size={13} stroke={2.5} /></span>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ fontWeight: 500, color: 'var(--n900)' }}>{c.title}</div>
+                  <div className="small muted" style={{ wordBreak: 'break-word' }}>{c.desc}</div>
+                </div>
+                {c.action && c.ok !== 'ok' && <button className="btn sm" onClick={() => go(c.action!)}>Perbaiki</button>}
+              </div>
+            ))}
+          </details>
+
+          <section className="card" style={{ gridColumn: '1 / -1' }}>
+            <div className="row between">
+              <h2 className="card-title">Aktivitas terbaru</h2>
+              <button className="linklike" onClick={() => go('activity')}>Lihat semua</button>
+            </div>
+            {!events ? <Spinner /> : events.length === 0 ? (
+              <p className="muted" style={{ margin: '8px 0 0' }}>Belum ada aktivitas. Komentar dan DM yang masuk akan muncul di sini.</p>
+            ) : (
+              <div className="feed">
+                {events.slice(0, 7).map((e) => {
+                  const m = EVENT_META[e.type] || { label: e.type, color: '', icon: 'dots' }
+                  return (
+                    <div key={e.id} className="row mini-feed" style={{ flexWrap: 'nowrap' }}>
+                      <Icon name={m.icon} size={16} />
+                      <div style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                        <span style={{ fontWeight: 500, color: 'var(--n900)' }}>{e.username ? '@' + e.username : m.label}</span> <span className="muted">{e.text}</span>
+                      </div>
+                      {e.status === 'error' && <span className="badge red">gagal</span>}
+                      <span className="small muted" style={{ whiteSpace: 'nowrap' }}>{timeAgo(e.createdAt)}</span>
+                    </div>
+                  )
+                })}
+              </div>
+            )}
+          </section>
+        </div>
+
+        <Discover />
       </div>
     </>
   )
 }
 
-function Stat({ n, label, tint, loading }: { n: number; label: string; tint: string; loading: boolean }) {
+function ActionCard({ icon, title, desc, onClick }: { icon: IconName; title: string; desc: string; onClick: () => void }) {
   return (
-    <div className={'card stat ' + (tint ? 'tint-' + tint : '')}>
-      <div className="num">{loading ? '–' : n}</div>
-      <div className="lbl">{label}</div>
-    </div>
+    <button className="action-card" onClick={onClick}>
+      <span>
+        <span className="row" style={{ gap: 8 }}><Icon name={icon} size={16} /><span className="t">{title}</span></span>
+        <span className="d" style={{ display: 'block' }}>{desc}</span>
+      </span>
+      <span className="go"><Icon name="right" size={16} /></span>
+    </button>
   )
 }
 
-function HowStep({ n, title, desc }: { n: number; title: string; desc: string }) {
+// "Pelajari lebih lanjut": kartu edukasi besar dengan ilustrasi (pola Discover di Home ManyChat)
+function Discover() {
+  const items = [
+    { k: 'Yang perlu diketahui', t: 'Cara komentar berubah jadi DM', art: '/lp/il/komentar-ke-dm.svg', href: '/#cara-kerja' },
+    { k: 'Mulai dari sini', t: 'Balasan AI dari info produkmu', art: '/lp/il/balasan-ai.svg', href: '/#fitur' },
+    { k: 'Praktik terbaik', t: 'Follow-up yang tidak terasa spam', art: '/lp/il/follow-up.svg', href: '/#faq' },
+    { k: 'Analitik', t: 'Lihat post mana yang paling banyak lead', art: '/lp/il/analitik-lead.svg', href: '#/analytics' },
+  ]
   return (
-    <div className="card" style={{ padding: 14, boxShadow: 'var(--shadow-sm)' }}>
-      <span className="step-num" style={{ marginBottom: 8 }}>{n}</span>
-      <div style={{ fontWeight: 700 }}>{title}</div>
-      <div className="small muted">{desc}</div>
+    <>
+      <div className="section-head"><h2>Pelajari lebih lanjut</h2></div>
+      <div className="disc-cards">
+        {items.map((d) => (
+          <a key={d.t} className="disc-card" href={d.href}>
+            <div className="h"><div className="k">{d.k}</div><div className="t">{d.t}</div></div>
+            <div className="art"><img src={d.art} alt="" loading="lazy" /></div>
+          </a>
+        ))}
+      </div>
+    </>
+  )
+}
+
+function Stat({ n, label, loading }: { n: number; label: string; loading: boolean }) {
+  return (
+    <div className="card stat">
+      <div className="lbl">{label}</div>
+      <div className="num">{loading ? '-' : n}</div>
     </div>
   )
 }

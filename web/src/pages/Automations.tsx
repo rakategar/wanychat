@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useState } from 'react'
-import { api, emptyRule, type Account, type Billing, type Media, type Rule } from '../api'
+import { api, emptyRule, pendingTemplate, type Account, type Billing, type Media, type Rule } from '../api'
 import { Confirm, Empty, Spinner, Switch, useToast } from '../components/ui'
+import { Icon } from '../components/Icon'
 import RuleEditor from './RuleEditor'
 import { NeedInstagram } from '../components/Connect'
 
 export default function Automations({ account, billing }: { account: Account | null; billing: Billing | null }) {
-  if (!account) return <><div className="page-head"><div><h1>Automasi</h1><p>Keyword komentar & DM Instagram → balasan otomatis.</p></div></div><NeedInstagram what="Automasi komentar & DM" /></>
+  if (!account) return <><div className="page-head"><div><h1>Automasi</h1><p>Keyword komentar & DM Instagram jadi balasan otomatis.</p></div></div><NeedInstagram what="Automasi komentar & DM" /></>
   return <AutomationList account={account} billing={billing} />
 }
 
@@ -22,6 +23,16 @@ function AutomationList({ account, billing }: { account: Account; billing: Billi
       .then((r) => setRules(r.rules.sort((a, b) => (b.id || 0) - (a.id || 0))))
       .catch((e) => { setRules([]); toast(e.message, 'error') })
   }, [toast])
+
+  // Template dari Beranda: buka editor sekali setelah daftar automasi termuat
+  useEffect(() => {
+    if (!rules) return
+    const t = pendingTemplate.take()
+    if (!t) return
+    const lim = billing?.plan.rules || 0
+    if (lim && rules.length >= lim) toast(`Paket ${billing?.plan.name} maksimal ${lim} automasi. Upgrade di menu Langganan.`, 'error')
+    else setEditing({ ...emptyRule(), ...t.rule })
+  }, [rules]) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     load()
@@ -80,11 +91,11 @@ function AutomationList({ account, billing }: { account: Account; billing: Billi
           <p>Atur keyword pemicu, balasan komentar, DM, tombol, dan follow-up untuk tiap postingan.
             {limit > 0 && rules && <> <b>{rules.length}/{limit}</b> automasi terpakai.</>}</p>
         </div>
-        <button className="btn primary" onClick={create}>+ Automasi baru</button>
+        <button className="btn primary" onClick={create}><Icon name="plus" size={16} /> Automasi baru</button>
       </div>
 
       {!rules ? <Spinner /> : rules.length === 0 ? (
-        <Empty icon="⚡" title="Belum ada automasi">
+        <Empty art="/lp/il/coba-alur.svg" title="Belum ada automasi">
           <p>Contoh: orang komentar <code>info</code> di post, lalu otomatis dapat DM berisi link.</p>
           <button className="btn primary" onClick={create}>Buat automasi pertama</button>
         </Empty>
@@ -98,10 +109,10 @@ function AutomationList({ account, billing }: { account: Account; billing: Billi
                 <div className="row between" style={{ flexWrap: 'nowrap', alignItems: 'flex-start' }}>
                   <div style={{ minWidth: 0 }}>
                     <div className="row" style={{ marginBottom: 6 }}>
-                      <span className={'badge ' + (r.channel === 'dm' ? 'blue' : 'pink')}>{r.channel === 'dm' ? '📥 DM' : '💬 Komentar'}</span>
-                      {r.dm_button_title && r.dm_content && <span className="badge yellow">👆 Tombol</span>}
-                      {r.followup_enabled && <span className="badge orange">⏰ {r.followup_delay_min} mnt</span>}
-                      {r.ai_fallback && <span className="badge green">✨ AI</span>}
+                      <span className={'badge ' + (r.channel === 'dm' ? 'blue' : 'pink')}>{r.channel === 'dm' ? 'DM' : 'Komentar'}</span>
+                      {r.dm_button_title && r.dm_content && <span className="badge yellow">Tombol</span>}
+                      {r.followup_enabled && <span className="badge orange">Follow-up {r.followup_delay_min} mnt</span>}
+                      {r.ai_fallback && <span className="badge green">AI</span>}
                     </div>
                     <h3>{r.name}</h3>
                   </div>
@@ -135,7 +146,7 @@ function AutomationList({ account, billing }: { account: Account; billing: Billi
                 )}
 
                 <p className="small muted" style={{ margin: 0, overflow: 'hidden', textOverflow: 'ellipsis', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical' }}>
-                  📩 {r.dm_message || '(tanpa DM)'}
+                  <Icon name="mail" size={14} /> {r.dm_message || '(tanpa DM)'}
                 </p>
 
                 <div className="row" style={{ marginTop: 'auto' }}>

@@ -1,6 +1,8 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { api, ApiError, channelPref, switchAccount, type Me, type SocialAccount, type User } from './api'
-import { Brand, Spinner, useToast } from './components/ui'
+import { scrollTop, Spinner, useToast } from './components/ui'
+import { Icon, type IconName } from './components/Icon'
+import { fmt } from './plans'
 import { CHANNEL, ChannelLogo } from './components/Connect'
 import Landing from './pages/Landing'
 import Contact from './pages/Contact'
@@ -21,29 +23,29 @@ const AdminApp = lazy(() => import('./admin/AdminApp'))
 // 'tiktok' = alamat lama (redirect OAuth TikTok): membuka dasbor kanal TikTok
 export type Page = 'dashboard' | 'automations' | 'comments' | 'activity' | 'analytics' | 'billing' | 'settings' | 'tiktok' | 'posting'
 type Channel = SocialAccount['type'] | 'none'
-type NavItem = { id: Page; label: string; icon: string }
+type NavItem = { id: Page; label: string; icon: IconName }
 
 // Menu mengikuti akun yang sedang dibuka (seperti ManyChat): tiap kanal punya dasbornya sendiri
 const CHANNEL_NAV: Record<Channel, NavItem[]> = {
   instagram: [
-    { id: 'dashboard', label: 'Dasbor', icon: '🏠' },
-    { id: 'posting', label: 'Posting', icon: '📤' },
-    { id: 'automations', label: 'Automasi', icon: '⚡' },
-    { id: 'activity', label: 'Aktivitas', icon: '📜' },
-    { id: 'analytics', label: 'Analitik', icon: '📊' },
+    { id: 'dashboard', label: 'Beranda', icon: 'home' },
+    { id: 'automations', label: 'Automasi', icon: 'flow' },
+    { id: 'posting', label: 'Posting', icon: 'send' },
+    { id: 'activity', label: 'Aktivitas', icon: 'inbox' },
+    { id: 'analytics', label: 'Analitik', icon: 'chart' },
   ],
   tiktok: [
-    { id: 'dashboard', label: 'Dasbor', icon: '🏠' },
-    { id: 'posting', label: 'Posting', icon: '📤' },
-    { id: 'automations', label: 'Automasi', icon: '⚡' },
-    { id: 'comments', label: 'Komentar', icon: '💬' },
-    { id: 'activity', label: 'Aktivitas', icon: '📜' },
+    { id: 'dashboard', label: 'Beranda', icon: 'home' },
+    { id: 'automations', label: 'Automasi', icon: 'flow' },
+    { id: 'comments', label: 'Komentar', icon: 'chat' },
+    { id: 'posting', label: 'Posting', icon: 'send' },
+    { id: 'activity', label: 'Aktivitas', icon: 'inbox' },
   ],
-  none: [{ id: 'dashboard', label: 'Dasbor', icon: '🏠' }, { id: 'posting', label: 'Posting', icon: '📤' }],
+  none: [{ id: 'dashboard', label: 'Beranda', icon: 'home' }, { id: 'posting', label: 'Posting', icon: 'send' }],
 }
 const ACCOUNT_NAV: NavItem[] = [
-  { id: 'billing', label: 'Langganan', icon: '💳' },
-  { id: 'settings', label: 'Akun', icon: '👤' },
+  { id: 'billing', label: 'Langganan', icon: 'card' },
+  { id: 'settings', label: 'Pengaturan', icon: 'gear' },
 ]
 const PAGES: Page[] = ['dashboard', 'automations', 'comments', 'activity', 'analytics', 'billing', 'settings', 'tiktok', 'posting']
 const AUTH_MODES: AuthMode[] = ['login', 'register', 'verify', 'forgot', 'reset']
@@ -91,6 +93,7 @@ function UserApp() {
   const meRef = useRef<Me | null>(null)
   const setMe = useCallback((m: Me | null) => { meRef.current = m; setMeState(m) }, [])
   const [route, setRoute] = useState(readHash)
+  const [rail, setRail] = useRail()
   const [auth, setAuth] = useState<'checking' | 'out' | 'in'>(() => (needsSession(readHash().path) ? 'checking' : 'out'))
 
   const loadMe = useCallback(async () => {
@@ -106,8 +109,8 @@ function UserApp() {
     if (params.get('warn')) toast(params.get('warn')!, 'error')
     if (params.get('error') && isPanel(path)) toast(params.get('error')!, 'error')
     if (params.get('linked') === 'instagram') channelPref.set('instagram')
-    if (params.get('linked') === 'instagram') toast(params.get('claimed') === '1' ? 'Instagram terhubung. Automasi & data lamanya ikut masuk 🎉' : 'Instagram terhubung 🎉')
-    if (params.get('connected') === '1') toast(path === 'posting' ? 'Izin posting TikTok tersimpan 🎉' : 'TikTok terhubung 🎉')
+    if (params.get('linked') === 'instagram') toast(params.get('claimed') === '1' ? 'Instagram terhubung. Automasi dan data lamanya ikut masuk.' : 'Instagram terhubung.')
+    if (params.get('connected') === '1') toast(path === 'posting' ? 'Izin posting TikTok tersimpan.' : 'TikTok terhubung.')
     // ?post= di #/posting adalah alamat halaman status, bukan pesan sekali jalan
     if (isPanel(path) && params.size && !params.has('paid') && !params.has('plan') && !params.has('post')) window.history.replaceState(null, '', '#/' + path)
   }, [toast])
@@ -150,7 +153,7 @@ function UserApp() {
     return () => window.removeEventListener('hashchange', onHash)
   }, [checkAuth, flash])
 
-  const go = (p: Page) => { window.location.hash = '/' + p; window.scrollTo(0, 0) }
+  const go = (p: Page) => { window.location.hash = '/' + p; scrollTop() }
   const logout = async () => {
     try { await api('auth.logout') } catch { /* sesi sudah habis */ }
     hint.set(false)
@@ -182,48 +185,40 @@ function UserApp() {
   const page: Page = nav.some((n) => n.id === want) || ACCOUNT_NAV.some((n) => n.id === want) ? want : 'dashboard'
   const planName = billing?.plan.name || 'Gratis'
   const tabs = [...nav, ACCOUNT_NAV[1]]
+  const free = !billing || billing.plan.id === 'free'
 
   return (
-    <div className="shell">
-      <aside className="sidebar">
-        <Brand />
+    <div className={'shell' + (rail ? ' rail' : '')}>
+      <Promo free={free} announcement={me.announcement} />
+      <aside className="sidebar" aria-label="Menu utama">
+        <a className="sb-logo" href="#/dashboard" aria-label="Wanychat, beranda">
+          <img className="brand-mark" src="/brand/wanychat.png" alt="" /><span className="wordmark">Wanychat</span>
+        </a>
         <WorkspaceSwitcher accounts={accounts} channel={channel} go={go} />
         <nav className="nav">
-          {nav.map((n) => (
-            <button key={n.id} className={'nav-item' + (page === n.id ? ' active' : '')} onClick={() => go(n.id)}>
-              <span aria-hidden>{n.icon}</span> {n.label}
-            </button>
-          ))}
-          <div className="nav-sep" role="separator" />
-          {ACCOUNT_NAV.map((n) => (
-            <button key={n.id} className={'nav-item' + (page === n.id ? ' active' : '')} onClick={() => go(n.id)}>
-              <span aria-hidden>{n.icon}</span> {n.label}
-            </button>
-          ))}
+          {[...nav, ...ACCOUNT_NAV].map((n) => <NavButton key={n.id} item={n} on={page === n.id} go={go} />)}
         </nav>
-        <div className="sidebar-foot">
-          <button className="plan-chip" onClick={() => go('billing')}>
-            Paket <b>{planName}</b>
-            {billing && billing.plan.id === 'free' && <span className="badge dark">Upgrade</span>}
-          </button>
-          <div className="account-chip">
-            {user.avatar ? <img src={user.avatar} alt="" referrerPolicy="no-referrer" /> : <span className="avatar">{(user.name || user.email).slice(0, 1).toUpperCase()}</span>}
-            <div style={{ minWidth: 0, flex: 1 }}>
-              <div className="ellipsis" style={{ fontWeight: 700 }}>{user.name || user.email}</div>
-              <div className="small muted ellipsis">{user.email}</div>
-            </div>
-          </div>
-          <button className="btn sm ghost" onClick={logout}>Keluar</button>
+        <div className="sb-gap" />
+        <button className="sb-collapse" onClick={() => setRail(!rail)} aria-label={rail ? 'Lebarkan menu' : 'Ciutkan menu'} title={rail ? 'Lebarkan menu' : 'Ciutkan menu'}>
+          <Icon name={rail ? 'expand' : 'collapse'} size={16} />
+        </button>
+        <div className="sb-block">
+          <MeMenu user={user} go={go} logout={logout} />
+          <a className="nav-item" href="#/kontak"><Icon name="help" /><span>Bantuan</span><span className="tip">Bantuan</span></a>
+          {billing && <QuotaRing used={billing.usage.dm} limit={billing.plan.dm} />}
+          {free
+            ? <a className="btn green sb-cta" href="#/billing">Upgrade paket</a>
+            : <span className="small muted sb-cta" style={{ padding: '0 7px' }}>Paket <b style={{ color: 'var(--n800)', fontWeight: 500 }}>{planName}</b></span>}
+          <a className="sb-pro" href="#/billing">{free ? 'UP' : planName.slice(0, 5).toUpperCase()}</a>
         </div>
       </aside>
 
       <header className="mobile-bar">
         <WorkspaceSwitcher accounts={accounts} channel={channel} go={go} compact />
-        <button className="badge yellow" style={{ flex: 'none' }} onClick={() => go('billing')}>{planName}</button>
+        <button className={'badge ' + (free ? 'green' : 'dark')} style={{ flex: 'none', height: 26 }} onClick={() => go('billing')}>{free ? 'Upgrade' : planName}</button>
       </header>
 
-      <main className="main">
-        {me.announcement && <div className="callout yellow announce" role="status">📣 {me.announcement}</div>}
+      <main className="main" id="main">
         {billing?.group_inactive && channel === 'instagram' && (
           <div className="callout pink announce" role="status">
             Akun ini tidak aktif: paket {billing.plan.name} hanya untuk {billing.accounts_limit} akun Instagram. Automasi akun ini berhenti sampai paket dinaikkan
@@ -244,13 +239,100 @@ function UserApp() {
         {page === 'settings' && <SettingsPage me={me} reload={loadMe} logout={logout} />}
       </main>
 
-      <nav className="tabbar">
+      <nav className="tabbar" aria-label="Menu">
         {tabs.map((n) => (
-          <button key={n.id} className={page === n.id ? 'active' : ''} onClick={() => go(n.id)}>
-            <span aria-hidden className="tab-icon">{n.icon}</span>{n.label}
+          <button key={n.id} className={page === n.id ? 'active' : ''} onClick={() => go(n.id)} aria-current={page === n.id ? 'page' : undefined}>
+            <Icon name={n.icon} size={20} />{n.label}
           </button>
         ))}
       </nav>
+    </div>
+  )
+}
+
+function NavButton({ item, on, go }: { item: NavItem; on: boolean; go: (p: Page) => void }) {
+  return (
+    <button className={'nav-item' + (on ? ' active' : '')} onClick={() => go(item.id)} aria-current={on ? 'page' : undefined}>
+      <Icon name={item.icon} /><span>{item.label}</span><span className="tip" aria-hidden>{item.label}</span>
+    </button>
+  )
+}
+
+// Lebar sidebar (214px / rail 64px) diingat per perangkat
+const RAIL = 'wany_rail'
+function useRail(): [boolean, (v: boolean) => void] {
+  const [rail, set] = useState(() => { try { return localStorage.getItem(RAIL) === '1' } catch { return false } })
+  return [rail, (v) => { set(v); try { localStorage.setItem(RAIL, v ? '1' : '0') } catch { /* mode privat */ } }]
+}
+
+// Banner hitam di atas panel: ajakan upgrade (paket Gratis) atau pengumuman admin. Bisa ditutup.
+function Promo({ free, announcement }: { free: boolean; announcement: string }) {
+  const key = 'wany_promo_' + (announcement ? 'a' + announcement.length + announcement.slice(0, 24) : 'free')
+  const [hidden, setHidden] = useState(() => { try { return sessionStorage.getItem(key) === '1' } catch { return false } })
+  if (hidden || (!announcement && !free)) return null
+  const close = () => { setHidden(true); try { sessionStorage.setItem(key, '1') } catch { /* mode privat */ } }
+  return (
+    <div className={'promo' + (announcement ? ' info' : '')} role="status">
+      <Icon name={announcement ? 'bell' : 'bolt'} />
+      <div className="promo-text">
+        {announcement
+          ? <span>{announcement}</span>
+          : <>
+            <span>Naikkan paket untuk kuota DM lebih besar dan DM tanpa tanda Wanychat</span>
+            <a className="btn green sm" href="#/billing">Lihat paket</a>
+            <a className="link" href="/#harga">Bandingkan harga</a>
+          </>}
+      </div>
+      <button className="promo-x" onClick={close} aria-label="Tutup"><Icon name="x" size={16} /></button>
+    </div>
+  )
+}
+
+// Cincin kuota DM bulan ini (seperti "Free contacts limit" di ManyChat)
+function QuotaRing({ used, limit }: { used: number; limit: number }) {
+  const r = 8, c = 2 * Math.PI * r
+  const pct = limit > 0 ? Math.min(1, used / limit) : 0
+  return (
+    <a className="sb-quota" href="#/billing" title={`DM otomatis bulan ini: ${fmt(used)} / ${limit > 0 ? fmt(limit) : 'tanpa batas'}`}>
+      <svg className={'ring' + (pct >= 1 ? ' full' : pct >= 0.8 ? ' warn' : '')} width={22} height={22} viewBox="0 0 22 22" aria-hidden>
+        <circle className="track-c" cx={11} cy={11} r={r} />
+        <circle className="val-c" cx={11} cy={11} r={r} strokeDasharray={c} strokeDashoffset={c * (1 - pct)} />
+      </svg>
+      <span>DM otomatis<b>{fmt(used)}/{limit > 0 ? fmt(limit) : '∞'}</b></span>
+    </a>
+  )
+}
+
+// Profil di dasar sidebar: nama, email, keluar
+function MeMenu({ user, go, logout }: { user: User; go: (p: Page) => void; logout: () => void }) {
+  const [open, setOpen] = useState(false)
+  const ref = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!open) return
+    const close = (e: Event) => { if (!ref.current?.contains(e.target as Node)) setOpen(false) }
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false) }
+    document.addEventListener('pointerdown', close)
+    document.addEventListener('keydown', esc)
+    return () => { document.removeEventListener('pointerdown', close); document.removeEventListener('keydown', esc) }
+  }, [open])
+  const initial = (user.name || user.email).slice(0, 1).toUpperCase()
+  return (
+    <div className="me-menu" ref={ref}>
+      <button className="nav-item" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+        {user.avatar ? <img className="avatar-dot" src={user.avatar} alt="" referrerPolicy="no-referrer" /> : <span className="avatar-dot">{initial}</span>}
+        <span>Profil saya</span><span className="tip" aria-hidden>Profil saya</span>
+      </button>
+      {open && (
+        <div className="me-pop" role="menu">
+          <div className="who">
+            <div className="ellipsis" style={{ fontWeight: 500, color: 'var(--n900)' }}>{user.name || user.email}</div>
+            <div className="small muted ellipsis">{user.email}</div>
+          </div>
+          <button role="menuitem" className="ws-item" onClick={() => { setOpen(false); go('settings') }}><Icon name="user" size={16} /> <span className="ellipsis">Pengaturan akun</span></button>
+          <button role="menuitem" className="ws-item" onClick={() => { setOpen(false); go('billing') }}><Icon name="card" size={16} /> <span className="ellipsis">Langganan</span></button>
+          <button role="menuitem" className="ws-item" onClick={logout}><Icon name="logout" size={16} /> <span className="ellipsis">Keluar</span></button>
+        </div>
+      )}
     </div>
   )
 }
@@ -287,14 +369,14 @@ function WorkspaceSwitcher({ accounts, channel, go, compact }: { accounts: Socia
     <div className={'ws' + (compact ? ' compact' : '')} ref={ref}>
       <button className="ws-current" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
         <span className="ws-avatar">
-          {cur?.avatar ? <img src={cur.avatar} alt="" /> : <span className="avatar">{cur ? (cur.username || '?').slice(0, 1).toUpperCase() : '＋'}</span>}
+          {cur?.avatar ? <img src={cur.avatar} alt="" /> : <span className="avatar">{cur ? (cur.username || '?').slice(0, 1).toUpperCase() : <Icon name="plus" size={14} />}</span>}
           {cur && <span className="ws-badge"><ChannelLogo type={cur.type} size={16} /></span>}
         </span>
         <span className="ws-text">
           <b className="ellipsis">{cur ? '@' + (cur.username || cur.id) : 'Belum ada akun'}</b>
           <span className="small muted ellipsis">{cur ? CHANNEL[cur.type].label + (cur.active ? '' : ' · tidak aktif') : 'Hubungkan Instagram/TikTok'}</span>
         </span>
-        <span aria-hidden className="ws-caret">▾</span>
+        <span aria-hidden className="ws-caret"><Icon name="down" size={14} /></span>
       </button>
       {open && (
         <div className="ws-menu" role="menu">
@@ -307,13 +389,13 @@ function WorkspaceSwitcher({ accounts, channel, go, compact }: { accounts: Socia
                   <button key={a.id} role="menuitem" className={'ws-item' + (on ? ' on' : '')} disabled={!!busy} onClick={() => pick(a)}>
                     {a.avatar ? <img className="avatar" src={a.avatar} alt="" /> : <span className="avatar" />}
                     <span className="ellipsis">@{a.username || a.id}</span>
-                    {busy === a.type + a.id ? <Spinner /> : on ? <span aria-label="sedang dibuka">✓</span> : !a.active ? <span className="badge orange">nonaktif</span> : null}
+                    {busy === a.type + a.id ? <Spinner /> : on ? <span aria-label="sedang dibuka" style={{ display: "grid" }}><Icon name="check" size={16} /></span> : !a.active ? <span className="badge orange">nonaktif</span> : null}
                   </button>
                 )
               })}
             </div>
           ))}
-          <button role="menuitem" className="ws-item add" onClick={() => { setOpen(false); go('settings') }}>＋ {accounts.length ? 'Hubungkan / kelola akun' : 'Hubungkan akun'}</button>
+          <button role="menuitem" className="ws-item add" onClick={() => { setOpen(false); go('settings') }}><Icon name="plus" size={15} /> {accounts.length ? 'Hubungkan / kelola akun' : 'Hubungkan akun'}</button>
         </div>
       )}
     </div>

@@ -13,7 +13,7 @@ export function InstallButton({ className = 'btn sm' }: { className?: string }) 
       toast('Di Safari: tekan tombol Bagikan (kotak dengan panah), lalu “Tambah ke Layar Utama”.')
     }
   }
-  return <button className={className} onClick={onClick}>📲 Pasang aplikasi</button>
+  return <button className={className} onClick={onClick}>Pasang aplikasi</button>
 }
 
 export function InstallCard() {

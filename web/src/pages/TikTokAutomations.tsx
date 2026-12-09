@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { api, emptyTtRule, type Billing, type EventRow, type MatchMode, type Rule, type TikTokAccount } from '../api'
 import { Confirm, Empty, EVENT_META, Field, Segmented, Spinner, STATUS_LABEL, Switch, timeAgo, useToast } from '../components/ui'
+import { Icon } from '../components/Icon'
 import type { TtVideo } from '../tiktok'
 import { KeywordInput, Section } from './RuleEditor'
 
@@ -58,11 +59,11 @@ export function TtAutomations({ tiktok, billing, videos }: { tiktok: TikTokAccou
       </div>
 
       {!rules ? <Spinner /> : rules.length === 0 ? (
-        <Empty icon="⚡" title="Belum ada automasi TikTok">
+        <Empty art="/lp/il/coba-alur.svg" title="Belum ada automasi TikTok">
           <p>Contoh: orang komentar <code>harga</code> di video, lalu otomatis dibalas "Cek link di bio ya!". Atau sembunyikan komentar promosi judi otomatis.</p>
           <div className="row" style={{ justifyContent: 'center' }}>
             <button className="btn primary" onClick={() => create()}>Buat automasi balasan</button>
-            <button className="btn" onClick={() => create(spam())}>🙈 Sembunyikan spam</button>
+            <button className="btn" onClick={() => create(spam())}><Icon name="eyeoff" size={15} /> Sembunyikan spam</button>
           </div>
         </Empty>
       ) : (
@@ -76,8 +77,8 @@ export function TtAutomations({ tiktok, billing, videos }: { tiktok: TikTokAccou
                 <div className="row between" style={{ flexWrap: 'nowrap', alignItems: 'flex-start' }}>
                   <div style={{ minWidth: 0 }}>
                     <div className="row" style={{ marginBottom: 6 }}>
-                      {r.hide_comment ? <span className="badge orange">🙈 Sembunyikan</span> : <span className="badge pink">↩️ Balas komentar</span>}
-                      {r.ai_fallback && <span className="badge green">✨ AI</span>}
+                      {r.hide_comment ? <span className="badge orange">Sembunyikan</span> : <span className="badge pink">Balas komentar</span>}
+                      {r.ai_fallback && <span className="badge green">AI</span>}
                     </div>
                     <h3>{r.name}</h3>
                   </div>
@@ -97,14 +98,14 @@ export function TtAutomations({ tiktok, billing, videos }: { tiktok: TikTokAccou
                   <span className="label">Video:</span>
                   {vids.length === 0 ? <span>10 video terbaru</span> : (
                     <div className="thumbs">
-                      {vids.slice(0, 5).map((id) => { const v = thumb(id); return v?.thumbnail_url ? <img key={id} src={v.thumbnail_url} alt="" /> : <span key={id} className="more">🎬</span> })}
+                      {vids.slice(0, 5).map((id) => { const v = thumb(id); return v?.thumbnail_url ? <img key={id} src={v.thumbnail_url} alt="" /> : <span key={id} className="more"><Icon name="video" size={16} /></span> })}
                       {vids.length > 5 && <span className="more">+{vids.length - 5}</span>}
                     </div>
                   )}
                 </div>
                 {!r.hide_comment && (
                   <p className="small muted" style={{ margin: 0, overflow: 'hidden', textOverflow: 'ellipsis', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical' }}>
-                    ↩️ {replies[0] || (r.ai_fallback ? 'Dijawab AI' : '-')}{replies.length > 1 && ` (+${replies.length - 1} variasi)`}
+                    {replies[0] || (r.ai_fallback ? 'Dijawab AI' : '-')}{replies.length > 1 && ` (+${replies.length - 1} variasi)`}
                   </p>
                 )}
                 <div className="row" style={{ marginTop: 'auto' }}>
@@ -163,8 +164,8 @@ function TtRuleEditor({ initial, videos, username, billing, onCancel, onSaved }:
     <>
       <div className="page-head">
         <div>
-          <button className="btn sm ghost" onClick={onCancel} style={{ marginLeft: -10, marginBottom: 6 }}>← Kembali</button>
-          <h1 style={{ fontSize: 30 }}>{initial.id ? 'Edit automasi TikTok' : 'Automasi TikTok baru'}</h1>
+          <button className="btn sm ghost" onClick={onCancel} style={{ marginLeft: -10, marginBottom: 6 }}><Icon name="back" size={15} /> Kembali</button>
+          <h1>{initial.id ? 'Edit automasi TikTok' : 'Automasi TikTok baru'}</h1>
         </div>
         <div className="row save-bar">
           <Switch checked={r.active} onChange={(v) => set('active', v)} label={r.active ? 'Aktif' : 'Nonaktif'} />
@@ -180,10 +181,10 @@ function TtRuleEditor({ initial, videos, username, billing, onCancel, onSaved }:
         <div className="stack" style={{ gap: 22 }}>
           <Section n={1} title="Nama & aksi">
             <Field label="Nama automasi" htmlFor="tt-name">
-              <input id="tt-name" className="input" value={r.name} onChange={(e) => set('name', e.target.value)} placeholder="mis. Tanya harga — arahkan ke bio" />
+              <input id="tt-name" className="input" value={r.name} onChange={(e) => set('name', e.target.value)} placeholder="mis. Tanya harga, arahkan ke bio" />
             </Field>
             <Field label="Kalau komentar cocok" hint={kind === 'hide' ? 'Komentar disembunyikan dari publik (penulisnya tetap bisa melihat). Bisa ditampilkan lagi dari tab Komentar.' : 'Wanychat membalas di kolom komentar video.'}>
-              <Segmented<Kind> value={kind} onChange={setKind} options={[{ value: 'reply', label: '↩️ Balas komentar' }, { value: 'hide', label: '🙈 Sembunyikan komentar' }]} />
+              <Segmented<Kind> value={kind} onChange={setKind} options={[{ value: 'reply', label: 'Balas komentar' }, { value: 'hide', label: 'Sembunyikan komentar' }]} />
             </Field>
           </Section>
 
@@ -203,7 +204,7 @@ function TtRuleEditor({ initial, videos, username, billing, onCancel, onSaved }:
           <Section n={3} title="Video">
             <div className="row">
               <button type="button" className={'chip' + (!specific ? ' on' : '')} onClick={() => setSpecific(false)}>🆕 10 video terbaru</button>
-              <button type="button" className={'chip' + (specific ? ' on' : '')} onClick={() => setSpecific(true)}>🎯 Pilih video {selected.length > 0 && `(${selected.length})`}</button>
+              <button type="button" className={'chip' + (specific ? ' on' : '')} onClick={() => setSpecific(true)}>Pilih video {selected.length > 0 && `(${selected.length})`}</button>
             </div>
             {!specific ? <p className="hint">Video baru otomatis ikut dipantau.</p> : videos === null ? <Spinner /> : videos.length === 0 ? <p className="hint">Belum ada video.</p> : (
               <div className="posts">
@@ -211,8 +212,8 @@ function TtRuleEditor({ initial, videos, username, billing, onCancel, onSaved }:
                   const on = selected.includes(v.item_id)
                   return (
                     <button key={v.item_id} type="button" className={'post' + (on ? ' on' : '')} onClick={() => toggleVideo(v.item_id)} title={v.caption || ''} aria-pressed={on}>
-                      {v.thumbnail_url ? <img src={v.thumbnail_url} alt={v.caption?.slice(0, 60) || 'video'} loading="lazy" /> : <span aria-hidden>🎬</span>}
-                      <span className="tick">{on ? '✓' : ''}</span>
+                      {v.thumbnail_url ? <img src={v.thumbnail_url} alt={v.caption?.slice(0, 60) || 'video'} loading="lazy" /> : <span aria-hidden><Icon name="video" /></span>}
+                      <span className="tick">{on && <Icon name="check" size={13} stroke={2.5} />}</span>
                       <span className="cap">▶ {v.caption || 'Tanpa caption'}</span>
                     </button>
                   )
@@ -226,7 +227,7 @@ function TtRuleEditor({ initial, videos, username, billing, onCancel, onSaved }:
               <Field label="Variasi balasan" hint={`Satu balasan per baris, dipilih acak. Maksimal ${MAX} karakter per baris. Pakai {username} untuk mention. Kosongkan bila hanya ingin balasan AI.`}>
                 <textarea className="input" rows={4} value={r.comment_replies} onChange={(e) => set('comment_replies', e.target.value)} />
               </Field>
-              {tooLong.length > 0 && <p className="hint" style={{ color: 'var(--red, #c0392b)' }}>⚠ {tooLong.length} baris lebih dari {MAX} karakter.</p>}
+              {tooLong.length > 0 && <p className="hint" style={{ color: 'var(--danger)' }}>{tooLong.length} baris lebih dari {MAX} karakter.</p>}
               <p className="hint">Hindari link di balasan; TikTok bisa menganggapnya spam. Arahkan ke "link di bio".</p>
             </Section>
           )}
@@ -259,9 +260,9 @@ function TtRuleEditor({ initial, videos, username, billing, onCancel, onSaved }:
               <div className={'bubble comment' + (kind === 'hide' ? ' muted' : '')} style={kind === 'hide' ? { opacity: 0.45, textDecoration: 'line-through' } : undefined}>
                 <b>@pembeli</b> {r.match_mode === 'any' ? 'keren kak!' : kind === 'hide' ? `${firstKeyword} 88 gacor cek bio` : `kak ${firstKeyword} berapa?`}
               </div>
-              {kind === 'hide' ? <div className="sys">🙈 Disembunyikan otomatis</div>
+              {kind === 'hide' ? <div className="sys"><Icon name="eyeoff" size={13} /> Disembunyikan otomatis</div>
                 : variants[0] ? <div className="bubble comment" style={{ marginLeft: 18 }}><b>@{username}</b> {sample(variants[0]).slice(0, MAX)}</div>
-                  : r.ai_fallback ? <div className="sys">✨ Dijawab AI</div> : null}
+                  : r.ai_fallback ? <div className="sys"><Icon name="spark" size={13} /> Dijawab AI</div> : null}
             </div>
           </div>
         </aside>
@@ -292,19 +293,19 @@ export function TtActivity() {
         </div>
         <div className="row">
           <button className="btn sm danger" onClick={() => setClearing(true)}>Bersihkan log</button>
-          <button className="btn sm" onClick={load}>↻ Muat ulang</button>
+          <button className="btn sm" onClick={load}><Icon name="refresh" size={15} /> Muat ulang</button>
         </div>
       </div>
       {!events ? <Spinner /> : shown.length === 0 ? (
-        <Empty icon="📭" title="Belum ada aktivitas">Komentar di video yang punya automasi aktif akan tercatat di sini.</Empty>
+        <Empty art="/lp/il/komentar-ke-dm.svg" title="Belum ada aktivitas">Komentar di video yang punya automasi aktif akan tercatat di sini.</Empty>
       ) : (
         <div className="feed">
           {shown.map((e) => {
-            const m = EVENT_META[e.type] || { label: e.type, color: '', icon: '•' }
+            const m = EVENT_META[e.type] || { label: e.type, color: '', icon: 'dots' }
             return (
               <div className="feed-item" key={e.id}>
                 <div>
-                  <span className={'badge ' + m.color}>{m.icon} {m.label}</span>
+                  <span className={'badge ' + m.color}><Icon name={m.icon} size={13} /> {m.label}</span>
                   <div className="meta" style={{ marginTop: 4 }} title={new Date(e.createdAt).toLocaleString('id-ID')}>{timeAgo(e.createdAt)}</div>
                 </div>
                 <div style={{ minWidth: 0 }}>
@@ -313,7 +314,7 @@ export function TtActivity() {
                     {e.rule_name && <span className="muted"> · {e.rule_name}</span>}
                   </div>
                   {e.text && <div className="text">{e.text}</div>}
-                  {e.error && <div className="err">⚠ {e.error}</div>}
+                  {e.error && <div className="err">{e.error}</div>}
                 </div>
                 <span className={'badge status-badge ' + (e.status === 'error' ? 'red' : e.status === 'skipped' ? '' : 'green')}>{STATUS_LABEL[e.status] || e.status}</span>
               </div>

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import type { Page } from '../App'
 import { api, connectUrl, type Billing, type SocialAccount, type TikTokAccount } from '../api'
 import { Confirm, Empty, Spinner, timeAgo, useToast } from '../components/ui'
+import { Icon } from '../components/Icon'
 import { compact, ttDate, TT_SCOPES, type TtComment, type TtProfile, type TtVideo } from '../tiktok'
 import { TtActivity, TtAutomations } from './TikTokAutomations'
 import { ChannelLogo } from '../components/Connect'
@@ -128,11 +129,11 @@ function Connected({ tiktok, billing, inactive, view, go }: { tiktok: TikTokAcco
 
       {view === 'dashboard' && (
         <div className="grid three">
-          {([['automations', '⚡', 'Automasi', 'Balas komentar berdasarkan keyword, sembunyikan spam, atau biarkan AI membalas.'],
-            ['comments', '💬', 'Komentar', 'Lihat komentar terbaru tiap video dan balas langsung dari sini.'],
-            ['activity', '📜', 'Aktivitas', 'Riwayat komentar yang dibalas atau disembunyikan otomatis.']] as const).map(([id, icon, title, desc]) => (
+          {([['automations', 'flow', 'Automasi', 'Balas komentar berdasarkan keyword, sembunyikan spam, atau biarkan AI membalas.'],
+            ['comments', 'chat', 'Komentar', 'Lihat komentar terbaru tiap video dan balas langsung dari sini.'],
+            ['activity', 'inbox', 'Aktivitas', 'Riwayat komentar yang dibalas atau disembunyikan otomatis.']] as const).map(([id, icon, title, desc]) => (
             <button key={id} className="card stack tt-shortcut" onClick={() => go(id)}>
-              <b style={{ fontSize: 18 }}><span aria-hidden>{icon}</span> {title} →</b>
+              <b className="row" style={{ fontSize: 15, fontWeight: 600, gap: 8 }}><Icon name={icon} /> {title}<Icon name="right" size={16} className="push" /></b>
               <span className="small muted">{desc}</span>
             </button>
           ))}
@@ -149,9 +150,9 @@ function Connected({ tiktok, billing, inactive, view, go }: { tiktok: TikTokAcco
             <div className="tt-videos">
               {videos.map((v) => (
                 <button key={v.item_id} className={'tt-video' + (video?.item_id === v.item_id ? ' on' : '')} onClick={() => setVideo(v)}>
-                  {v.thumbnail_url ? <img className="tt-cover" src={v.thumbnail_url} alt="" loading="lazy" /> : <span className="tt-cover" aria-hidden>🎬</span>}
+                  {v.thumbnail_url ? <img className="tt-cover" src={v.thumbnail_url} alt="" loading="lazy" /> : <span className="tt-cover" aria-hidden><Icon name="video" size={28} /></span>}
                   <span className="small ellipsis" style={{ display: 'block', textAlign: 'left' }}>{v.caption || 'Tanpa caption'}</span>
-                  <span className="small muted">▶ {compact(v.video_views)} · 💬 {compact(v.comments)}</span>
+                  <span className="small muted row" style={{ gap: 4 }}><Icon name="play" size={12} /> {compact(v.video_views)} <Icon name="chat" size={12} /> {compact(v.comments)}</span>
                 </button>
               ))}
             </div>
@@ -159,7 +160,7 @@ function Connected({ tiktok, billing, inactive, view, go }: { tiktok: TikTokAcco
           {more && <button className="btn sm" disabled={loadingMore} onClick={loadMore}>{loadingMore ? <Spinner /> : 'Muat lebih banyak'}</button>}
         </section>
         <section className="card stack">
-          {video ? <Comments key={video.item_id} video={video} /> : <Empty icon="💬" title="Pilih video">Komentar video yang dipilih tampil di sini.</Empty>}
+          {video ? <Comments key={video.item_id} video={video} /> : <Empty icon="video" title="Pilih video">Komentar video yang dipilih tampil di sini.</Empty>}
         </section>
       </div>}
     </div>
@@ -204,7 +205,7 @@ function Comments({ video }: { video: TtVideo }) {
     <>
       <div className="row between">
         <h2 className="card-title ellipsis" style={{ margin: 0, minWidth: 0 }}>Komentar</h2>
-        {video.share_url && <a className="small" href={video.share_url} target="_blank" rel="noreferrer">Buka di TikTok ↗</a>}
+        {video.share_url && <a className="small" href={video.share_url} target="_blank" rel="noreferrer">Buka di TikTok <Icon name="external" size={13} /></a>}
       </div>
       {!list ? <Spinner /> : list.length === 0 ? <p className="muted" style={{ margin: 0 }}>Belum ada komentar di video ini.</p> : (
         <div className="stack" style={{ gap: 10 }}>
@@ -218,7 +219,7 @@ function Comments({ video }: { video: TtVideo }) {
                     <div className="small"><b>{c.display_name || c.username || 'Pengguna TikTok'}</b>{c.owner && <span className="badge" style={{ marginLeft: 6 }}>kamu</span>}
                       <span className="muted"> · {timeAgo(ttDate(c.create_time))}</span>{hidden && <span className="badge orange" style={{ marginLeft: 6 }}>disembunyikan</span>}</div>
                     <p style={{ margin: '2px 0 0', wordBreak: 'break-word' }}>{c.text}</p>
-                    <div className="small muted">❤ {compact(c.likes)}{c.replies ? ` · ${c.replies} balasan` : ''}</div>
+                    <div className="small muted"><Icon name="heart" size={12} /> {compact(c.likes)}{c.replies ? ` · ${c.replies} balasan` : ''}</div>
                   </div>
                 </div>
                 {!c.owner && (
