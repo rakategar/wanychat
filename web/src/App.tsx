@@ -3,6 +3,7 @@ import { api, ApiError, channelPref, switchAccount, type Me, type SocialAccount,
 import { Brand, Spinner, useToast } from './components/ui'
 import { CHANNEL, ChannelLogo } from './components/Connect'
 import Landing from './pages/Landing'
+import Contact from './pages/Contact'
 import AuthPage, { type AuthMode } from './pages/Auth'
 import Onboarding from './pages/Onboarding'
 import Dashboard from './pages/Dashboard'
@@ -162,6 +163,7 @@ function UserApp() {
   const setUser = (u: User) => { if (meRef.current) setMe({ ...meRef.current, user: u }) }
 
   const { path, params } = route
+  if (path === 'kontak') return <Contact signedIn={!!me || hint.get()} />
   if (AUTH_MODES.includes(path as AuthMode)) return <AuthPage mode={path as AuthMode} error={params.get('error') || ''} onSignedIn={signedIn} />
   if (auth === 'checking') return <div className="login"><Spinner /></div>
   if (auth === 'out' || !me || !needsSession(path)) return <Landing signedIn={!!me || hint.get()} />

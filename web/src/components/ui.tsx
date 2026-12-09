@@ -143,3 +143,6 @@ export function Brand({ size = 20 }: { size?: number }) {
     </div>
   )
 }
+
+// Status log dalam bahasa manusia (bukan kode mentah ok/error)
+export const STATUS_LABEL: Record<string, string> = { ok: '✓ berhasil', error: '✕ gagal', skipped: 'dilewati' }

@@ -105,6 +105,8 @@ function IgDashboard({ account, billing, go }: { account: Account; billing: Bill
         : { ok: 'bad', title: 'Koneksi hampir habis', desc: 'Masuk ulang dengan Instagram di halaman Akun.', action: 'settings' },
   ]
 
+  const allOk = checks.every((c) => c.ok === 'ok')
+
   return (
     <>
       <div className="page-head">
@@ -115,13 +117,18 @@ function IgDashboard({ account, billing, go }: { account: Account; billing: Bill
         <button className="btn primary" onClick={() => go('automations')}>+ Automasi baru</button>
       </div>
 
-      <div className="grid stats" style={{ marginBottom: 24 }}>
-        <Stat n={stats.comments} label="Komentar masuk" tint="blue" loading={!events} />
+      <div className="grid stats dash-stats" style={{ marginBottom: stats.errors ? 14 : 24 }}>
+        <Stat n={stats.comments} label="Komentar" tint="blue" loading={!events} />
         <Stat n={stats.dms} label="DM terkirim" tint="pink" loading={!events} />
         <Stat n={stats.taps} label="Tombol ditekan" tint="yellow" loading={!events} />
         <Stat n={stats.ai} label="Balasan AI" tint="green" loading={!events} />
-        <Stat n={stats.errors} label="Error" tint={stats.errors ? 'pink' : ''} loading={!events} />
       </div>
+      {/* Error hanya muncul kalau ada, langsung menuju log yang gagal */}
+      {stats.errors > 0 && (
+        <button className="callout pink err-callout" onClick={() => go('activity')}>
+          <b>⚠ {stats.errors} error hari ini</b><span>Lihat →</span>
+        </button>
+      )}
 
       {billing && (
         <section className="card quota-card" style={{ marginBottom: 24 }}>
@@ -137,9 +144,11 @@ function IgDashboard({ account, billing, go }: { account: Account; billing: Bill
       )}
 
       <div className="grid two">
-        <section className="card">
-          <h2 className="card-title">Status sistem</h2>
-          <p className="card-sub">Semua harus hijau supaya auto-reply jalan.</p>
+        <details className="card status-card" open={!allOk}>
+          <summary>
+            <h2 className="card-title">Status sistem</h2>
+            {allOk ? <span className="badge green">✓ Semua normal</span> : <span className="badge red">Perlu dicek</span>}
+          </summary>
           {checks.map((c) => (
             <div className="check" key={c.title}>
               <span className={'dot ' + c.ok} aria-hidden>{c.ok === 'ok' ? '✓' : c.ok === 'bad' ? '✕' : '!'}</span>
@@ -150,7 +159,7 @@ function IgDashboard({ account, billing, go }: { account: Account; billing: Bill
               {c.action && c.ok !== 'ok' && <button className="btn sm" onClick={() => go(c.action!)}>Perbaiki</button>}
             </div>
           ))}
-        </section>
+        </details>
 
         <section className="card">
           <div className="row between">
@@ -178,15 +187,16 @@ function IgDashboard({ account, billing, go }: { account: Account; billing: Bill
           )}
         </section>
 
-        <section className="card tint-purple" style={{ gridColumn: '1 / -1' }}>
-          <h2 className="card-title">Cara kerjanya</h2>
+        {/* Panduan terbuka untuk pengguna baru (belum ada automasi), selebihnya cukup dilipat */}
+        <details className="card tint-purple how-card" style={{ gridColumn: '1 / -1' }} open={rules.length === 0}>
+          <summary><h2 className="card-title">Cara kerjanya</h2></summary>
           <div className="grid how" style={{ marginTop: 12 }}>
             <HowStep n={1} title="Orang komentar keyword" desc="Siapa saja, walau belum pernah DM akunmu." />
             <HowStep n={2} title="Balas komentar + DM pertama" desc="Private reply: 1 DM per komentar, maksimal 7 hari setelah komentar." />
             <HowStep n={3} title="Dia tekan tombol" desc="Ini membuka jendela chat 24 jam." />
             <HowStep n={4} title="Kirim link & follow-up" desc="Pesan lanjutan hanya bisa dikirim di dalam jendela 24 jam itu." />
           </div>
-        </section>
+        </details>
       </div>
     </>
   )
