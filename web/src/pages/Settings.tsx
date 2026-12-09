@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { api, connectUrl, switchAccount, type Account, type Billing, type Me, type Profile, type SocialAccount } from '../api'
 import { Confirm, Field, Spinner, Switch, useToast } from '../components/ui'
+import { Icon } from '../components/Icon'
 import { InstallCard } from '../components/Install'
 import { CHANNEL, ChannelLogo } from '../components/Connect'
 
@@ -167,9 +168,9 @@ function InstagramSection({ account, billing, reload }: { account: Account; bill
 function Status({ ok, title, desc, action }: { ok: boolean | null; title: string; desc: string; action?: ReactNode }) {
   return (
     <div className="check">
-      <span className={'dot ' + (ok === null ? 'warn' : ok ? 'ok' : 'bad')} aria-hidden>{ok === null ? '…' : ok ? '✓' : '✕'}</span>
+      <span className={'dot ' + (ok === null ? 'warn' : ok ? 'ok' : 'bad')} aria-hidden><Icon name={ok === null ? 'dots' : ok ? 'check' : 'x'} size={13} stroke={2.5} /></span>
       <div style={{ flex: 1, minWidth: 0 }}>
-        <div style={{ fontWeight: 700 }}>{title}</div>
+        <div style={{ fontWeight: 500, color: 'var(--n900)' }}>{title}</div>
         <div className="small muted" style={{ wordBreak: 'break-word' }}>{desc}</div>
       </div>
       {action}

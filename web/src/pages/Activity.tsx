@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { api, type Account, type EventRow, type Followup } from '../api'
 import { NeedInstagram } from '../components/Connect'
 import { Confirm, EVENT_META, Empty, Segmented, Spinner, STATUS_LABEL, timeAgo, useToast } from '../components/ui'
+import { Icon } from '../components/Icon'
 
 type Tab = 'events' | 'followups'
 const FILTERS: { id: string; label: string; match: (e: EventRow) => boolean }[] = [
@@ -60,11 +61,11 @@ function ActivityLog() {
           <h1>Aktivitas</h1>
           <p>Semua komentar, DM, dan balasan yang diproses. Diperbarui otomatis setiap 20 detik.</p>
         </div>
-        <button className="btn sm" onClick={load} disabled={loading} aria-label="Muat ulang">{loading ? <Spinner /> : '↻ Muat ulang'}</button>
+        <button className="btn sm" onClick={load} disabled={loading} aria-label="Muat ulang">{loading ? <Spinner /> : <><Icon name="refresh" size={15} /> Muat ulang</>}</button>
       </div>
 
       <div className="row" style={{ marginBottom: 18 }}>
-        <Segmented<Tab> value={tab} onChange={setTab} options={[{ value: 'events', label: '📜 Log' }, { value: 'followups', label: '⏰ Follow-up' }]} />
+        <Segmented<Tab> value={tab} onChange={setTab} options={[{ value: 'events', label: 'Log' }, { value: 'followups', label: 'Follow-up' }]} />
         {tab === 'events' && (
           <div className="row" style={{ gap: 6 }}>
             {FILTERS.map((f) => (
@@ -77,15 +78,15 @@ function ActivityLog() {
       <section className="card">
         {tab === 'events' ? (
           !events ? <Spinner /> : shown.length === 0 ? (
-            <Empty icon="📭" title="Belum ada aktivitas">Komentar di post yang punya automasi aktif akan tercatat di sini.</Empty>
+            <Empty art="/lp/il/komentar-ke-dm.svg" title="Belum ada aktivitas">Komentar di post yang punya automasi aktif akan tercatat di sini.</Empty>
           ) : (
             <div className="feed">
               {shown.map((e) => {
-                const m = EVENT_META[e.type] || { label: e.type, color: '', icon: '•' }
+                const m = EVENT_META[e.type] || { label: e.type, color: '', icon: 'dots' }
                 return (
                   <div className="feed-item" key={e.id}>
                     <div>
-                      <span className={'badge ' + m.color}>{m.icon} {m.label}</span>
+                      <span className={'badge ' + m.color}><Icon name={m.icon} size={13} /> {m.label}</span>
                       <div className="meta" style={{ marginTop: 4 }} title={new Date(e.createdAt).toLocaleString('id-ID')}>{timeAgo(e.createdAt)}</div>
                     </div>
                     <div style={{ minWidth: 0 }}>
@@ -94,7 +95,7 @@ function ActivityLog() {
                         {e.rule_name && <span className="muted"> · {e.rule_name}</span>}
                       </div>
                       {e.text && <div className="text">{e.text}</div>}
-                      {e.error && <div className="err">⚠ {e.error}</div>}
+                      {e.error && <div className="err">{e.error}</div>}
                     </div>
                     <span className={'badge status-badge ' + (e.status === 'error' ? 'red' : e.status === 'skipped' ? '' : 'green')}>{STATUS_LABEL[e.status] || e.status}</span>
                   </div>
@@ -103,7 +104,7 @@ function ActivityLog() {
             </div>
           )
         ) : !followups ? <Spinner /> : followups.length === 0 ? (
-          <Empty icon="⏰" title="Belum ada follow-up">Follow-up dijadwalkan setelah DM pertama terkirim di automasi yang mengaktifkan follow-up.</Empty>
+          <Empty art="/lp/il/follow-up.svg" title="Belum ada follow-up">Follow-up dijadwalkan setelah DM pertama terkirim di automasi yang mengaktifkan follow-up.</Empty>
         ) : (
           <div className="feed">
             {followups.map((f) => (
@@ -115,7 +116,7 @@ function ActivityLog() {
                 <div style={{ minWidth: 0 }}>
                   <div className="small">{f.username ? <b>@{f.username}</b> : <span className="mono">{f.ig_user_id}</span>}</div>
                   <div className="text">{f.message}</div>
-                  {f.error && <div className="err">⚠ {f.error}</div>}
+                  {f.error && <div className="err">{f.error}</div>}
                 </div>
                 <span />
               </div>

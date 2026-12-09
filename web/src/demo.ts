@@ -1,0 +1,46 @@
+// Mode demo khusus pengembangan (VITE_DEMO=1): data palsu agar tampilan dasbor bisa dicek tanpa login.
+// Tidak ikut ke build produksi: api.ts hanya mengimpor file ini di cabang import.meta.env.VITE_DEMO.
+import { DEFAULT_PLANS } from './plans'
+import type { Billing, EventRow, Me, Rule } from './api'
+
+const now = Date.now()
+const ago = (min: number) => new Date(now - min * 60000).toISOString()
+const plan = DEFAULT_PLANS[0]
+const billing: Billing = {
+  plan, subscribed_plan: 'free', status: 'active', period_end: '', auto_renew: false, cancel_at_period_end: false, card_hint: '', source: '',
+  usage: { dm: 62, ai: 0 }, month: '2026-12', rules_used: 2, credits: 0, accounts_limit: 1, accounts_used: 1, group_inactive: false, is_owner: true, owner_username: '',
+}
+const me: Me = {
+  user: { uid: 'demo', email: 'demo@wanychat.test', name: 'Rina Demo', avatar: '', email_verified: true, has_password: true, has_google: false, onboarding: { step: 'done', done: true }, marketing_opt_in: false },
+  account: { ig_user_id: '1784', username: 'warungsenja', name: 'Warung Senja', avatar: '/lp/av/5.webp', token_expires_at: '', token_refresh_error: '', ai_enabled: false, ai_persona: '', connected_at: ago(9000), owner_id: 'demo' },
+  tiktok: null,
+  accounts: [{ type: 'instagram', id: '1784', username: 'warungsenja', name: 'Warung Senja', avatar: '/lp/av/5.webp', current: true, active: true, connected_at: ago(9000), token_refresh_error: '' }],
+  billing, announcement: '',
+}
+const ev = (id: number, type: string, username: string, text: string, min: number, status = 'ok'): EventRow =>
+  ({ id, type, status, rule_id: 'r1', rule_name: 'Kirim katalog', ig_user_id: 'u' + id, username, ref_id: '', media_id: 'm1', text, error: '', createdAt: ago(min) }) as EventRow
+const events = [
+  ev(1, 'comment_in', 'nadia.r', 'harga kak?', 2), ev(2, 'comment_reply', 'nadia.r', 'Cek DM ya kak', 2), ev(3, 'private_reply', 'nadia.r', 'Halo Nadia! Makasih udah komen.', 2),
+  ev(4, 'button_tap', 'nadia.r', 'Kirim daftar harga', 1), ev(5, 'comment_in', 'dimas.k', 'menu hari ini apa?', 14), ev(6, 'private_reply', 'dimas.k', 'Halo Dimas!', 14),
+  ev(7, 'comment_in', 'tika.w', 'bisa antar?', 40, 'error'),
+]
+const rules: Rule[] = [
+  { id: 1, name: 'Kirim katalog', active: true, channel: 'comment', post_ids: '*', keywords: 'harga, katalog', match_mode: 'contains', comment_replies: 'Cek DM ya {username}', dm_message: 'Halo {nama}!', dm_button_title: 'Kirim daftar harga', dm_content: 'warungsenja.id/menu', followup_enabled: false, followup_delay_min: 60, followup_message: '', ai_fallback: false, ai_context: '' } as Rule,
+  { id: 2, name: 'Jam buka', active: false, channel: 'comment', post_ids: '*', keywords: 'buka, jam', match_mode: 'contains', comment_replies: 'Buka jam 10 pagi kak', dm_message: '', dm_button_title: '', dm_content: '', followup_enabled: false, followup_delay_min: 60, followup_message: '', ai_fallback: false, ai_context: '' } as Rule,
+]
+
+export async function demo(action: string): Promise<Record<string, unknown>> {
+  await new Promise((r) => setTimeout(r, 150))
+  const base = { ok: true }
+  switch (action) {
+    case 'auth.me': return { ...base, ...me }
+    case 'events.list': return { ...base, events }
+    case 'followups.list': return { ...base, followups: [] }
+    case 'rules.list': return { ...base, rules }
+    case 'ig.media': return { ...base, media: [] }
+    case 'ig.test': return { ...base, profile: { user_id: '1784', username: 'warungsenja', name: 'Warung Senja', followers_count: 1820, media_count: 64 }, subscriptions: [{ subscribed_fields: ['comments', 'messages', 'messaging_postbacks'] }] }
+    case 'billing.get': return { ...base, billing, plans: DEFAULT_PLANS, topups: [], payments_enabled: false, methods: [] }
+    case 'billing.payments': return { ...base, payments: [] }
+    default: return base
+  }
+}
