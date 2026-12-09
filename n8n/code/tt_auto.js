@@ -91,7 +91,14 @@ for (const { a } of queue) {
   const plan = effectivePlan(bill, plans);
   if (!ttActiveInGroup(a, igAll, ttAll, plan)) continue;
 
-  const st = sd.tt[oid] || (sd.tt[oid] = { since: Math.floor(NOW / 1000), last: 0, videos: {}, seen: [] });
+  // Titik awal baca = saat rule diaktifkan (updatedAt), bukan run pertama: komentar yang masuk di antara
+  // rule dibuat dan putaran berikutnya (≤ 5 menit) tetap terbaca. Dibatasi 30 menit ke belakang.
+  const nowS = Math.floor(NOW / 1000);
+  const ruleTimes = rules.map(r => secs(r.updatedAt || r.createdAt)).filter(n => n > 0);
+  const ruleStart = ruleTimes.length ? Math.max(nowS - 1800, Math.min(nowS, ...ruleTimes)) : nowS;
+  let st = sd.tt[oid];
+  if (!st) st = sd.tt[oid] = { since: ruleStart, last: 0, videos: {}, seen: [] };
+  else if (ruleStart < Number(st.since)) { st.since = ruleStart; st.videos = {}; } // state dibuat terlambat: baca ulang sekali
   const every = (Number(plan.price) > 0 ? paidMin : freeMin) * 60000;
   if (st.last && NOW - st.last < every - 60000) continue;
   st.last = NOW;
