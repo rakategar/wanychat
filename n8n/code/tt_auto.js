@@ -11,15 +11,15 @@ for (const it of $('Baca Settings').all()) if (it.json.key) settings[it.json.key
 if (!ttReady() || settings.engine_enabled === 'false') return [];
 
 const NOW = Date.now();
-const BUDGET_MS = 20000; // putaran tiap 1 menit: baca/balas ≤ 20 dtk, sisanya untuk AI & log (batas eksekusi 58 dtk, tidak tumpang tindih)
+const BUDGET_MS = 20000; // putaran tiap 2 menit: baca/balas ≤ 20 dtk, sisanya untuk AI & log (batas eksekusi 58 dtk, tidak tumpang tindih)
 const MAX_VIDEOS = 10; // video terbaru yang dipantau untuk rule "semua video"
 const MAX_PAGES = 3; // halaman komentar (30/halaman) per video per putaran
-const MAX_AI = 3; // balasan AI per putaran (sisanya di putaran berikut, 1 menit kemudian)
+const MAX_AI = 3; // balasan AI per putaran (sisanya di putaran berikut)
 const MAX_RETRY = 3; // balasan yang gagal karena gangguan jaringan / server TikTok dicoba lagi di putaran berikut
 const transient = (r) => r.code === -1 || Number(r.code) >= 500 && Number(r.code) < 600 || /EPROTO|ECONN|ETIMEDOUT|EAI_AGAIN|socket|timeout|TLS|SSL/i.test(String(r.error || ''));
 const SEEN_KEEP = 600;
-const freeMin = Math.max(5, Number(settings.tt_poll_free_min) || 30);
-const paidMin = Math.max(1, Number(settings.tt_poll_paid_min) || 1);
+const freeMin = Math.max(1, Number(settings.tt_poll_free_min) || 2);
+const paidMin = Math.max(1, Number(settings.tt_poll_paid_min) || 2);
 
 const plans = loadPlans(settings);
 const month = monthKey(NOW);
