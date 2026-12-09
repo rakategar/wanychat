@@ -8,7 +8,8 @@ const ago = (min: number) => new Date(now - min * 60000).toISOString()
 const plan = DEFAULT_PLANS[0]
 const billing: Billing = {
   plan, subscribed_plan: 'free', status: 'active', period_end: '', auto_renew: false, cancel_at_period_end: false, card_hint: '', source: '',
-  usage: { dm: 62, ai: 0 }, month: '2026-12', rules_used: 2, credits: 0, accounts_limit: 1, accounts_used: 1, group_inactive: false, is_owner: true, owner_username: '',
+  usage: { dm: 62, ai: 0 }, month: '2026-12', rules_used: 2, credits: 0, accounts_limit: 1, accounts_used: 1, group_inactive: false, is_owner: true, owner_username: '', tt_used: 0,
+  trial: { active: false, ends_at: '', used: false, offer: true, days: 14, plan: 'pro', plan_name: 'Pro', dm: 1000, ai: 100, posts: 30 },
 }
 const me: Me = {
   user: { uid: 'demo', email: 'demo@wanychat.test', name: 'Rina Demo', avatar: '', email_verified: true, has_password: true, has_google: false, onboarding: { step: 'done', done: true }, marketing_opt_in: false },
@@ -41,6 +42,7 @@ export async function demo(action: string): Promise<Record<string, unknown>> {
     case 'ig.test': return { ...base, profile: { user_id: '1784', username: 'warungsenja', name: 'Warung Senja', followers_count: 1820, media_count: 64 }, subscriptions: [{ subscribed_fields: ['comments', 'messages', 'messaging_postbacks'] }] }
     case 'billing.get': return { ...base, billing, plans: DEFAULT_PLANS, topups: [], payments_enabled: false, methods: [] }
     case 'billing.payments': return { ...base, payments: [] }
+    case 'trial.start': throw new Error('Akun Instagram/TikTok yang terhubung sudah pernah memakai free trial.')
     default: return base
   }
 }

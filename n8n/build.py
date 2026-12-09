@@ -51,6 +51,9 @@ PAYMENT_COLS = {
 USAGE_COLS = {"account_id": "string", "month": "string", "dm": "number", "ai": "number", "ai_tokens": "number",
               "comments": "number"}
 CREDIT_COLS = {"account_id": "string", "granted": "number", "used": "number"}
+# Ledger free trial (anti-farming): satu baris per trial, kunci disimpan sebagai hash SHA-256
+TRIAL_COLS = {"group_id": "string", "user_id": "string", "email_key": "string", "device": "string", "ip_key": "string",
+              "social_ids": "string", "plan": "string", "started_at": "dateTime", "ends_at": "dateTime", "status": "string"}
 INBOX_COLS = {"key": "string", "raw": "string", "signature": "string", "status": "string", "tries": "number",
               "error": "string"}
 AUDIT_COLS = {"actor": "string", "action": "string", "target": "string", "detail": "string", "ip": "string"}
@@ -417,7 +420,7 @@ def admin_api():
              tt_rows + "[0] || {}).open_id || 'none' }}")
     routes = ["deny", "direct", "account_update", "logout", "rules_save", "rules_delete", "events_list",
               "followups_list", "logs_clear", "payment_insert", "billing_save", "payments_list", "session_switch",
-              "account_unlink", "analytics", "user_update", "tt_update", "tt_unlink"]
+              "account_unlink", "analytics", "user_update", "tt_update", "tt_unlink", "trial_check", "trial_sync"]
     list_body = "={{ { ok: true, %s: $input.all().map(i => i.json).filter(r => r.id) } }}"
     first_resp = "={{ $('Proses Permintaan').first().json.response }}"
     rule_values = {c: "={{ $json." + c + " }}" for c in RULE_COLS}
@@ -438,6 +441,8 @@ def admin_api():
         dt_get("Baca Usage Akun", [660, 460], "usage", filters=[("month", "eq", MONTH)],
                alwaysOutputData=True, executeOnce=True),
         dt_get("Baca Kredit", [660, 620], "credits", filters=[("account_id", "eq", grp)],
+               alwaysOutputData=True, executeOnce=True),
+        dt_get("Baca Trial Grup", [770, 620], "trials", filters=[("group_id", "eq", grp)],
                alwaysOutputData=True, executeOnce=True),
         dt_get("Baca Rules Akun", [880, 140], "rules", filters=[("account_id", "eq", me), ("account_id", "eq", tt_me)],
                match="any", alwaysOutputData=True, executeOnce=True),
@@ -501,6 +506,23 @@ def admin_api():
         dt_delete("Hapus Log TikTok", [1860, 2620], "events",
                   [("account_id", "eq", "={{ $('Proses Permintaan').first().json.tt.open_id }}")], executeOnce=True),
         respond("Balas Lepas TikTok", [2100, 2620], first_resp, executeOnce=True),
+        # --- Free trial: cek kelayakan terhadap seluruh ledger, lalu billing trial + catat ledger
+        dt_get("Baca Semua Trial", [1380, 2780], "trials", alwaysOutputData=True, executeOnce=True),
+        code_node("Proses Trial", [1620, 2780], "trial_start.js"),
+        node("Trial Layak?", "n8n-nodes-base.if", 2.2, [1860, 2780], {"conditions": {
+            "options": {"caseSensitive": True, "leftValue": "", "typeValidation": "strict", "version": 2},
+            "conditions": [{"id": nid("trial-ok"), "leftValue": "={{ $json.ok }}", "rightValue": "",
+                            "operator": {"type": "boolean", "operation": "true", "singleValue": True}}],
+            "combinator": "and"}, "options": {}}),
+        billing_write("Simpan Billing Trial", [2100, 2700], executeOnce=True),
+        dt_write("Catat Trial", [2340, 2700], "trials", "insert",
+                 {c: "={{ $('Proses Trial').first().json.trial." + c + " }}" for c in TRIAL_COLS}, types=TRIAL_COLS,
+                 executeOnce=True),
+        respond("Balas Trial", [2580, 2700], "={{ $('Proses Trial').first().json.response }}", executeOnce=True),
+        respond("Balas Trial Ditolak", [2100, 2860], "={{ $json.response }}", "400", executeOnce=True),
+        dt_write("Perbarui Trial", [1380, 2940], "trials", "update", {"social_ids": "={{ $json.trial_update.social_ids }}"},
+                 types=TRIAL_COLS, filters=[("id", "eq", "={{ $json.trial_update.id }}")], executeOnce=True, alwaysOutputData=True),
+        respond("Balas Trial Sync", [1620, 2940], first_resp, executeOnce=True),
 
         # --- Tautkan Instagram: /webhook/wany-login -> instagram.com -> /webhook/wany-oauth (wajib sudah login Wanychat)
         webhook("Webhook Login", [0, 2700], "GET", "wany-login", "responseNode"),
@@ -547,10 +569,11 @@ def admin_api():
     ]
     c = {}
     chain(c, "Webhook API", "Baca Settings", "Cari Sesi", "Baca User", "Baca Akun Grup", "Baca TikTok Grup",
-          "Baca Billing Akun", "Baca Usage Akun", "Baca Kredit", "Baca Rules Akun", "Proses Permintaan", "Rute API")
+          "Baca Billing Akun", "Baca Usage Akun", "Baca Kredit", "Baca Trial Grup", "Baca Rules Akun", "Proses Permintaan", "Rute API")
     targets = ["Tolak", "Balas", "Update Akun", "Hapus Sesi", "Simpan Rule", "Hapus Rule", "Baca Events",
                "Baca Follow Up", "Hapus Semua Log", "Simpan Checkout", "Simpan Billing", "Baca Pembayaran",
-               "Pindah Akun", "Lepas Akun", "Baca Events Analitik", "Simpan User", "Simpan TikTok", "Lepas TikTok"]
+               "Pindah Akun", "Lepas Akun", "Baca Events Analitik", "Simpan User", "Simpan TikTok", "Lepas TikTok",
+               "Baca Semua Trial", "Perbarui Trial"]
     for i, t in enumerate(targets):
         connect(c, "Rute API", t, i)
     chain(c, "Update Akun", "Balas Update Akun")
@@ -569,6 +592,11 @@ def admin_api():
     chain(c, "Simpan User", "Balas Simpan User")
     chain(c, "Simpan TikTok", "Balas TikTok")
     chain(c, "Lepas TikTok", "Hapus Rule TikTok", "Hapus Log TikTok", "Balas Lepas TikTok")
+    chain(c, "Baca Semua Trial", "Proses Trial", "Trial Layak?")
+    connect(c, "Trial Layak?", "Simpan Billing Trial", 0)
+    connect(c, "Trial Layak?", "Balas Trial Ditolak", 1)
+    chain(c, "Simpan Billing Trial", "Catat Trial", "Balas Trial")
+    chain(c, "Perbarui Trial", "Balas Trial Sync")
     chain(c, "Webhook Login", "Baca Settings Login", "Buat State", "Susun URL Login", "Ke Instagram")
     chain(c, "Webhook Login Callback", "Baca Settings Callback", "Baca Akun Callback", "Baca Billing Callback",
           "Cari Sesi Callback", "Baca User Callback", "Baca Semua User Callback", "Baca Kredit Callback",
@@ -812,12 +840,15 @@ def billing():
         dt_get("Baca Billing Sync", [440, 400], "billing", alwaysOutputData=True, executeOnce=True),
         dt_get("Baca Pembayaran Sync", [660, 400], "payments", alwaysOutputData=True, executeOnce=True),
         dt_get("Baca Kredit Sync", [770, 560], "credits", alwaysOutputData=True, executeOnce=True),
+        dt_get("Baca Trial Sync", [770, 720], "trials", filters=[("status", "eq", "active")], alwaysOutputData=True, executeOnce=True),
         code_node("Sinkron Langganan", [880, 400], "billing_sync.js"),
-        switch("Rute Sync", [1100, 400], "kind", ["billing", "payment", "audit", "credits"]),
+        switch("Rute Sync", [1100, 400], "kind", ["billing", "payment", "audit", "credits", "trial"]),
         credits_write("Simpan Kredit Sync", [1340, 720], "granted"),
         billing_write("Simpan Billing Sync", [1340, 240]),
         payment_write("Simpan Pembayaran Sync", [1340, 400]),
         dt_write("Catat Audit Sync", [1340, 560], "audit", "insert", AUDIT_VALUES),
+        dt_write("Perbarui Trial Sync", [1340, 880], "trials", "update", {"status": "={{ $json.trial.status }}"},
+                 types=TRIAL_COLS, filters=[("id", "eq", "={{ $json.trial.id }}")]),
 
         webhook("Webhook Paket", [0, 800], "GET", "wany-plans", "responseNode"),
         dt_get("Baca Settings Paket", [220, 800], "settings", alwaysOutputData=True, executeOnce=True),
@@ -834,8 +865,9 @@ def billing():
     for i, t in enumerate(["Simpan Billing", "Simpan Pembayaran", "Catat Audit", "Simpan Kredit", "Kirim Invoice"]):
         connect(c, "Rute Billing", t, i)
     chain(c, "Setiap Hari 04.00", "Baca Settings Sync", "Baca Billing Sync", "Baca Pembayaran Sync", "Baca Kredit Sync",
-          "Sinkron Langganan", "Rute Sync")
-    for i, t in enumerate(["Simpan Billing Sync", "Simpan Pembayaran Sync", "Catat Audit Sync", "Simpan Kredit Sync"]):
+          "Baca Trial Sync", "Sinkron Langganan", "Rute Sync")
+    for i, t in enumerate(["Simpan Billing Sync", "Simpan Pembayaran Sync", "Catat Audit Sync", "Simpan Kredit Sync",
+                           "Perbarui Trial Sync"]):
         connect(c, "Rute Sync", t, i)
     chain(c, "Webhook Paket", "Baca Settings Paket", "Susun Paket", "Balas Paket")
     return workflow("WanyBilling00001", "Wanychat · Billing", n, c)

@@ -733,3 +733,15 @@ img.tt-cover { width: 100%; object-fit: cover; display: block; }
 @media (max-width: 860px) { .connect-hero { grid-template-columns: 1fr; padding: 16px; } }
 .auth-pitch .ob-icon { margin-bottom: 20px; }
 .auth-pitch > p { color: rgba(255,255,255,.85); }
+
+/* ----- Free trial ----- */
+.trial-card { display: flex; align-items: center; gap: 16px; padding: 18px 20px; border: 1px solid #c9dcff; background: linear-gradient(100deg, #eef5ff, #fff 70%); }
+.trial-card.on { border-color: #ffe08a; background: linear-gradient(100deg, #fff7da, #fff 70%); }
+.trial-ico { width: 40px; height: 40px; flex: none; border-radius: 12px; display: grid; place-items: center; background: var(--brand); color: #fff; }
+.trial-card.on .trial-ico { background: #161514; color: #ffd545; }
+.trial-txt { flex: 1; min-width: 0; }
+.trial-txt b { font-size: 15px; }
+.trial-txt p { margin: 4px 0 0; font-size: 13px; color: var(--n600, #555); line-height: 1.45; }
+.trial-err { margin-top: 8px; font-size: 13px; color: #c0262d; display: flex; gap: 6px; align-items: center; }
+@media (max-width: 640px) { .trial-card { flex-wrap: wrap; } .trial-card .btn { width: 100%; justify-content: center; } }
+.ob-trial { display: flex; gap: 10px; align-items: flex-start; margin: 0 0 16px; } .ob-trial svg { flex: none; margin-top: 2px; }

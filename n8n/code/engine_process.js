@@ -172,7 +172,7 @@ for (const entry of body.entry || []) {
   const gid = groupOf(account);
   const bill = billingBy[gid];
   if (bill && isTrue(bill.suspended)) continue; // dinonaktifkan superadmin
-  plan = effectivePlan(bill, plans);
+  plan = effectivePlan(bill, plans, loadTrial(settings));
   if (!activeInGroup(account, accountList, plan)) continue; // melebihi jumlah akun paket (mis. setelah turun paket)
   if (!groups[gid]) {
     const t = groupUsage(usageRows, accountList.concat(ttList), gid);

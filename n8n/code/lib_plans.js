@@ -23,6 +23,23 @@ function loadPlans(settings) {
   } catch (e) { /* pakai bawaan */ }
   return DEFAULT_PLANS;
 }
+// Free trial (setting "trial", JSON). Fitur paket `plan` selama `days` hari, kuota DM/AI/posting dibatasi supaya
+// biaya per trial tetap kecil. ip_max = trial per jaringan (IP) dalam ip_days hari.
+const DEFAULT_TRIAL = { enabled: true, days: 14, plan: 'pro', dm: 1000, ai: 100, posts: 30, ip_max: 3, ip_days: 30 };
+function loadTrial(settings) {
+  let t = {};
+  try { t = JSON.parse(settings.trial || '{}') || {}; } catch (e) { t = {}; }
+  const c = Object.assign({}, DEFAULT_TRIAL, t);
+  const num = (v, d, lo, hi) => { const n = Math.round(Number(v)); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d; };
+  return { enabled: c.enabled !== false && c.enabled !== 'false', days: num(c.days, 14, 1, 60), plan: String(c.plan || 'pro'),
+    dm: num(c.dm, 1000, 0, 1e6), ai: num(c.ai, 100, 0, 1e6), posts: num(c.posts, 30, 0, 1e5),
+    ip_max: num(c.ip_max, 3, 1, 1000), ip_days: num(c.ip_days, 30, 1, 365) };
+}
+// Paket selama trial: fitur paket trial, kuota dipotong ke batas trial
+function trialPlan(plan, cfg) {
+  const cap = (a, b) => (Number(a) > 0 ? Math.min(Number(a), b) : b);
+  return Object.assign({}, plan, { dm: cap(plan.dm, cfg.dm), ai: Math.min(Number(plan.ai) || 0, cfg.ai), posts: cap(plan.posts, cfg.posts), trial: true });
+}
 
 // Paket top-up kredit balasan AI (tidak hangus, dipakai setelah kuota bulanan habis). Setting "ai_topups" (JSON).
 const DEFAULT_TOPUPS = [
@@ -98,12 +115,15 @@ function latestBy(rows, key) {
 }
 
 // Paket yang berlaku sekarang untuk satu baris billing
-function effectivePlan(billing, plans) {
+// `trialCfg` opsional (loadTrial); tanpa itu batas trial bawaan yang dipakai
+function effectivePlan(billing, plans, trialCfg) {
   const free = plans.find(p => p.id === 'free') || DEFAULT_PLANS[0];
   if (!billing || !billing.plan || billing.plan === 'free') return free;
   const plan = plans.find(p => p.id === billing.plan);
   if (!plan) return free;
   const end = billing.period_end ? new Date(billing.period_end).getTime() : 0;
+  // Trial tidak punya masa tenggang: begitu habis langsung kembali ke Gratis
+  if (billing.status === 'trial') return end && end > Date.now() ? trialPlan(plan, trialCfg || DEFAULT_TRIAL) : free;
   if (!end || end + GRACE_MS < Date.now()) return free;
   return plan;
 }

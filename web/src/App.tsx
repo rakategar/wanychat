@@ -229,7 +229,7 @@ function UserApp() {
           <TikTokPage key={me.tiktok.open_id} view={page as 'dashboard'} tiktok={me.tiktok} accounts={accounts} billing={billing} go={go} />
         )}
         {channel !== 'tiktok' && <>
-          {page === 'dashboard' && <Dashboard me={me} go={go} />}
+          {page === 'dashboard' && <Dashboard me={me} go={go} reload={loadMe} />}
           {page === 'automations' && <Automations account={account} billing={billing} />}
           {page === 'activity' && <Activity account={account} />}
           {page === 'analytics' && <AnalyticsPage account={account} billing={billing} go={go} />}

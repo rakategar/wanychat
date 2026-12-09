@@ -2,6 +2,7 @@
 // Satu akun Wanychat = satu grup langganan (users.group_id) berisi akun Instagram + TikTok. Billing, kuota, kredit AI milik grup.
 //#include lib_plans.js
 //#include lib_user.js
+//#include lib_trial.js
 const helpers = this.helpers;
 const req = $('Webhook API').first().json;
 const body = req.body || {};
@@ -38,7 +39,10 @@ const billing = user ? latestBy($('Baca Billing Akun').all().map(i => i.json), '
 const usage = user ? groupUsage($('Baca Usage Akun').all().map(i => i.json).filter(u => u.month === month), members.concat(ttRows), gid) : { dm: 0, ai: 0 };
 const credit = user ? latestBy($('Baca Kredit').all().map(i => i.json), 'account_id')[gid] || {} : {};
 const credits = creditBalance(credit);
-const plan = effectivePlan(billing, plans);
+const trialCfg = loadTrial(settings);
+const plan = effectivePlan(billing, plans, trialCfg);
+// Baris wany_trials milik grup ini (kalau pernah trial)
+const trialRow = user ? latestRow($('Baca Trial Grup').all().map(i => i.json).filter(r => r && r.id), 'group_id', gid) : null;
 const topups = loadTopups(settings);
 const ruleRows = $('Baca Rules Akun').all().map(i => i.json).filter(r => r && r.id);
 const myRules = ruleRows.filter(r => acc && String(r.account_id) === String(acc.ig_user_id) && r.channel !== 'tiktok');
@@ -59,7 +63,21 @@ const billingView = () => ({
   usage, month, rules_used: myRules.length,
   credits, accounts_limit: accountsLimit, accounts_used: members.length, tt_used: ttRows.length,
   group_inactive: !!acc && !activeInGroup(acc, members, plan), is_owner: true, owner_username: '',
+  trial: trialView(),
 });
+// Status trial untuk panel. offer = tombol "Mulai free trial" ditampilkan (cek kelayakan lengkap saat trial.start)
+function trialView() {
+  const tp = plans.find(x => x.id === trialCfg.plan && Number(x.price) > 0);
+  const active = !!(billing && billing.status === 'trial' && billing.period_end && new Date(billing.period_end) > new Date());
+  const paidBefore = !!(billing && (billing.last_order_id || ['doku', 'midtrans', 'admin'].includes(String(billing.source || ''))));
+  return {
+    active, ends_at: active ? billing.period_end : '', used: !!trialRow || (!!billing && billing.source === 'trial'),
+    offer: !!tp && trialCfg.enabled && !trialRow && !active && plan.id === 'free' && !paidBefore,
+    days: trialCfg.days, plan: tp ? tp.id : '', plan_name: tp ? tp.name : '', dm: trialCfg.dm, ai: trialCfg.ai, posts: trialCfg.posts,
+  };
+}
+// ID akun sosial grup saat ini, format "ig:<id>" / "tt:<open_id>" (kunci utama anti-farming trial)
+const groupSocial = () => members.map(a => socialKey('ig', a.ig_user_id)).concat(ttRows.map(t => socialKey('tt', t.open_id)));
 
 //#include lib_pay.js
 //#include lib_doku.js
@@ -168,7 +186,14 @@ switch (action) {
   case 'auth.me': {
     const res = { ok: true, user: publicUser(user), account: acc ? publicAccount() : null, tiktok: tt ? ttPublic(tt) : null,
       accounts: listAccounts(), billing: billingView(), announcement: settings.announcement || '' };
-    return sessionStale() ? switchSession(res, acc && acc.ig_user_id, tt && tt.open_id) : reply('direct', res);
+    if (sessionStale()) return switchSession(res, acc && acc.ig_user_id, tt && tt.open_id);
+    // Akun yang ditautkan selama trial ikut dicatat di ledger, jadi tidak bisa dipakai untuk trial berikutnya
+    if (trialRow && billing && billing.status === 'trial') {
+      const have = socialList(trialRow.social_ids);
+      const add = groupSocial().filter(x => !have.includes(x));
+      if (add.length) return reply('trial_sync', res, { trial_update: { id: Number(trialRow.id), social_ids: joinSocial(have.concat(add)) } });
+    }
+    return reply('direct', res);
   }
 
   case 'user.update': {
@@ -214,6 +239,17 @@ switch (action) {
           .concat(topups.map(t => [t.id, payCharge(t.price, id).total]))),
       })),
     });
+
+  case 'trial.start': {
+    // Cek kelayakan lengkap (butuh seluruh ledger) dikerjakan node "Proses Trial" (trial_start.js)
+    const tp = plans.find(x => x.id === trialCfg.plan && Number(x.price) > 0);
+    if (!tp || !trialCfg.enabled) return fail('Free trial sedang tidak tersedia.');
+    return reply('trial_check', null, { trial_req: {
+      gid, uid: String(user.uid), user: { uid: user.uid, email: user.email, email_verified: user.email_verified, google_sub: user.google_sub ? '1' : '', group_id: gid },
+      billing: billing ? billingRow(billing, gid) : null, social: groupSocial(), plan: tp.id, plan_name: tp.name, cfg: trialCfg,
+      emailKey: trialEmailKey(user.email), deviceKey: trialDeviceKey(p.device), ipKey: trialIpKey(clientIp(req.headers)),
+    } });
+  }
 
   case 'billing.payments':
     return reply('payments_list', null);

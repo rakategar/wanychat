@@ -30,7 +30,7 @@ const igAll = user ? $('Baca Akun Grup').all().map(i => i.json).filter(a => a &&
 const members = groupMembers(igAll, gid);
 const ttRows = user ? $('Baca TikTok Grup').all().map(i => i.json).filter(a => a && a.open_id && a.access_token && String(a.owner_id) === gid) : [];
 const billing = user ? latestBy($('Baca Billing').all().map(i => i.json), 'account_id')[gid] || null : null;
-const plan = effectivePlan(billing, loadPlans(settings));
+const plan = effectivePlan(billing, loadPlans(settings), loadTrial(settings));
 const accountsLimit = Math.max(1, Number(plan.accounts) || 1);
 const posts = $('Baca Posting').all().map(i => i.json).filter(r => r && r.post_id && String(r.owner_id) === gid);
 const targets = $('Baca Target').all().map(i => i.json).filter(r => r && r.post_id && String(r.owner_id) === gid);

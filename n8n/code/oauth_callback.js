@@ -71,7 +71,7 @@ const ttMine = $('Baca TikTok Callback').all().map(i => i.json).filter(a => a &&
 const plans = loadPlans(s);
 const existing = all.find(a => String(a.ig_user_id) === igId);
 const groupHas = (g) => all.some(a => groupOf(a) === g && a.access_token) ;
-const paid = (g) => effectivePlan(billingBy[g], plans).id !== 'free' || creditBalance(creditsBy[g]) > 0;
+const paid = (g) => effectivePlan(billingBy[g], plans, loadTrial(s)).id !== 'free' || creditBalance(creditsBy[g]) > 0;
 const userEmpty = !groupHas(gid) && !ttMine.length && !paid(gid);
 
 let finalGroup = gid;
@@ -97,7 +97,7 @@ if (existing && existing.owner_id !== 'unlinked') {
 const finalBill = billingBy[finalGroup];
 if (finalBill && isTrue(finalBill.suspended)) return fail('Akun ini dinonaktifkan. Hubungi admin Wanychat.');
 if (!adopt && !(existing && groupOf(existing) === gid && existing.owner_id !== 'unlinked')) {
-  const plan = effectivePlan(billingBy[gid], plans);
+  const plan = effectivePlan(billingBy[gid], plans, loadTrial(s));
   const max = Math.max(1, Number(plan.accounts) || 1);
   const used = all.filter(a => groupOf(a) === gid && a.access_token && String(a.ig_user_id) !== igId).length; // batas per platform: TikTok tidak dihitung
   if (used + 1 + repoint.length > max) return fail('Paket ' + plan.name + ' maksimal ' + max + ' akun Instagram. Upgrade di menu Langganan.');

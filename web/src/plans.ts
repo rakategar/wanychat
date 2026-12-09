@@ -52,15 +52,16 @@ export function planFeatures(p: Plan): string[] {
   ]
 }
 
-type PublicPlans = { plans: Plan[]; topups: Topup[] }
+export type PublicTrial = { days: number; plan: string; plan_name: string; dm: number; ai: number }
+type PublicPlans = { plans: Plan[]; topups: Topup[]; trial: PublicTrial | null }
 let cached: Promise<PublicPlans> | null = null
 // Di-cache CDN (s-maxage), jadi jarang memicu eksekusi n8n
 export function loadPublicCatalog(): Promise<PublicPlans> {
-  const fallback = { plans: DEFAULT_PLANS, topups: DEFAULT_TOPUPS }
+  const fallback: PublicPlans = { plans: DEFAULT_PLANS, topups: DEFAULT_TOPUPS, trial: { days: 14, plan: 'pro', plan_name: 'Pro', dm: 1000, ai: 100 } }
   cached ??= fetch('/plans.json')
     .then((r) => (r.ok ? r.json() : null))
     .then((d) => (d && Array.isArray(d.plans) && d.plans.length
-      ? { plans: d.plans as Plan[], topups: Array.isArray(d.topups) && d.topups.length ? (d.topups as Topup[]) : DEFAULT_TOPUPS }
+      ? { plans: d.plans as Plan[], topups: Array.isArray(d.topups) && d.topups.length ? (d.topups as Topup[]) : DEFAULT_TOPUPS, trial: (d.trial as PublicTrial) || null }
       : fallback))
     .catch(() => fallback)
   return cached

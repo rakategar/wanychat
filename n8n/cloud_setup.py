@@ -76,6 +76,9 @@ COLUMNS = {
     'audit': {'actor': 'string', 'action': 'string', 'target': 'string', 'detail': 'string', 'ip': 'string'},
     # kredit balasan AI per grup langganan: granted ditulis Billing/superadmin, used ditulis Engine
     'credits': {'account_id': 'string', 'granted': 'number', 'used': 'number'},
+    # ledger free trial (anti-farming), satu baris per trial; email/perangkat/IP disimpan sebagai hash
+    'trials': {'group_id': 'string', 'user_id': 'string', 'email_key': 'string', 'device': 'string', 'ip_key': 'string',
+               'social_ids': 'string', 'plan': 'string', 'started_at': 'date', 'ends_at': 'date', 'status': 'string'},
     # antrean event webhook Instagram: diputar ulang Scheduler jika eksekusi Engine terputus
     'inbox': {'key': 'string', 'raw': 'string', 'signature': 'string', 'status': 'string', 'tries': 'number',
               'error': 'string'},

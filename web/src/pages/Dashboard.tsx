@@ -3,18 +3,19 @@ import { api, pendingTemplate, RULE_TEMPLATES, type Account, type Billing, type 
 import { CHANNEL, ChannelLogo, ConnectButtons } from '../components/Connect'
 import type { Page } from '../App'
 import { EVENT_META, Spinner, timeAgo } from '../components/ui'
+import { TrialCard } from '../components/Trial'
 import { Icon, type IconName } from '../components/Icon'
 import { Meter } from './Billing'
 
 type Sub = { subscribed_fields: string[] }
 
-export default function Dashboard({ me, go }: { me: Me; go: (p: Page) => void }) {
-  if (me.account) return <IgDashboard key={me.account.ig_user_id} account={me.account} billing={me.billing} go={go} />
-  return <StartDashboard me={me} go={go} />
+export default function Dashboard({ me, go, reload }: { me: Me; go: (p: Page) => void; reload: () => unknown }) {
+  if (me.account) return <IgDashboard key={me.account.ig_user_id} account={me.account} billing={me.billing} go={go} reload={reload} />
+  return <StartDashboard me={me} go={go} reload={reload} />
 }
 
 // Belum ada akun Instagram: ajak menghubungkan akun (TikTok-only diarahkan ke halaman TikTok)
-function StartDashboard({ me, go }: { me: Me; go: (p: Page) => void }) {
+function StartDashboard({ me, go, reload }: { me: Me; go: (p: Page) => void; reload: () => unknown }) {
   const { user, billing, accounts } = me
   return (
     <>
@@ -22,6 +23,7 @@ function StartDashboard({ me, go }: { me: Me; go: (p: Page) => void }) {
       <div className="page-wrap">
         <h2 className="hello">Halo, {(user.name || user.email).split(' ')[0]}</h2>
         <div className="hello-sub">{accounts.length ? `${accounts.length} akun terhubung` : 'Belum ada akun yang terhubung'}</div>
+        <div style={{ marginTop: 20 }}><TrialCard billing={billing} hasAccount={accounts.length > 0 || !!me.tiktok} onStarted={reload} /></div>
 
         <div className="section-head"><h2>Hubungkan akun pertamamu</h2></div>
         <section className="card" style={{ padding: 0, overflow: 'hidden' }}>
@@ -55,7 +57,7 @@ function StartDashboard({ me, go }: { me: Me; go: (p: Page) => void }) {
   )
 }
 
-function IgDashboard({ account, billing, go }: { account: Account; billing: Billing | null; go: (p: Page) => void }) {
+function IgDashboard({ account, billing, go, reload }: { account: Account; billing: Billing | null; go: (p: Page) => void; reload: () => unknown }) {
   const [events, setEvents] = useState<EventRow[] | null>(null)
   const [rules, setRules] = useState<Rule[]>([])
   const [profile, setProfile] = useState<Profile | null>(null)
@@ -128,6 +130,8 @@ function IgDashboard({ account, billing, go }: { account: Account; billing: Bill
           <span aria-hidden>·</span> {activeRules} automasi aktif
           {billing?.plan.analytics && <><span aria-hidden>·</span><button className="linklike" onClick={() => go('analytics')}>Lihat analitik</button></>}
         </div>
+
+        <div style={{ marginTop: 20 }}><TrialCard billing={billing} hasAccount onStarted={reload} /></div>
 
         {stats.errors > 0 && (
           <button className="callout pink err-callout" style={{ marginTop: 24, marginBottom: 0 }} onClick={() => go('activity')}>

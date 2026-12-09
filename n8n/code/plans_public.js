@@ -7,4 +7,7 @@ const plans = loadPlans(settings).map(x => ({
   rules: Number(x.rules) || 0, followup: !!x.followup, persona: !!x.persona,
   accounts: Number(x.accounts) || 1, analytics: !!x.analytics, watermark: !!x.watermark,
 }));
-return [{ json: { ok: true, plans, topups: loadTopups(settings), signup_open: settings.signup_open !== 'false' } }];
+const tc = loadTrial(settings);
+const tp = plans.find(x => x.id === tc.plan && x.price > 0);
+const trial = tc.enabled && tp ? { days: tc.days, plan: tp.id, plan_name: tp.name, dm: tc.dm, ai: tc.ai } : null;
+return [{ json: { ok: true, plans, topups: loadTopups(settings), trial, signup_open: settings.signup_open !== 'false' } }];

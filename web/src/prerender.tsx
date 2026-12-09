@@ -19,6 +19,7 @@ export function render() {
       name: 'Wanychat',
       url: SITE + '/',
       logo: { '@type': 'ImageObject', url: SITE + '/icons/icon-512.png', width: 512, height: 512 },
+      sameAs: ['https://www.instagram.com/remot.in/'],
       image: SITE + '/icons/icon-512.png',
     },
     {
@@ -41,7 +42,7 @@ export function render() {
       applicationSubCategory: 'Instagram & TikTok comment automation',
       operatingSystem: 'Web, Android, iOS',
       inLanguage: 'id-ID',
-      description: 'Auto-DM Instagram & TikTok: balas komentar dan DM otomatis dengan keyword, tombol, AI, dan follow-up. Alternatif ManyChat dalam Rupiah.',
+      description: 'Auto-DM Instagram & TikTok: balas komentar dan DM otomatis dengan keyword, tombol, AI, dan follow-up. Alternatif ManyChat dalam Rupiah, mulai gratis atau free trial Pro 14 hari.',
       image: SITE + '/og-image.png',
       featureList: FEATURES.map((f) => f.title + ': ' + f.desc),
       publisher: { '@id': SITE + '/#org' },
@@ -50,7 +51,7 @@ export function render() {
         priceCurrency: 'IDR',
         lowPrice: Math.min(...DEFAULT_PLANS.map((p) => p.price)),
         highPrice: Math.max(...DEFAULT_PLANS.map((p) => p.price)),
-        offerCount: DEFAULT_PLANS.length,
+        offerCount: DEFAULT_PLANS.length + 1,
         offers: DEFAULT_PLANS.map((p) => ({
           '@type': 'Offer',
           name: 'Paket ' + p.name,
@@ -58,7 +59,14 @@ export function render() {
           priceCurrency: 'IDR',
           description: planFeatures(p).join(', '),
           url: SITE + '/#harga',
-        })),
+        })).concat([{
+          '@type': 'Offer',
+          name: 'Free trial Pro 14 hari',
+          price: 0,
+          priceCurrency: 'IDR',
+          description: 'Coba paket Pro gratis 14 hari untuk akun baru, tanpa kartu dan tanpa tagihan otomatis.',
+          url: SITE + '/#/register',
+        }]),
       },
     },
     {

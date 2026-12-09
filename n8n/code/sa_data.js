@@ -43,7 +43,7 @@ const gids = [...new Set(Object.keys(userBy).concat(linked.map(groupOf)).concat(
 const users = gids.map(gid => {
   const w = userBy[gid] || null;
   const b = billingBy[gid] || null;
-  const plan = effectivePlan(b, plans);
+  const plan = effectivePlan(b, plans, loadTrial(settings));
   const c = creditBy[gid] || {};
   const ig = groupMembers(linked, gid);
   const tt = ttAll.filter(a => String(a.owner_id) === gid);

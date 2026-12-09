@@ -158,9 +158,41 @@ export interface Billing {
   credits: number
   accounts_limit: number
   accounts_used: number
+  tt_used: number
   group_inactive: boolean
   is_owner: boolean
   owner_username: string
+  trial?: TrialInfo
+}
+
+// Free trial: offer = boleh menampilkan tombol mulai (kelayakan lengkap dicek server saat trial.start)
+export interface TrialInfo {
+  active: boolean
+  ends_at: string
+  used: boolean
+  offer: boolean
+  days: number
+  plan: string
+  plan_name: string
+  dm: number
+  ai: number
+  posts: number
+}
+
+// ID perangkat acak (bukan sidik jari): satu sinyal tambahan anti-farming trial
+export function deviceId(): string {
+  try {
+    let d = localStorage.getItem('wany_dev')
+    if (!d || !/^[a-f0-9]{32}$/.test(d)) {
+      const b = new Uint8Array(16)
+      crypto.getRandomValues(b)
+      d = Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('')
+      localStorage.setItem('wany_dev', d)
+    }
+    return d
+  } catch {
+    return ''
+  }
 }
 
 export interface Analytics {

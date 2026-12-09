@@ -40,9 +40,29 @@ for (const known of pending.slice(0, 40)) {
   for (const a of res.audits) audit(a[0], a[1], a[2] + ' (sinkron)');
 }
 
-// 2) Paket berbayar yang lewat masa aktif + tenggang turun ke Gratis
+// 2) Trial yang habis: langsung turun ke Gratis (tanpa masa tenggang), ledger ditandai selesai.
+//    Ledger tidak pernah dihapus: ID akun sosial di dalamnya tetap tidak bisa trial lagi.
+const trialBy = {};
+for (const t of $('Baca Trial Sync').all().map(i => i.json).filter(r => r && r.id)) trialBy[String(t.group_id)] = t;
 for (const cur of Object.values(billingBy)) {
-  if (!cur.plan || cur.plan === 'free') continue;
+  if (cur.status !== 'trial') continue;
+  const end = cur.period_end ? new Date(cur.period_end).getTime() : 0;
+  if (end && end > now) continue;
+  const b = billingRow(cur, cur.account_id);
+  Object.assign(b, { plan: 'free', status: 'trial_ended', subscription_id: '', cancel_at_period_end: false });
+  out.push({ json: { kind: 'billing', billing: b } });
+  billingBy[String(cur.account_id)] = b;
+  audit('trial_ended', b.account_id, 'free trial ' + cur.plan + ' selesai ' + new Date(end || now).toISOString().slice(0, 10));
+}
+// Ledger yang billing-nya sudah bukan trial lagi (habis atau sudah bayar) ditandai selesai
+for (const t of Object.values(trialBy)) {
+  const b = billingBy[String(t.group_id)];
+  if (!b || b.status !== 'trial') out.push({ json: { kind: 'trial', trial: { id: Number(t.id), status: b && b.status === 'active' ? 'converted' : 'ended' } } });
+}
+
+// 3) Paket berbayar yang lewat masa aktif + tenggang turun ke Gratis
+for (const cur of Object.values(billingBy)) {
+  if (!cur.plan || cur.plan === 'free' || cur.status === 'trial') continue;
   const end = cur.period_end ? new Date(cur.period_end).getTime() : 0;
   if (end && end + GRACE_MS < now) {
     const b = billingRow(cur, cur.account_id);

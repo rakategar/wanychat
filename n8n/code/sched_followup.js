@@ -47,7 +47,7 @@ for (const item of $('Baca Follow Up Pending').all()) {
   if (settings.engine_enabled === 'false') continue;
   const gid = groupOf(acc);
   const bill = billingBy[gid];
-  const plan = effectivePlan(bill, plans);
+  const plan = effectivePlan(bill, plans, loadTrial(settings));
   const u = useOf(String(f.account_id));
   const gu = groupOfId(gid);
   const inactive = !activeInGroup(acc, accountList, plan);

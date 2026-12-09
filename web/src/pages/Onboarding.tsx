@@ -4,7 +4,7 @@ import { Brand, Spinner, useToast } from '../components/ui'
 import { Icon } from '../components/Icon'
 import { ChannelLogo } from '../components/Connect'
 import { inAppBrowser } from '../inapp'
-import { loadPublicCatalog, planFeatures, rupiahShort, type Plan } from '../plans'
+import { loadPublicCatalog, planFeatures, rupiahShort, type Plan, type PublicTrial } from '../plans'
 
 // Onboarding user baru: pilih kanal pertama (atau lihat-lihat dulu) -> untuk siapa -> tahu dari mana -> pilih paket.
 // Posisi langkah ada di URL (#/onboarding?step=about) supaya bisa kembali dari halaman izin Instagram/TikTok.
@@ -174,12 +174,19 @@ function SourceStep({ initial, busy, back, next }: { initial: string[]; busy: bo
 
 function PlanStep({ busy, back, choose }: { busy: string; back: () => void; choose: (p: Plan) => void }) {
   const [plans, setPlans] = useState<Plan[] | null>(null)
-  useEffect(() => { loadPublicCatalog().then((c) => setPlans(c.plans)) }, [])
+  const [trial, setTrial] = useState<PublicTrial | null>(null)
+  useEffect(() => { loadPublicCatalog().then((c) => { setPlans(c.plans); setTrial(c.trial) }) }, [])
   if (!plans) return <Spinner />
   const free = plans.find((p) => p.price === 0)
   return (
     <>
       <h1 className="auth-title">Pilih paket kamu</h1>
+      {trial && free && (
+        <div className="callout blue ob-trial">
+          <Icon name="spark" size={18} />
+          <span><b>Mau coba dulu?</b> Lanjut dengan paket {free.name}, hubungkan akun Instagram atau TikTok, lalu aktifkan free trial {trial.plan_name} {trial.days} hari dari Beranda. Tanpa kartu, tidak ditagih otomatis.</span>
+        </div>
+      )}
       <div className="grid ob-plans">
         {plans.filter((p) => p.price > 0).map((p) => (
           <article key={p.id} className={'card plan' + (p.id === 'pro' ? ' tint-yellow featured' : '')}>

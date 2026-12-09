@@ -90,7 +90,7 @@ for (const { a } of queue) {
   const gid = String(a.owner_id);
   const bill = billingBy[gid];
   if (bill && isTrue(bill.suspended)) continue;
-  const plan = effectivePlan(bill, plans);
+  const plan = effectivePlan(bill, plans, loadTrial(settings));
   if (!ttActiveInGroup(a, igAll, ttAll, plan)) continue;
 
   // Titik awal baca = saat rule diaktifkan (updatedAt), bukan run pertama: komentar yang masuk di antara

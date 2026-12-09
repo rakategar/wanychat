@@ -21,7 +21,7 @@ if (existing && owner && owner !== 'unlinked' && !mine) return fail('Akun TikTok
 
 const billing = latestBy($('Baca Billing TikTok').all().map(i => i.json), 'account_id')[gid];
 if (billing && isTrue(billing.suspended)) return fail('Akun ini dinonaktifkan. Hubungi admin Wanychat.');
-const plan = effectivePlan(billing, loadPlans(settings));
+const plan = effectivePlan(billing, loadPlans(settings), loadTrial(settings));
 const ttCount = ttRows.filter(a => String(a.owner_id) === gid && a.open_id !== x.open_id).length;
 const max = Math.max(1, Number(plan.accounts) || 1);
 // batas paket per platform: akun Instagram tidak dihitung
