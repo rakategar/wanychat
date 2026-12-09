@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { ApiError, authApi, GOOGLE_URL, type User } from '../api'
 import { Brand, Spinner } from '../components/ui'
-import { chromeIntentUrl, inAppBrowser } from '../inapp'
 
 export type AuthMode = 'login' | 'register' | 'verify' | 'forgot' | 'reset'
 type Next = 'onboarding' | 'dashboard'
@@ -48,9 +47,6 @@ export default function AuthPage({ mode, error, onSignedIn }: { mode: AuthMode; 
     reset: ['Buat password baru', email ? `Masukkan kode yang dikirim ke ${email} dan password barumu.` : 'Masukkan email, kode, dan password barumu.'],
   }
   const [title, sub] = titles[mode]
-  const inApp = inAppBrowser()
-  // Uji coba: #/login?gtest=1 tetap menampilkan tombol Google di browser bawaan aplikasi
-  const gtest = /[?&]gtest=1/.test(window.location.hash + window.location.search)
 
   return (
     <div className="auth">
@@ -85,7 +81,7 @@ export default function AuthPage({ mode, error, onSignedIn }: { mode: AuthMode; 
           {(mode === 'login' || mode === 'register') && (
             <>
               <div className="or"><span>atau</span></div>
-              {inApp && !gtest ? <InAppNotice app={inApp} /> : <a className="btn google-btn" href={GOOGLE_URL + (inApp ? '?force=1' : '')}><GoogleIcon /> Lanjut dengan Google</a>}
+              <a className="btn google-btn" href={GOOGLE_URL}><GoogleIcon /> Lanjut dengan Google</a>
             </>
           )}
           <p className="small muted" style={{ margin: 0, textAlign: 'center' }}>
@@ -258,24 +254,6 @@ function ResetForm({ email, setEmail, submit }: FormProps) {
       </Form>
       <Resend email={email} purpose="reset" submit={submit} />
     </>
-  )
-}
-
-// Di browser bawaan Instagram/TikTok, Google memblokir login: arahkan ke Chrome/Safari atau daftar pakai email
-function InAppNotice({ app }: { app: string }) {
-  const [copied, setCopied] = useState(false)
-  const chrome = chromeIntentUrl()
-  const copy = async () => {
-    try { await navigator.clipboard.writeText(window.location.href); setCopied(true) } catch { window.prompt('Salin link ini:', window.location.href) }
-  }
-  return (
-    <div className="callout yellow stack" style={{ gap: 10 }} role="note">
-      <span>Login Google tidak bisa dipakai di browser bawaan {app}. Pakai email di atas, atau buka Wanychat di {chrome ? 'Chrome' : 'Safari/Chrome'}.</span>
-      <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
-        {chrome && <a className="btn sm" href={chrome}>Buka di Chrome</a>}
-        <button type="button" className="btn sm ghost" onClick={copy}>{copied ? 'Link tersalin' : 'Salin link'}</button>
-      </div>
-    </div>
   )
 }
 
