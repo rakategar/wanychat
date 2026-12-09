@@ -260,10 +260,9 @@
 .zoom { height: 360vh; position: relative; background: var(--lilac); }
 .zoom-pin { position: sticky; top: 0; height: 100vh; overflow: hidden; }
 .zoom-photo { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 50%; }
-.zoom-svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.zoom-svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; z-index: 2; }
 .zoom-svg text { font-family: var(--display); font-weight: 800; font-variation-settings: 'wdth' 88, 'opsz' 96; letter-spacing: -0.04em; }
 .zoom-g { will-change: transform; }
-.zoom-mask { z-index: 2; pointer-events: none; will-change: clip-path; }
 .zoom-svg, .zoom-reveal > * { will-change: transform, opacity; }
 .zoom-reveal { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 34px; padding: 100px 24px 40px; --gl: rgba(22,21,20,.1); opacity: 0; pointer-events: none; }
 .zoom-reveal.on { pointer-events: auto; }

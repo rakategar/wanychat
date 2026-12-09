@@ -455,6 +455,10 @@ const PlatformCards = memo(function PlatformCards() {
 })
 
 // Teks raksasa di atas foto; scroll memperbesar huruf "O" sampai lubangnya memenuhi layar, lalu kartu platform muncul
+// Zoom masuk ke lubang huruf O kedua (indeks 2): pada skala ZS lubangnya menjadi jendela lilac
+// tempat kartu muncul, dan badan huruf O tetap terlihat sebagai bingkai foto di kiri-kanan.
+const ZK = 2, ZF = 0.55, ZY = 0.36, ZS = 20
+
 function Zoom({ desktop, still }: { desktop: boolean; still: boolean }) {
   const ref = useRef<HTMLDivElement>(null)
   const textRef = useRef<SVGTextElement>(null)
@@ -470,72 +474,61 @@ function Zoom({ desktop, still }: { desktop: boolean; still: boolean }) {
     return () => window.removeEventListener('resize', f)
   }, [on])
   const fs = Math.min(box.w * 0.19, box.h * 0.46)
+  const base = box.h / 2 + fs * 0.34
   useEffect(() => {
     if (!on) return
     const measure = () => {
       const t = textRef.current
-      if (!t || t.getNumberOfChars() === 0) return
-      const x0 = t.getStartPositionOfChar(0).x
-      const x1 = t.getEndPositionOfChar(0).x
-      setO({ x: (x0 + x1) / 2, y: box.h / 2 + fs * 0.34 - fs * 0.36 })
+      if (!t || t.getNumberOfChars() < ZK + 2) return
+      const a = t.getStartPositionOfChar(ZK).x
+      const b = t.getEndPositionOfChar(ZK).x
+      setO({ x: a + (b - a) * ZF, y: base - fs * ZY })
     }
     measure()
     document.fonts?.ready.then(measure)
-  }, [on, box, fs])
+  }, [on, box, fs, base])
 
-  // Urutan: overlay lilac muncul -> teks OTOMATIS masuk dari kiri -> zoom menembus huruf O
-  // -> foto tersisa di dua topeng (jajar genjang kiri, lengkung kanan) yang menyusut lalu keluar layar.
+  // Urutan: lapisan lilac muncul -> OTOMATIS masuk dari kiri -> zoom ke celah antar huruf;
+  // huruf-hurufnya sendiri tertahan sebagai topeng foto di tepi layar sementara kartu muncul,
+  // lalu zoom berlanjut sampai huruf keluar layar.
   const fadeIn = range(p, 0.02, 0.08)
   const slide = easeIO(range(p, 0.05, 0.22))
-  const z = ease(range(p, 0.24, 0.56))
-  const s = Math.pow(90, z)
+  const z1 = easeIO(range(p, 0.24, 0.6))
+  const z2 = easeIO(range(p, 0.8, 0.98))
+  // Fase keluar hanya membesar sedikit + memudar: di atas skala ~25 Chrome salah merender teks
+  // di dalam <mask> (layar mendadak penuh foto).
+  const s = Math.pow(ZS, z1) * Math.pow(1.25, z2)
   const cx = o?.x ?? box.w / 2
   const cy = o?.y ?? box.h / 2
-  const after = p > 0.56
-  const mA = easeIO(range(p, 0.58, 0.76))
-  const mB = easeIO(range(p, 0.82, 0.98))
+  const cards = range(p, 0.5, 0.68)
   const { w, h } = box
-  const lerp = (a: number, b: number, t: number) => a + (b - a) * t
-  // Setelah menembus O layar penuh lilac; kedua topeng foto masuk dari tepi (tanpa lompatan),
-  // tertahan sebentar, lalu keluar layar lagi.
-  const pw = 0.17 * w
-  const sk = 0.17 * w
-  const pr = lerp(-0.05 * w, 0.32 * w, mA) - mB * 0.6 * w
-  const para = `M${pr - pw} 0 L${pr} 0 L${pr - sk} ${h} L${pr - pw - sk} ${h} Z`
-  const ax = 0.74 * w
-  const aw = 0.17 * w
-  const r = aw / 2
-  const at = lerp(h + 20, 0.43 * h, mA) + mB * 1.1 * h
-  const ab = Math.max(h + 10, at + r) + 10
-  const arch = `M${ax} ${ab} L${ax} ${at + r} A${r} ${r} 0 0 1 ${ax + aw} ${at + r} L${ax + aw} ${ab} Z`
   return (
     <>
-      <section className="zoom only-d" data-nav={mA > 0.3 ? 'lilac' : 'photo'} ref={ref}>
+      <section className="zoom only-d" data-nav={cards > 0.3 ? 'lilac' : 'photo'} ref={ref}>
         <div className="zoom-pin">
-          <img className="zoom-photo" src="/lp/hero.webp" alt="" loading="lazy" />
-          <svg className="zoom-svg" viewBox={`0 0 ${box.w} ${box.h}`} preserveAspectRatio="none" aria-hidden>
+          <img className="zoom-photo" src="/lp/hero.webp" alt="" loading="lazy" style={{ opacity: 1 - fadeIn }} />
+          <div className={'zoom-reveal grid-bg' + (cards > 0.6 ? ' on' : '')} style={{ opacity: cards }}>
+            <h2 className="display" style={{ transform: `translateY(${(1 - cards) * 40}px)` }}>Satu dasbor untuk Instagram dan TikTok</h2>
+            <div style={{ transform: `translateY(${(1 - cards) * 70}px)` }}><PlatformCards /></div>
+          </div>
+          <svg className="zoom-svg" viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none" aria-hidden>
             <defs>
-              <mask id="zm" maskUnits="userSpaceOnUse" x="0" y="0" width={box.w} height={box.h}>
-                <rect width={box.w} height={box.h} fill="#fff" />
-                <g transform={`translate(${(slide - 1) * box.w} 0)`}>
-                  <g transform={`translate(${cx} ${cy}) scale(${s}) translate(${-cx} ${-cy})`}>
-                    <text x={box.w / 2} y={box.h / 2 + fs * 0.34} textAnchor="middle" fontSize={fs} fill="#000">OTOMATIS</text>
+              <mask id="zm" maskUnits="userSpaceOnUse" x="0" y="0" width={w} height={h}>
+                <rect width={w} height={h} fill="#000" />
+                <g transform={`translate(${(slide - 1) * w} 0)`}>
+                  <g transform={`translate(${cx + (w / 2 - cx) * z1} ${cy + (h / 2 - cy) * z1}) scale(${s}) translate(${-cx} ${-cy})`}>
+                    <text x={w / 2} y={base} textAnchor="middle" fontSize={fs} fill="#fff">OTOMATIS</text>
                   </g>
                 </g>
               </mask>
             </defs>
-            <rect width={box.w} height={box.h} fill="#b7a4ff" mask="url(#zm)" opacity={fadeIn} />
-            {/* Salinan tak terlihat untuk mengukur posisi huruf O (teks di dalam <mask> tidak diukur dengan font yang benar) */}
-            <text ref={textRef} x={box.w / 2} y={box.h / 2 + fs * 0.34} textAnchor="middle" fontSize={fs} visibility="hidden">OTOMATIS</text>
+            <image href="/lp/hero.webp" x="0" y="0" width={w} height={h} preserveAspectRatio="xMidYMid slice" mask="url(#zm)" opacity={fadeIn * (1 - z2)} />
+            {/* Salinan tak terlihat untuk mengukur posisi huruf (teks di dalam <mask> tidak diukur dengan font yang benar) */}
+            <text ref={textRef} x={w / 2} y={base} textAnchor="middle" fontSize={fs} visibility="hidden">OTOMATIS</text>
           </svg>
           <div className="label" style={{ position: 'absolute', left: 0, right: 0, bottom: 40, textAlign: 'center', opacity: slide * (1 - range(p, 0.26, 0.34)) }}>
             Tim kecil, balasan tetap secepat tim besar
           </div>
-          <div className={'zoom-reveal grid-bg' + (mA > 0.6 ? ' on' : '')} style={{ opacity: after ? 1 : 0 }}>
-            <h2 className="display" style={{ transform: `translateY(${(1 - mA) * 40}px)`, opacity: range(p, 0.6, 0.72) }}>Satu dasbor untuk Instagram dan TikTok</h2>
-            <div style={{ transform: `translateY(${(1 - mA) * 70}px)`, opacity: range(p, 0.64, 0.76) }}><PlatformCards /></div>
-          </div>
-          {after && mB < 1 && <img className="zoom-photo zoom-mask" src="/lp/hero.webp" alt="" style={{ clipPath: `path('${para} ${arch}')` }} />}
         </div>
       </section>
       <section className="zoom-static only-m" data-nav="lilac">
