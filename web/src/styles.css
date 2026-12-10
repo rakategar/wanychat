@@ -1,6 +1,6 @@
 /* =====================================================================
    Panel Wanychat. Tata letak & token mengikuti dasbor ManyChat
-   (latar abu terang, kartu putih datar, satu warna aksen biru, Inter 14px)
+   (latar abu terang, kartu putih datar, satu warna aksen ungu, Nunito 14px)
    supaya pengguna yang pindah langsung merasa familiar.
    Landing punya gaya sendiri di pages/landing.css.
    ===================================================================== */
@@ -736,8 +736,7 @@ img.tt-cover { width: 100%; object-fit: cover; display: block; }
 .connect-art { width: 100%; border-radius: 12px; }
 @media (max-width: 860px) { .connect-hero { grid-template-columns: 1fr; padding: 16px; } }
 .auth-pitch .ob-icon { margin-bottom: 20px; }
-.auth-mascot { width: 76px; height: 76px; display: block; margin-bottom: 18px; transform: rotate(-6deg); filter: drop-shadow(0 8px 18px rgba(0,0,0,.25)); }
-@media (max-width: 860px) { .auth-mascot { display: none; } }
+.auth-mascot { width: 56px; height: 56px; display: block; margin: 0 0 14px; }
 .auth-pitch > p { color: rgba(255,255,255,.85); }
 
 /* ----- Free trial ----- */
