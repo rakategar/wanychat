@@ -19,6 +19,8 @@ export function render() {
       name: 'Wanychat',
       url: SITE + '/',
       logo: { '@type': 'ImageObject', url: SITE + '/icons/icon-512.png', width: 512, height: 512 },
+      slogan: 'Dream away, we reply all day',
+      brand: { '@type': 'Brand', name: 'Wanychat', logo: SITE + '/brand/icon-lime.png', slogan: 'Dream away, we reply all day' },
       sameAs: ['https://www.instagram.com/remot.in/'],
       image: SITE + '/icons/icon-512.png',
     },

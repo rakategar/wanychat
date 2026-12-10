@@ -53,6 +53,7 @@ export default function AuthPage({ mode, error, onSignedIn }: { mode: AuthMode; 
       <aside className="auth-side card tint-yellow">
         <a href="/" className="brand-link" aria-label="Wanychat, beranda"><Brand /></a>
         <div className="auth-pitch">
+          <img className="auth-mascot" src="/brand/mascot-lilac.png" alt="" width={76} height={76} />
           <h2>Komentar masuk, balasan terkirim.</h2>
           <ul className="plan-list">
             <li>Satu akun untuk Instagram & TikTok</li>

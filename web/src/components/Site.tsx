@@ -106,7 +106,7 @@ export function SiteFooter({ signedIn = false }: { signedIn?: boolean }) {
         </a>
         <div className="top" style={{ marginTop: 48 }}>
           <div>
-            <div className="wm">Wanychat</div>
+            <img className="wm-img" src="/brand/lockup-lime.png" alt="Wanychat" width={270} height={64} />
             <p className="copy">
               © {new Date().getFullYear()} {COMPANY}. Wanychat adalah produk <a href={WEB_URL} target="_blank" rel="noopener">remot.in</a>.
               <br />Tidak berafiliasi dengan Instagram, Meta, TikTok, atau ManyChat.

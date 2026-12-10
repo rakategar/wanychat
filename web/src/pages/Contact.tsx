@@ -36,6 +36,7 @@ export default function Contact({ signedIn }: { signedIn: boolean }) {
       <SiteNav signedIn={signedIn} />
       <main className="contact lp-wrap" data-nav="cream">
         <div className="contact-head">
+          <img className="contact-mascot" src="/brand/mascot-orange.png" alt="" width={150} height={150} />
           <div className="label" style={{ marginBottom: 16 }}>Kontak</div>
           <h1 className="display">Hubungi kami</h1>
           <p className="lp-sub" style={{ marginLeft: 0 }}>Tulis pesanmu di sini. Kami balas ke emailmu, biasanya di hari yang sama.</p>

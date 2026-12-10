@@ -1,10 +1,11 @@
 /* =====================================================================
    Landing Wanychat. Gaya "playful-brutalist" (headline display tebal & rapat,
    blok warna jenuh bergantian, label mono kapital, tombol pill, mockup HP hidup)
-   dengan palet sendiri: krem, tinta, pink, lilac, mint, kuning matahari.
+   dengan palet brand Wanychat: lime (utama), lilac, oranye, di atas krem & tinta.
+   Nama variabel lama dipertahankan: --sun/--mint = lime, --pink = oranye.
    ===================================================================== */
 .landing {
-  --cream: #fdf8ec; --ink: #161514; --pink: #ff88ad; --lilac: #b7a4ff; --mint: #63de9a; --sun: #ffd545;
+  --cream: #fdf8ec; --ink: #161514; --lime: #c3e549; --orange: #ff9046; --pink: var(--orange); --lilac: #bf9bf5; --mint: var(--lime); --sun: var(--lime);
   --stone: #efe9db; --ink-70: rgba(22,21,20,.7); --line-ink: rgba(22,21,20,.12);
   --display: 'Bricolage Grotesque', 'Inter', system-ui, sans-serif;
   --body: 'Inter', system-ui, sans-serif;
@@ -44,7 +45,7 @@
 .pill.ink { background: var(--ink); color: var(--cream); }
 .pill.ink:hover { background: #000; color: #fff; }
 .pill.pink { background: var(--pink); color: var(--ink); }
-.pill.pink:hover { background: #ff73a0; color: var(--ink); }
+.pill.pink:hover { background: #ff7f2e; color: var(--ink); }
 .pill.sun { background: var(--sun); color: var(--ink); }
 .pill.white { background: #fff; color: var(--ink); }
 .pill.line { border-color: var(--ink); color: var(--ink); background: transparent; }
@@ -55,7 +56,7 @@
 
 /* ----- Banner promo free trial (aset Wanychat-Banner-Trial) ----- */
 .wct14, .wct14 * { box-sizing: border-box; }
-.wct14 { --paper: #fff8e8; --wmint: #73efa2; --wpink: #ff90b1; --duration: 19s;
+.wct14 { --paper: #fff8e8; --wmint: #c3e549; --wpink: #ff9046; --duration: 19s;
   position: relative; z-index: 31; background: var(--ink); color: var(--paper); display: flex; align-items: stretch; height: var(--banner); border-bottom: 3px solid var(--lilac); font: 700 16px/1.1 var(--display); }
 .wct14__assist, .wct14__toggle { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .wct14__viewport { flex: 1; min-width: 0; overflow: hidden; display: flex; align-items: center; }
@@ -106,7 +107,7 @@
 .lp-nav[data-theme=photo] { --nav-bg: rgba(253,248,236,.62); --nav-blur: 14px; }
 .lp-nav[data-theme=cream] { --nav-bg: rgba(253,248,236,.78); --nav-blur: 14px; }
 .lp-nav[data-theme=white] { --nav-bg: rgba(255,255,255,.8); --nav-blur: 14px; }
-.lp-nav[data-theme=sun] { --nav-bg: rgba(255,228,120,.66); --nav-blur: 14px; }
+.lp-nav[data-theme=sun] { --nav-bg: rgba(195,229,73,.66); --nav-blur: 14px; }
 .lp-nav[data-theme=lilac] { --nav-bg: rgba(207,195,255,.66); --nav-blur: 14px; }
 .lp-nav[data-theme=ink] { --nav-bg: rgba(48,46,44,.62); --nav-fg: #fdf8ec; --nav-blur: 14px; }
 .lp-logo { display: flex; align-items: center; gap: 9px; text-decoration: none; color: inherit; flex: none; }
@@ -404,6 +405,10 @@
 /* ----- Footer ----- */
 .lp-footer { background: var(--ink); color: var(--cream); padding: 0 0 28px; }
 .lp-footer .top { border-top: 1px solid rgba(253,248,236,.18); padding: 56px 0 40px; display: grid; grid-template-columns: 1.3fr 2fr; gap: 40px; }
+.lp-footer .wm-img { display: block; width: 270px; height: auto; }
+.contact-head { position: relative; }
+.contact-mascot { position: absolute; right: 0; top: 10px; width: 150px; height: 150px; transform: rotate(8deg); }
+@media (max-width: 860px) { .contact-mascot { width: 92px; height: 92px; top: 0; } .lp-footer .wm-img { width: 220px; } }
 .lp-footer .wm { font-family: var(--display); font-weight: 800; letter-spacing: -0.05em; font-size: 64px; line-height: .9; font-variation-settings: 'wdth' 88; }
 .lp-footer .copy { font-size: 12px; color: rgba(253,248,236,.6); margin-top: 18px; line-height: 1.7; }
 .lp-footer .copy a { text-decoration: underline; }
