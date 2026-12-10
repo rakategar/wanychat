@@ -260,7 +260,7 @@ function UserApp() {
         </>}
         {page === 'posting' && <PostingPage me={me} params={params} reload={loadMe} />}
         {page === 'billing' && <BillingPage billing={billing} reload={loadMe} />}
-        {page === 'settings' && <SettingsPage me={me} reload={loadMe} logout={logout} />}
+        {page === 'settings' && <SettingsPage me={me} channel={channel} reload={loadMe} logout={logout} />}
       </main>
 
       <nav className="tabbar" aria-label="Menu">

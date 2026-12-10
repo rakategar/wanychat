@@ -316,13 +316,15 @@ for (const entry of body.entry || []) {
 
     // DM masuk = jendela 24 jam terbuka; dicatat untuk follow-up
     out.push({ json: { kind: 'contact', account_id: accId, ig_user_id: uid, username, last_user_msg_at: new Date().toISOString() } });
-    log({ type: payload ? 'button_tap' : 'dm_in', uid, username, ref: mid, text });
+    // Ketukan tombol dicatat bersama rule-nya supaya analitik per automasi menghitung tombol
+    const tapRule = payload.startsWith('RULE:') ? allRules.find(r => String(r.id) === payload.slice(5)) || null : null;
+    log({ type: payload ? 'button_tap' : 'dm_in', rule: tapRule, uid, username, ref: mid, text });
 
     let rule = null;
     let reply = '';
     let quick;
     if (payload.startsWith('RULE:')) {
-      rule = allRules.find(r => String(r.id) === payload.slice(5)) || null;
+      rule = tapRule;
       reply = rule ? rule.dm_content : '';
     } else {
       rule = rules.find(r => r.channel === 'dm' && kwMatch(r, text)) || null;

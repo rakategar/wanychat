@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { accountLabel, api, connectUrl, switchAccount, type Account, type Billing, type Me, type Profile, type SocialAccount } from '../api'
+import { accountLabel, api, connectUrl, switchAccount, type Account, type Billing, type FacebookPage, type Me, type Profile, type SocialAccount } from '../api'
 import { Confirm, Field, Spinner, Switch, useToast } from '../components/ui'
 import { Icon } from '../components/Icon'
 import { InstallCard } from '../components/Install'
@@ -7,7 +7,7 @@ import { CHANNEL, ChannelLogo } from '../components/Connect'
 
 type Sub = { subscribed_fields: string[] }
 
-export default function SettingsPage({ me, reload, logout }: { me: Me; reload: () => Promise<Me>; logout: () => void }) {
+export default function SettingsPage({ me, channel, reload, logout }: { me: Me; channel: string; reload: () => Promise<Me>; logout: () => void }) {
   return (
     <>
       <div className="page-head">
@@ -18,8 +18,9 @@ export default function SettingsPage({ me, reload, logout }: { me: Me; reload: (
       </div>
       <div className="grid two">
         <ProfileSection me={me} reload={reload} logout={logout} />
-        <LinkedAccounts me={me} reload={reload} />
-        {me.account && <InstagramSection key={me.account.ig_user_id} account={me.account} billing={me.billing} reload={reload} />}
+        <LinkedAccounts me={me} channel={channel} reload={reload} />
+        {channel === 'instagram' && me.account && <InstagramSection key={me.account.ig_user_id} account={me.account} billing={me.billing} reload={reload} />}
+        {channel === 'facebook' && me.facebook && <FacebookSection key={me.facebook.page_id} page={me.facebook} billing={me.billing} reload={reload} />}
         <InstallCard />
       </div>
     </>
@@ -165,6 +166,41 @@ function InstagramSection({ account, billing, reload }: { account: Account; bill
   )
 }
 
+// Page Facebook yang sedang dibuka: gaya balasan AI (status koneksi ada di Dasbor Facebook)
+function FacebookSection({ page, billing, reload }: { page: FacebookPage; billing: Billing | null; reload: () => Promise<Me> }) {
+  const toast = useToast()
+  const [busy, setBusy] = useState(false)
+  const [ai, setAi] = useState(page.ai_enabled)
+  const [persona, setPersona] = useState(page.ai_persona)
+  const canPersona = !billing || billing.plan.persona
+  const save = async () => {
+    setBusy(true)
+    try {
+      await api('settings.save', canPersona ? { type: 'facebook', ai_enabled: ai, ai_persona: persona } : { type: 'facebook', ai_enabled: ai })
+      await reload()
+      toast('Pengaturan AI tersimpan')
+    } catch (e) { toast((e as Error).message, 'error') } finally { setBusy(false) }
+  }
+  return (
+    <section className="card stack">
+      <div>
+        <h2 className="card-title row" style={{ gap: 8 }}><ChannelLogo type="facebook" size={18} /> Balasan AI · {page.name}</h2>
+        <p className="card-sub" style={{ margin: 0 }}>Menjawab komentar di post Page yang tidak cocok keyword, di automasi yang menyalakan "Balasan AI".</p>
+      </div>
+      <Switch checked={ai} onChange={setAi} label={ai ? 'AI aktif' : 'AI dimatikan'} />
+      <Field label="Gaya bahasa AI" hint={canPersona
+        ? "Tulis seperti memberi arahan ke admin baru. Contoh: sapa dengan 'kak', maksimal 2 kalimat, jangan sebut harga."
+        : <>Persona sendiri tersedia mulai paket Pro. Sekarang memakai gaya bawaan Wanychat. <a href="#/billing">Lihat paket</a></>}>
+        <textarea className="input" rows={5} value={persona} disabled={!canPersona} onChange={(e) => setPersona(e.target.value)} />
+      </Field>
+      <div className="row">
+        <button className="btn primary" disabled={busy} onClick={save}>{busy ? <Spinner /> : 'Simpan'}</button>
+        <a className="btn sm fb-btn" href={connectUrl('facebook')}>Hubungkan ulang Facebook</a>
+      </div>
+    </section>
+  )
+}
+
 function Status({ ok, title, desc, action }: { ok: boolean | null; title: string; desc: string; action?: ReactNode }) {
   return (
     <div className="check">
@@ -179,7 +215,7 @@ function Status({ ok, title, desc, action }: { ok: boolean | null; title: string
 }
 
 // Akun sosial milik user: batas akun paket per platform (Instagram, TikTok & Page Facebook masing-masing), tiap akun punya dasbor sendiri
-function LinkedAccounts({ me, reload }: { me: Me; reload: () => Promise<Me> }) {
+function LinkedAccounts({ me, channel, reload }: { me: Me; channel: string; reload: () => Promise<Me> }) {
   const toast = useToast()
   const [busy, setBusy] = useState('')
   const [unlink, setUnlink] = useState<SocialAccount | null>(null)
@@ -205,7 +241,7 @@ function LinkedAccounts({ me, reload }: { me: Me; reload: () => Promise<Me> }) {
             <div>
               <div className="ellipsis" style={{ fontWeight: 700 }}>{accountLabel(a)}</div>
               <div className="small muted">
-                <ChannelLogo type={a.type} size={14} /> {CHANNEL[a.type].label}{a.current ? ' · sedang dibuka' : ''}{!a.active ? ' · tidak aktif (melebihi paket)' : ''}
+                <ChannelLogo type={a.type} size={14} /> {CHANNEL[a.type].label}{a.current && a.type === channel ? ' · sedang dibuka' : ''}{!a.active ? ' · tidak aktif (melebihi paket)' : ''}
                 {a.token_refresh_error ? ' · perlu dihubungkan ulang' : ''}
               </div>
             </div>

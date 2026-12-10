@@ -501,7 +501,7 @@ switch (action) {
     const subs = me.ok ? await fbApi('GET', '/' + fb.page_id + '/subscribed_apps') : null;
     const res = { ok: true, connected: true, ready: true, page: fbPublic(fb), profile: me.ok ? me.body : null,
       error: me.ok ? '' : (fbTokenDead(me) ? 'Izin Facebook tidak berlaku lagi. Hubungkan ulang Page.' : me.error),
-      subscribed: subs && subs.ok ? (subs.body.data || []).length > 0 : null,
+      subscribed: subs && subs.ok ? (subs.body.data || []).some(a => String(a.id) === String(settings.fb_app_id)) : null,
       active: fbActiveInGroup(fb, fbRows, plan), rules_used: fbRules.length };
     // Perbarui nama/foto & status token yang tersimpan bila berubah
     const fields = me.ok ? { name: me.body.name || fb.name, category: me.body.category || fb.category,
