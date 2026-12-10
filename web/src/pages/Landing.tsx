@@ -457,7 +457,7 @@ const PlatformCards = memo(function PlatformCards() {
 // Teks raksasa di atas foto; scroll memperbesar huruf "O" sampai lubangnya memenuhi layar, lalu kartu platform muncul
 // Zoom masuk ke lubang huruf O kedua (indeks 2): pada skala ZS lubangnya menjadi jendela lilac
 // tempat kartu muncul, dan badan huruf O tetap terlihat sebagai bingkai foto di kiri-kanan.
-const ZK = 2, ZF = 0.55, ZY = 0.36, ZS = 20
+const ZK = 2, ZF = 0.5, ZY = 0.35, ZS = 16
 
 function Zoom({ desktop, still }: { desktop: boolean; still: boolean }) {
   const ref = useRef<HTMLDivElement>(null)
@@ -473,7 +473,7 @@ function Zoom({ desktop, still }: { desktop: boolean; still: boolean }) {
     window.addEventListener('resize', f)
     return () => window.removeEventListener('resize', f)
   }, [on])
-  const fs = Math.min(box.w * 0.19, box.h * 0.46)
+  const fs = Math.min(box.w * 0.15, box.h * 0.4)
   const base = box.h / 2 + fs * 0.34
   useEffect(() => {
     if (!on) return
