@@ -264,7 +264,7 @@ function cleanMessenger(c) {
   c = c && typeof c === 'object' ? c : {};
   const str = (v, n) => String(v || '').trim().slice(0, n);
   const out = {
-    greeting: str(c.greeting, 160), welcome: str(c.welcome, 1000),
+    greeting: '', welcome: str(c.welcome, 1000),
     ice: (Array.isArray(c.ice) ? c.ice : []).slice(0, 4).map(x => ({ id: /^[a-f0-9]{8}$/.test(String(x && x.id)) ? x.id : rid(), q: str(x && x.q, 80), reply: str(x && x.reply, 1000) }))
       .filter(x => x.q || x.reply),
     menu: (Array.isArray(c.menu) ? c.menu : []).slice(0, 5).map(x => ({ id: /^[a-f0-9]{8}$/.test(String(x && x.id)) ? x.id : rid(), title: str(x && x.title, 30),
@@ -590,14 +590,14 @@ switch (action) {
     const c = cleanMessenger(p.messenger);
     if (c.error) return fail(c.error);
     const cfg = c.cfg;
-    // 1. Tombol Mulai selalu dipasang dulu (syarat menu tetap & link m.me untuk percakapan baru), plus sapaan
+    // 1. Tombol Mulai selalu dipasang dulu (syarat menu tetap & link m.me untuk percakapan baru).
+    //    Sapaan (greeting) tidak dipasang: fitur itu sudah dihentikan Meta dan tidak tampil di aplikasi Messenger.
     const first = { get_started: { payload: 'WANY:start' } };
-    if (cfg.greeting) first.greeting = [{ locale: 'default', text: cfg.greeting }];
     const r1 = await fbApi('POST', '/me/messenger_profile', { body: first });
     if (!r1.ok) return fbRespondErr(r1);
     // 2. Ice breaker & menu tetap; field yang dikosongkan dihapus dari profil
     const second = {};
-    const del = cfg.greeting ? [] : ['greeting'];
+    const del = [];
     if (cfg.ice.length) second.ice_breakers = [{ locale: 'default', call_to_actions: cfg.ice.map(x => ({ question: x.q, payload: 'WANY:ib:' + x.id })) }];
     else del.push('ice_breakers');
     if (cfg.menu.length) second.persistent_menu = [{ locale: 'default', composer_input_disabled: false, call_to_actions: cfg.menu.map(x => x.type === 'url'

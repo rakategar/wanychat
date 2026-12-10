@@ -3,7 +3,7 @@ import { api, type FacebookPage, type MessengerCfg } from '../api'
 import { Field, Loader, Segmented, Spinner, useToast } from '../components/ui'
 import { Icon } from '../components/Icon'
 
-// Profil Messenger Page: sapaan, tombol Mulai + pesan selamat datang, ice breaker, menu tetap, jeda saat admin membalas.
+// Profil Messenger Page: tombol Mulai + pesan selamat datang, ice breaker, menu tetap, jeda saat admin membalas.
 // Disimpan ke Wanychat dan langsung dipasang ke Messenger (Messenger Profile API) lewat aksi fb.messenger.save.
 const PAUSE = [
   { value: '0', label: 'Tidak dijeda' }, { value: '30', label: '30 menit' }, { value: '60', label: '1 jam' },
@@ -62,7 +62,7 @@ export default function MessengerSettings({ page }: { page: FacebookPage }) {
       <div className="page-head">
         <div>
           <h1>Messenger</h1>
-          <p>Sapaan, tombol Mulai, pertanyaan cepat (ice breaker), menu, dan jeda otomatis saat admin membalas sendiri.</p>
+          <p>Tombol Mulai + pesan selamat datang, pertanyaan cepat (ice breaker), menu, dan jeda otomatis saat admin membalas sendiri.</p>
         </div>
         <button className="btn primary" onClick={save} disabled={!!busy}>{busy === 'save' ? <Spinner /> : 'Simpan & pasang'}</button>
       </div>
@@ -77,10 +77,7 @@ export default function MessengerSettings({ page }: { page: FacebookPage }) {
 
       <div className="grid two">
         <section className="card stack">
-          <h2 className="card-title" style={{ margin: 0 }}>Sapaan & selamat datang</h2>
-          <Field label="Sapaan" hint={`Tampil di layar chat sebelum orang mulai mengobrol. {{user_first_name}} = nama depan. ${cfg.greeting.length}/160`}>
-            <textarea className="input" rows={2} maxLength={160} value={cfg.greeting} onChange={(e) => set('greeting', e.target.value)} placeholder="Halo {{user_first_name}}! Ada yang bisa kami bantu?" />
-          </Field>
+          <h2 className="card-title" style={{ margin: 0 }}>Selamat datang</h2>
           <Field label="Pesan selamat datang" hint="Dikirim saat orang menekan tombol Mulai di percakapan baru. {nama} = nama profil. Kosongkan jika tidak perlu.">
             <textarea className="input" rows={3} value={cfg.welcome} onChange={(e) => set('welcome', e.target.value)} placeholder="Hai {nama}! Pilih pertanyaan di bawah atau ketik pesanmu." />
           </Field>
@@ -135,7 +132,7 @@ export default function MessengerSettings({ page }: { page: FacebookPage }) {
           ))}
         </section>
       </div>
-      <p className="hint" style={{ marginTop: 16 }}>Perubahan sapaan, ice breaker, dan menu bisa butuh beberapa menit sampai terlihat di aplikasi Messenger.</p>
+      <p className="hint" style={{ marginTop: 16 }}>Perubahan ice breaker dan menu bisa butuh beberapa menit sampai terlihat di aplikasi Messenger.</p>
     </>
   )
 }

@@ -18,6 +18,13 @@ interface Props {
   onSaved: () => void
 }
 
+// Pesan DM bawaan per pemicu Facebook (diganti otomatis selama user belum mengubahnya)
+const FB_DEFAULT_MSG: Partial<Record<Channel, string>> = {
+  comment: 'Halo {nama}! Makasih udah komen. Tekan tombol di bawah ya, nanti aku kirim detailnya.',
+  dm: 'Halo {nama}! Tekan tombol di bawah ya, nanti aku kirim detailnya.',
+  ref: 'Halo {nama}! Makasih sudah mampir. Tekan tombol di bawah ya, nanti aku kirim detailnya.',
+}
+
 export default function RuleEditor({ initial, media, mediaError, username, plan, credits = 0, platform = 'instagram', pageId = '', onCancel, onSaved }: Props) {
   const fb = platform === 'facebook'
   const toast = useToast()
@@ -58,6 +65,7 @@ export default function RuleEditor({ initial, media, mediaError, username, plan,
   const fbDm = fb && r.channel === 'dm'
   // Ganti pemicu Facebook: sembunyikan hanya untuk komentar; link m.me = kode persis; DM tanpa "Semua"
   const setChannel = (c: Channel) => setR((x) => ({ ...x, channel: c, hide_comment: c === 'comment' ? x.hide_comment : false,
+    dm_message: Object.values(FB_DEFAULT_MSG).includes(x.dm_message) ? FB_DEFAULT_MSG[c] || x.dm_message : x.dm_message,
     match_mode: c === 'ref' ? 'exact' : c === 'dm' && x.match_mode === 'any' ? 'contains' : x.match_mode,
     keywords: c === 'ref' ? (x.channel === 'ref' ? x.keywords : '') : x.channel === 'ref' ? '' : x.keywords }))
   const link = ref && r.keywords ? mmeLink(pageId, r.keywords) : ''

@@ -88,7 +88,7 @@ function Dashboard({ page, go }: { page: FacebookPage; go: (p: Page) => void }) 
 
         <div className="grid three">
           {([['automations', 'flow', 'Automasi', `Keyword komentar → balasan, DM Messenger, tombol, follow-up, AI, dan sembunyikan spam.${st ? ` ${st.rules_used} automasi.` : ''}`],
-            ['messenger', 'chat', 'Messenger', 'Sapaan, tombol Mulai, ice breaker, menu, dan jeda saat admin membalas.'],
+            ['messenger', 'chat', 'Messenger', 'Pesan selamat datang, ice breaker, menu, dan jeda saat admin membalas.'],
             ['activity', 'inbox', 'Aktivitas', 'Komentar masuk, balasan, DM, dan komentar yang disembunyikan.'],
             ['analytics', 'chart', 'Analitik', 'Post dan automasi yang paling banyak menghasilkan lead.']] as const).map(([id, icon, title, desc]) => (
             <button key={id} className="card stack tt-shortcut" onClick={() => go(id)}>
