@@ -64,6 +64,12 @@ for (const item of $('Baca Follow Up Pending').all()) {
     continue;
   }
   const text = withWatermark(f.message, plan, settings);
+  // Admin Page sedang membalas manual: tahan follow-up sampai jeda habis (lalu tetap dibatasi jendela 24 jam)
+  const pausedUntil = c && c.paused_until ? new Date(c.paused_until).getTime() : 0;
+  if (page && pausedUntil > now) {
+    if (now - due > DAY) out.push({ json: { kind: 'update', id: f.id, status: 'expired', sent_at: null, error: 'automasi dijeda karena admin membalas manual' } });
+    continue;
+  }
   if (!windowOpen) {
     // Tunggu user berinteraksi; kalau 24 jam lewat jatuh tempo, anggap kedaluwarsa
     if (now - due > DAY) {

@@ -24,7 +24,7 @@ import PostingPage from './pages/Posting'
 const AdminApp = lazy(() => import('./admin/AdminApp'))
 
 // 'tiktok' = alamat lama (redirect OAuth TikTok): membuka dasbor kanal TikTok
-export type Page = 'dashboard' | 'automations' | 'comments' | 'activity' | 'analytics' | 'billing' | 'settings' | 'tiktok' | 'posting'
+export type Page = 'dashboard' | 'automations' | 'comments' | 'activity' | 'analytics' | 'billing' | 'settings' | 'tiktok' | 'posting' | 'messenger'
 type Channel = SocialAccount['type'] | 'none'
 type NavItem = { id: Page; label: string; icon: IconName }
 
@@ -47,6 +47,7 @@ const CHANNEL_NAV: Record<Channel, NavItem[]> = {
   facebook: [
     { id: 'dashboard', label: 'Beranda', icon: 'home' },
     { id: 'automations', label: 'Automasi', icon: 'flow' },
+    { id: 'messenger', label: 'Messenger', icon: 'chat' },
     { id: 'activity', label: 'Aktivitas', icon: 'inbox' },
     { id: 'analytics', label: 'Analitik', icon: 'chart' },
   ],
@@ -56,7 +57,7 @@ const ACCOUNT_NAV: NavItem[] = [
   { id: 'billing', label: 'Langganan', icon: 'card' },
   { id: 'settings', label: 'Pengaturan', icon: 'gear' },
 ]
-const PAGES: Page[] = ['dashboard', 'automations', 'comments', 'activity', 'analytics', 'billing', 'settings', 'tiktok', 'posting']
+const PAGES: Page[] = ['dashboard', 'automations', 'comments', 'activity', 'analytics', 'billing', 'settings', 'tiktok', 'posting', 'messenger']
 const AUTH_MODES: AuthMode[] = ['login', 'register', 'verify', 'forgot', 'reset']
 
 // Hash route: "" / "#/" = landing (tanpa panggilan API), "#/login" dst = halaman akun, "#/onboarding" = user baru,
@@ -249,7 +250,7 @@ function UserApp() {
         {channel === 'tiktok' && me.tiktok && ['dashboard', 'automations', 'comments', 'activity'].includes(page) && (
           <TikTokPage key={me.tiktok.open_id} view={page as 'dashboard'} tiktok={me.tiktok} accounts={accounts} billing={billing} go={go} />
         )}
-        {channel === 'facebook' && me.facebook && ['dashboard', 'automations', 'activity', 'analytics'].includes(page) && (
+        {channel === 'facebook' && me.facebook && ['dashboard', 'automations', 'activity', 'analytics', 'messenger'].includes(page) && (
           <FacebookPage key={me.facebook.page_id} view={page as 'dashboard'} page={me.facebook} accounts={accounts} billing={billing} go={go} />
         )}
         {channel !== 'tiktok' && channel !== 'facebook' && <>

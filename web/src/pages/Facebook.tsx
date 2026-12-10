@@ -7,9 +7,10 @@ import { ChannelLogo } from '../components/Connect'
 import { AutomationList } from './Automations'
 import { ActivityLog } from './Activity'
 import { AnalyticsView } from './Analytics'
+import MessengerSettings from './Messenger'
 import { fmt } from '../plans'
 
-export type FbView = 'dashboard' | 'automations' | 'activity' | 'analytics'
+export type FbView = 'dashboard' | 'automations' | 'activity' | 'analytics' | 'messenger'
 
 interface Status {
   page: FacebookPage
@@ -31,8 +32,9 @@ export default function FacebookPage({ page, accounts, billing, view, go }: {
       Naikkan paket atau lepas Page lain. <a href="#/billing">Lihat paket</a>
     </div>
   )
-  if (view === 'automations') return <>{banner}<AutomationList key={page.page_id} owner={page.name} billing={billing} platform="facebook" /></>
+  if (view === 'automations') return <>{banner}<AutomationList key={page.page_id} owner={page.name} billing={billing} platform="facebook" pageId={page.page_id} /></>
   if (view === 'activity') return <>{banner}<ActivityLog key={page.page_id} type="facebook" /></>
+  if (view === 'messenger') return <>{banner}<MessengerSettings key={page.page_id} page={page} /></>
   if (view === 'analytics') return <>{banner}<AnalyticsView key={page.page_id} billing={billing} go={go} type="facebook" /></>
   return <>{banner}<Dashboard page={page} go={go} /></>
 }
@@ -86,6 +88,7 @@ function Dashboard({ page, go }: { page: FacebookPage; go: (p: Page) => void }) 
 
         <div className="grid three">
           {([['automations', 'flow', 'Automasi', `Keyword komentar → balasan, DM Messenger, tombol, follow-up, AI, dan sembunyikan spam.${st ? ` ${st.rules_used} automasi.` : ''}`],
+            ['messenger', 'chat', 'Messenger', 'Sapaan, tombol Mulai, ice breaker, menu, dan jeda saat admin membalas.'],
             ['activity', 'inbox', 'Aktivitas', 'Komentar masuk, balasan, DM, dan komentar yang disembunyikan.'],
             ['analytics', 'chart', 'Analitik', 'Post dan automasi yang paling banyak menghasilkan lead.']] as const).map(([id, icon, title, desc]) => (
             <button key={id} className="card stack tt-shortcut" onClick={() => go(id)}>

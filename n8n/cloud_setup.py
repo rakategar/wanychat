@@ -25,8 +25,10 @@ COLUMNS = {
               'dm_message': 'string', 'dm_button_title': 'string', 'dm_content': 'string',
               'followup_enabled': 'boolean', 'followup_delay_min': 'number', 'followup_message': 'string',
               'ai_fallback': 'boolean', 'ai_context': 'string', 'hide_comment': 'boolean', 'ai_reply_all': 'boolean',
-              'like_comment': 'boolean'},
-    'contacts': {'account_id': 'string', 'ig_user_id': 'string', 'username': 'string', 'last_user_msg_at': 'date'},
+              'like_comment': 'boolean', 'dm_link_title': 'string', 'dm_link_url': 'string'},
+    # paused_until: automasi Messenger dijeda untuk kontak ini karena admin Page membalas manual
+    'contacts': {'account_id': 'string', 'ig_user_id': 'string', 'username': 'string', 'last_user_msg_at': 'date',
+                 'paused_until': 'date'},
     'events': {'account_id': 'string', 'type': 'string', 'status': 'string', 'rule_id': 'string',
                'rule_name': 'string', 'ig_user_id': 'string', 'username': 'string', 'ref_id': 'string',
                'media_id': 'string', 'text': 'string', 'error': 'string'},
@@ -54,7 +56,7 @@ COLUMNS = {
     # token_error terisi bila izin dicabut / token tidak valid (cek harian Scheduler)
     'fb_pages': {'page_id': 'string', 'name': 'string', 'avatar': 'string', 'category': 'string', 'access_token': 'string',
                  'token_error': 'string', 'owner_id': 'string', 'connected_at': 'date', 'ai_enabled': 'boolean',
-                 'ai_persona': 'string', 'scope': 'string'},
+                 'ai_persona': 'string', 'scope': 'string', 'messenger': 'string'},
     # posting multi-platform: isi posting, target per akun tujuan (antrean worker), media di bucket R2
     'posts': {'post_id': 'string', 'owner_id': 'string', 'user_id': 'string', 'kind': 'string', 'caption': 'string', 'media': 'string',
               'options': 'string', 'scheduled_at': 'date', 'client_ref': 'string'},

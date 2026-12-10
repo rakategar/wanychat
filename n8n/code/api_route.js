@@ -192,45 +192,92 @@ function saveTtRule(r) {
     comment_replies: hide ? '' : replies.join('\n'), dm_message: '', dm_button_title: '', dm_content: '',
     followup_enabled: false, followup_delay_min: 60, followup_message: '',
     ai_fallback: ai, ai_context: ai ? String(r.ai_context || '').trim().slice(0, 4000) : '', ai_reply_all: ai && !!r.ai_reply_all, hide_comment: hide,
-    like_comment: false,
+    like_comment: false, dm_link_title: '', dm_link_url: '',
   } }];
 }
 
-// Rule automasi komentar Page Facebook: keyword -> sukai / balas publik / private reply Messenger (+ tombol, follow-up),
-// atau sembunyikan komentar (moderasi), atau balasan AI bila tidak cocok
+// Rule automasi Page Facebook. channel:
+//  comment = keyword komentar -> sukai / balas publik / private reply Messenger (+ tombol, follow-up), sembunyikan (moderasi), AI
+//  dm      = keyword di DM Messenger -> balasan (+ tombol quick reply, follow-up)
+//  ref     = link m.me/<page>?ref=<kode> (juga QR) -> pesan pembuka (+ tombol, follow-up)
+// Tombol link (dm_link_title + dm_link_url) ditempel ke pesan berisi konten: pesan setelah tombol ditekan, atau pesan pertama bila tanpa tombol.
+const REF_RE = /^[a-z0-9][a-z0-9_-]{1,39}$/;
 function saveFbRule(r) {
   if (!fb) return needFb();
   if (!String(r.name || '').trim()) return fail('Nama automasi wajib diisi');
-  const match = ['contains', 'exact', 'any'].includes(r.match_mode) ? r.match_mode : 'contains';
-  const hide = !!r.hide_comment;
-  if (hide && match === 'any') return fail('Automasi sembunyikan komentar wajib memakai keyword (supaya tidak menyembunyikan semua komentar).');
-  if (match !== 'any' && !String(r.keywords || '').trim()) return fail('Isi minimal satu keyword, atau pilih "Semua"');
+  const channel = ['dm', 'ref'].includes(r.channel) ? r.channel : 'comment';
   const rowId = Number(r.id) > 0 ? Number(r.id) : -1;
   if (rowId > 0 && !fbRules.some(x => Number(x.id) === rowId)) return fail('Automasi tidak ditemukan', 404);
   if (rowId < 0 && Number(plan.rules) > 0 && fbRules.length >= Number(plan.rules)) return fail('Paket ' + plan.name + ' maksimal ' + plan.rules + ' automasi per akun. Upgrade di menu Langganan.');
-  const like = !!r.like_comment;
-  const replies = hide ? '' : String(r.comment_replies || '').trim().slice(0, 3000);
+  const isComment = channel === 'comment';
+  const hide = isComment && !!r.hide_comment;
+  let match = ['contains', 'exact', 'any'].includes(r.match_mode) ? r.match_mode : 'contains';
+  let keywords = String(r.keywords || '').trim().slice(0, 1000);
+  if (channel === 'ref') {
+    keywords = keywords.toLowerCase();
+    if (!REF_RE.test(keywords)) return fail('Kode link 2-40 karakter: huruf kecil, angka, - atau _ (contoh: promo-desember).');
+    if (fbRules.some(x => x.channel === 'ref' && String(x.keywords).toLowerCase() === keywords && Number(x.id) !== rowId)) return fail('Kode link "' + keywords + '" sudah dipakai automasi lain di Page ini.');
+    match = 'exact';
+  } else {
+    // DM: "Semua" tidak diizinkan supaya bot tidak membalas setiap pesan (termasuk obrolan dengan admin)
+    if (channel === 'dm' && match === 'any') return fail('Automasi DM wajib memakai keyword.');
+    if (hide && match === 'any') return fail('Automasi sembunyikan komentar wajib memakai keyword (supaya tidak menyembunyikan semua komentar).');
+    if (match !== 'any' && !keywords) return fail('Isi minimal satu keyword, atau pilih "Semua"');
+  }
+  const like = isComment && !hide && !!r.like_comment;
+  const replies = isComment && !hide ? String(r.comment_replies || '').trim().slice(0, 3000) : '';
   const dm = hide ? '' : String(r.dm_message || '').trim().slice(0, 1000);
-  const ai = !hide && !!r.ai_fallback;
-  if (!hide && !replies && !dm && !ai && !like) return fail('Isi balasan komentar atau DM, nyalakan balasan AI / sukai komentar, atau pilih "Sembunyikan komentar".');
+  const ai = isComment && !hide && !!r.ai_fallback;
+  if (isComment && !hide && !replies && !dm && !ai && !like) return fail('Isi balasan komentar atau DM, nyalakan balasan AI / sukai komentar, atau pilih "Sembunyikan komentar".');
+  if (!isComment && !dm) return fail('Isi pesan balasan.');
   if (!hide && r.followup_enabled && !plan.followup) return fail('Follow-up tersedia mulai paket Kreator. Matikan follow-up atau upgrade.');
   if (ai && !(Number(plan.ai) > 0) && !(credits > 0)) return fail('Balasan AI butuh paket Kreator ke atas atau kredit AI. Beli top-up di menu Langganan.');
+  const buttonTitle = hide ? '' : String(r.dm_button_title || '').trim().slice(0, 20);
+  const content = hide ? '' : String(r.dm_content || '').trim().slice(0, 1000);
+  if (buttonTitle && !content) return fail('Isi "Pesan setelah tombol ditekan" atau kosongkan judul tombol.');
+  const linkTitle = hide ? '' : String(r.dm_link_title || '').trim().slice(0, 20);
+  const linkUrl = hide ? '' : String(r.dm_link_url || '').trim().slice(0, 1000);
+  if (!!linkTitle !== !!linkUrl) return fail('Tombol link butuh judul dan alamat (URL) sekaligus, atau kosongkan keduanya.');
+  if (linkUrl && !/^https:\/\/[^\s/$.?#][^\s]*$/i.test(linkUrl)) return fail('Alamat tombol link harus diawali https://');
   // ID post Page Facebook = "<pageid>_<postid>"
   const posts = String(r.post_ids || '*').split(/[,\s]+/).filter(x => x === '*' || /^\d{5,30}(_\d{5,30})?$/.test(x));
   return [{ json: {
     route: 'rules_save', account_id: String(fb.page_id), row_id: rowId,
-    name: String(r.name).trim().slice(0, 120), active: r.active !== false, channel: 'comment',
-    post_ids: posts.includes('*') || !posts.length ? '*' : posts.slice(0, 50).join(','),
-    keywords: String(r.keywords || '').trim().slice(0, 1000), match_mode: match,
-    comment_replies: replies, dm_message: dm,
-    dm_button_title: hide ? '' : String(r.dm_button_title || '').trim().slice(0, 20),
-    dm_content: hide ? '' : String(r.dm_content || '').trim().slice(0, 1000),
+    name: String(r.name).trim().slice(0, 120), active: r.active !== false, channel,
+    post_ids: !isComment || posts.includes('*') || !posts.length ? '*' : posts.slice(0, 50).join(','),
+    keywords, match_mode: match,
+    comment_replies: replies, dm_message: dm, dm_button_title: buttonTitle, dm_content: buttonTitle ? content : '',
     followup_enabled: !hide && !!r.followup_enabled && !!dm,
     followup_delay_min: Math.max(1, Math.min(1380, Number(r.followup_delay_min) || 60)),
     followup_message: hide ? '' : String(r.followup_message || '').trim().slice(0, 1000),
     ai_fallback: ai, ai_context: ai ? String(r.ai_context || '').trim().slice(0, 4000) : '', ai_reply_all: ai && !!r.ai_reply_all,
-    hide_comment: hide, like_comment: !hide && like,
+    hide_comment: hide, like_comment: like, dm_link_title: linkTitle, dm_link_url: linkUrl,
   } }];
+}
+
+// Profil Messenger Page: sapaan (sebelum chat dimulai), tombol Mulai + pesan selamat datang, ice breaker (maks 4),
+// menu tetap (maks 5: balas teks / buka link), lama jeda automasi saat admin membalas manual.
+// Disimpan sebagai JSON di wany_fb_pages.messenger dan dikirim ke Messenger Profile API.
+// ID item (bukan rahasia): 8 karakter hex
+const rid = () => Math.floor(Math.random() * 0xffffffff).toString(16).padStart(8, '0');
+function cleanMessenger(c) {
+  c = c && typeof c === 'object' ? c : {};
+  const str = (v, n) => String(v || '').trim().slice(0, n);
+  const out = {
+    greeting: str(c.greeting, 160), welcome: str(c.welcome, 1000),
+    ice: (Array.isArray(c.ice) ? c.ice : []).slice(0, 4).map(x => ({ id: /^[a-f0-9]{8}$/.test(String(x && x.id)) ? x.id : rid(), q: str(x && x.q, 80), reply: str(x && x.reply, 1000) }))
+      .filter(x => x.q || x.reply),
+    menu: (Array.isArray(c.menu) ? c.menu : []).slice(0, 5).map(x => ({ id: /^[a-f0-9]{8}$/.test(String(x && x.id)) ? x.id : rid(), title: str(x && x.title, 30),
+      type: x && x.type === 'url' ? 'url' : 'reply', reply: str(x && x.reply, 1000), url: str(x && x.url, 1000) })).filter(x => x.title || x.reply || x.url),
+    pause_min: [0, 30, 60, 360, 1440].includes(Number(c.pause_min)) ? Number(c.pause_min) : 60,
+  };
+  for (const x of out.ice) if (!x.q || !x.reply) return { error: 'Setiap ice breaker butuh pertanyaan dan balasan.' };
+  for (const x of out.menu) {
+    if (!x.title) return { error: 'Setiap item menu butuh judul.' };
+    if (x.type === 'url' ? !/^https:\/\/[^\s/$.?#][^\s]*$/i.test(x.url) : !x.reply) return { error: 'Menu "' + x.title + '": ' + (x.type === 'url' ? 'alamat harus diawali https://' : 'isi balasannya.') };
+    if (x.type === 'url') x.reply = ''; else x.url = '';
+  }
+  return { cfg: out };
 }
 
 if (!sameOrigin) return reply('deny', { ok: false, error: 'Permintaan ditolak' });
@@ -398,7 +445,15 @@ switch (action) {
 
   case 'rules.save': {
     if (isTt) return saveTtRule(p.rule || {});
-    if (isFb) return saveFbRule(p.rule || {});
+    if (isFb) {
+      const res = saveFbRule(p.rule || {});
+      // Link m.me untuk orang yang belum pernah chat butuh tombol Mulai (Get Started) di profil Messenger Page
+      if (fb && res[0] && res[0].json && res[0].json.route === 'rules_save' && res[0].json.channel === 'ref') {
+        const g = await fbApi('POST', '/me/messenger_profile', { body: { get_started: { payload: 'WANY:start' } } });
+        if (!g.ok) return fbRespondErr(g);
+      }
+      return res;
+    }
     if (!acc) return needIg();
     const r = p.rule || {};
     if (!String(r.name || '').trim()) return fail('Nama automasi wajib diisi');
@@ -430,7 +485,7 @@ switch (action) {
       ai_fallback: !!r.ai_fallback,
       ai_context: String(r.ai_context || '').trim().slice(0, 4000),
       ai_reply_all: !!r.ai_fallback && !!r.ai_reply_all,
-      hide_comment: false, like_comment: false,
+      hide_comment: false, like_comment: false, dm_link_title: '', dm_link_url: '',
     } }];
   }
 
@@ -501,7 +556,12 @@ switch (action) {
     const subs = me.ok ? await fbApi('GET', '/' + fb.page_id + '/subscribed_apps') : null;
     const res = { ok: true, connected: true, ready: true, page: fbPublic(fb), profile: me.ok ? me.body : null,
       error: me.ok ? '' : (fbTokenDead(me) ? 'Izin Facebook tidak berlaku lagi. Hubungkan ulang Page.' : me.error),
-      subscribed: subs && subs.ok ? (subs.body.data || []).some(a => String(a.id) === String(settings.fb_app_id)) : null,
+      subscribed: subs && subs.ok ? (() => {
+        // Aktif = app Wanychat berlangganan SEMUA field yang dibutuhkan (Page lama perlu diperbarui setelah field baru ditambah)
+        const mine = (subs.body.data || []).find(a => String(a.id) === String(settings.fb_app_id));
+        const got = (mine && mine.subscribed_fields) || [];
+        return !!mine && FB_SUB_FIELDS.split(',').every(f => got.includes(f));
+      })() : null,
       active: fbActiveInGroup(fb, fbRows, plan), rules_used: fbRules.length };
     // Perbarui nama/foto & status token yang tersimpan bila berubah
     const fields = me.ok ? { name: me.body.name || fb.name, category: me.body.category || fb.category,
@@ -523,6 +583,36 @@ switch (action) {
     return reply('direct', { ok: true, media: (r.body.data || []).map(x => ({
       id: String(x.id), caption: x.message || '', media_type: x.full_picture ? 'IMAGE' : 'TEXT', media_url: x.full_picture || '',
       thumbnail_url: x.full_picture || '', permalink: x.permalink_url || '', timestamp: x.created_time || '' })) });
+  }
+
+  case 'fb.messenger.save': {
+    if (!fb) return needFb();
+    const c = cleanMessenger(p.messenger);
+    if (c.error) return fail(c.error);
+    const cfg = c.cfg;
+    // 1. Tombol Mulai selalu dipasang dulu (syarat menu tetap & link m.me untuk percakapan baru), plus sapaan
+    const first = { get_started: { payload: 'WANY:start' } };
+    if (cfg.greeting) first.greeting = [{ locale: 'default', text: cfg.greeting }];
+    const r1 = await fbApi('POST', '/me/messenger_profile', { body: first });
+    if (!r1.ok) return fbRespondErr(r1);
+    // 2. Ice breaker & menu tetap; field yang dikosongkan dihapus dari profil
+    const second = {};
+    const del = cfg.greeting ? [] : ['greeting'];
+    if (cfg.ice.length) second.ice_breakers = [{ locale: 'default', call_to_actions: cfg.ice.map(x => ({ question: x.q, payload: 'WANY:ib:' + x.id })) }];
+    else del.push('ice_breakers');
+    if (cfg.menu.length) second.persistent_menu = [{ locale: 'default', composer_input_disabled: false, call_to_actions: cfg.menu.map(x => x.type === 'url'
+      ? { type: 'web_url', title: x.title, url: x.url, webview_height_ratio: 'full' } : { type: 'postback', title: x.title, payload: 'WANY:mn:' + x.id }) }];
+    else del.push('persistent_menu');
+    if (Object.keys(second).length) {
+      const r2 = await fbApi('POST', '/me/messenger_profile', { body: second });
+      if (!r2.ok) return fbRespondErr(r2);
+    }
+    if (del.length) {
+      const r3 = await fbApi('DELETE', '/me/messenger_profile', { body: { fields: del } });
+      if (!r3.ok) return fbRespondErr(r3);
+    }
+    const row = fbRow(fb, { messenger: JSON.stringify(cfg) });
+    return reply('fb_update', { ok: true, page: fbPublic(row) }, { fb: row });
   }
 
   case 'fb.subscribe': {

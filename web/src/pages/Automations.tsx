@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { api, emptyFbRule, emptyRule, FB_TEMPLATES, pendingTemplate, RULE_TEMPLATES, type Account, type Billing, type Media, type Rule } from '../api'
+import { api, emptyFbRule, emptyRule, FB_TEMPLATES, mmeLink, pendingTemplate, RULE_TEMPLATES, type Account, type Billing, type Media, type Rule } from '../api'
 import { Confirm, Empty, Loader, Switch, useToast } from '../components/ui'
 import { Icon } from '../components/Icon'
 import RuleEditor from './RuleEditor'
@@ -11,7 +11,7 @@ export default function Automations({ account, billing }: { account: Account | n
 }
 
 // Daftar automasi komentar; platform facebook = Page Facebook yang sedang dibuka (payload type: 'facebook')
-export function AutomationList({ owner, billing, platform = 'instagram' }: { owner: string; billing: Billing | null; platform?: 'instagram' | 'facebook' }) {
+export function AutomationList({ owner, billing, platform = 'instagram', pageId = '' }: { owner: string; billing: Billing | null; platform?: 'instagram' | 'facebook'; pageId?: string }) {
   const toast = useToast()
   const fb = platform === 'facebook'
   const scope = fb ? { type: 'facebook' } : {}
@@ -75,6 +75,7 @@ export function AutomationList({ owner, billing, platform = 'instagram' }: { own
         mediaError={mediaError}
         username={owner}
         platform={platform}
+        pageId={pageId}
         plan={billing?.plan || null}
         credits={billing?.credits || 0}
         onCancel={() => setEditing(null)}
@@ -93,7 +94,7 @@ export function AutomationList({ owner, billing, platform = 'instagram' }: { own
       <div className="page-head">
         <div>
           <h1>Automasi</h1>
-          <p>{fb ? 'Atur keyword pemicu, balasan komentar, DM Messenger, tombol, follow-up, dan moderasi untuk tiap post Page.' : 'Atur keyword pemicu, balasan komentar, DM, tombol, dan follow-up untuk tiap postingan.'}
+          <p>{fb ? 'Keyword komentar & DM Messenger, link m.me, tombol, follow-up, dan moderasi komentar Page.' : 'Atur keyword pemicu, balasan komentar, DM, tombol, dan follow-up untuk tiap postingan.'}
             {limit > 0 && rules && <> <b>{rules.length}/{limit}</b> automasi terpakai.</>}</p>
         </div>
         <button className="btn primary" onClick={create}><Icon name="plus" size={16} /> Automasi baru</button>
@@ -115,9 +116,10 @@ export function AutomationList({ owner, billing, platform = 'instagram' }: { own
                   <div style={{ minWidth: 0 }}>
                     <div className="row" style={{ marginBottom: 6 }}>
                       {r.hide_comment ? <span className="badge orange">Sembunyikan</span>
-                        : <span className={'badge ' + (r.channel === 'dm' ? 'blue' : 'pink')}>{r.channel === 'dm' ? 'DM' : 'Komentar'}</span>}
+                        : <span className={'badge ' + (r.channel === 'dm' ? 'blue' : r.channel === 'ref' ? 'green' : 'pink')}>{r.channel === 'dm' ? (fb ? 'DM Messenger' : 'DM') : r.channel === 'ref' ? 'Link m.me' : 'Komentar'}</span>}
                       {r.like_comment && <span className="badge pink">Suka</span>}
                       {r.dm_button_title && r.dm_content && <span className="badge yellow">Tombol</span>}
+                      {r.dm_link_title && r.dm_link_url && <span className="badge yellow">Link</span>}
                       {r.followup_enabled && <span className="badge orange">Follow-up {r.followup_delay_min} mnt</span>}
                       {r.ai_fallback && <span className="badge green">AI</span>}
                     </div>
@@ -126,7 +128,13 @@ export function AutomationList({ owner, billing, platform = 'instagram' }: { own
                   <Switch checked={r.active} onChange={(v) => toggle(r, v)} />
                 </div>
 
-                <div className="small">
+                {r.channel === 'ref' ? (
+                  <div className="row small" style={{ gap: 8, flexWrap: 'nowrap' }}>
+                    <span className="label">Link:</span>
+                    <code className="ellipsis" style={{ minWidth: 0 }}>{mmeLink(pageId, r.keywords)}</code>
+                    <button className="btn sm" onClick={() => navigator.clipboard?.writeText(mmeLink(pageId, r.keywords)).then(() => toast('Link disalin'), () => toast('Gagal menyalin', 'error'))}>Salin</button>
+                  </div>
+                ) : <div className="small">
                   <span className="label">Pemicu: </span>
                   {r.match_mode === 'any' ? 'semua komentar' : (
                     <span className="row" style={{ display: 'inline-flex', gap: 6 }}>
@@ -135,7 +143,7 @@ export function AutomationList({ owner, billing, platform = 'instagram' }: { own
                       {r.match_mode === 'exact' && <span className="muted">(persis)</span>}
                     </span>
                   )}
-                </div>
+                </div>}
 
                 {r.channel === 'comment' && (
                   <div className="row small">
@@ -158,7 +166,7 @@ export function AutomationList({ owner, billing, platform = 'instagram' }: { own
 
                 <div className="row" style={{ marginTop: 'auto' }}>
                   <button className="btn sm" onClick={() => setEditing(r)}>Edit</button>
-                  <button className="btn sm" onClick={() => (full ? create() : setEditing({ ...r, id: undefined, name: r.name + ' (salinan)', active: false }))}>Duplikat</button>
+                  <button className="btn sm" onClick={() => (full ? create() : setEditing({ ...r, id: undefined, name: r.name + ' (salinan)', active: false, keywords: r.channel === 'ref' ? '' : r.keywords }))}>Duplikat</button>
                   <span className="spacer" />
                   <button className="btn sm danger" onClick={() => setDeleting(r)}>Hapus</button>
                 </div>

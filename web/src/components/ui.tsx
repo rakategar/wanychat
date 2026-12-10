@@ -167,6 +167,10 @@ export const EVENT_META: Record<string, { label: string; color: string; icon: st
   tt_error: { label: 'Koneksi TikTok', color: 'red', icon: 'alert' },
   fb_hide: { label: 'Disembunyikan', color: 'orange', icon: 'eyeoff' },
   fb_like: { label: 'Disukai', color: 'pink', icon: 'heart' },
+  ref_in: { label: 'Buka link m.me', color: 'green', icon: 'link' },
+  menu_tap: { label: 'Menu / ice breaker', color: 'yellow', icon: 'tap' },
+  admin_reply: { label: 'Admin membalas', color: 'purple', icon: 'user' },
+  paused: { label: 'Automasi dijeda', color: 'orange', icon: 'clock' },
   post_published: { label: 'Posting terbit', color: 'green', icon: 'send' },
   post_failed: { label: 'Posting gagal', color: 'red', icon: 'send' },
 }

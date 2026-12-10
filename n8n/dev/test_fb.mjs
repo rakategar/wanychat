@@ -64,13 +64,13 @@ const rule = (id, extra = {}) => ({ id, account_id: PAGE, channel: 'comment', ac
 const feed = (cid, text, extra = {}) => ({ field: 'feed', value: { item: 'comment', verb: 'add', comment_id: cid, post_id: PAGE + '_900000000000001', message: text,
   from: { id: 'fbuser' + cid, name: 'Budi Santoso' }, created_time: Math.floor(Date.now() / 1000), ...extra } })
 
-function engineFixture({ body, secret = FB_SECRET, rules = [rule(1)], pages = [page()], ig = [], billing = kreator, usage = [], credits = [], extraSettings = [] }) {
+function engineFixture({ body, secret = FB_SECRET, rules = [rule(1)], pages = [page()], ig = [], billing = kreator, usage = [], credits = [], extraSettings = [], paused = [] }) {
   const raw = JSON.stringify(body)
   const signature = 'sha256=' + crypto.createHmac('sha256', secret).update(raw).digest('hex')
   return {
     'Webhook IG Event': { body }, 'Ambil Body Mentah': { raw, signature }, 'Cek Tanda Tangan': { key: 'k1' },
     'Baca Settings': settings.concat(extraSettings), 'Baca Akun': ig, 'Baca Akun TikTok': [], 'Baca Halaman FB': pages, 'Baca Rules': rules,
-    'Baca Billing': billing, 'Baca Usage': usage, 'Baca Kredit': credits,
+    'Baca Billing': billing, 'Baca Usage': usage, 'Baca Kredit': credits, 'Baca Kontak Dijeda': paused,
   }
 }
 const pageEvent = (changes, messaging, id = PAGE) => ({ object: 'page', entry: [{ id, time: Date.now(), changes, messaging }] })
@@ -173,7 +173,7 @@ function cbFixture({ state = 'st1', cookie = 'st1', session = true, all = [], bi
 api = oauthGraph([gPage(PAGE, 'Toko 1')])
 let r = (await run('fb_callback.js', cbFixture(), api.http))[0]
 check('Page baru -> milik grup user, webhook berlangganan', r.ok && r.pages.length === 1 && r.pages[0].owner_id === GID && r.pages[0].access_token === 'pt1'
-  && api.find('POST', new RegExp('^/' + PAGE + '/subscribed_apps$'))[0]?.qs.subscribed_fields === 'feed,messages,messaging_postbacks', { r, calls: api.calls })
+  && api.find('POST', new RegExp('^/' + PAGE + '/subscribed_apps$'))[0]?.qs.subscribed_fields === 'feed,messages,messaging_postbacks,messaging_referrals,message_echoes', { r, calls: api.calls })
 check('kembali ke #/facebook?linked=facebook&pages=1', /#\/facebook\?linked=facebook&pages=1$/.test(r.location), r.location)
 check('token tukar memakai fb_app_id + fb_app_secret + redirect wany-fb-cb', api.calls[0].qs.client_secret === FB_SECRET
   && api.calls[0].qs.redirect_uri === 'https://wanychat.test/webhook/wany-fb-cb', api.calls[0])
@@ -222,6 +222,115 @@ out = await run('sched_fb_check.js', { 'Baca Settings FB Cek': settings }, api.h
 check('token dicabut -> token_error terisi', out.some((x) => x.page_id === PAGE && /tidak berlaku/.test(x.token_error)), out)
 check('nama Page diperbarui, baris tanpa perubahan tidak ditulis, duplikat dicek sekali', out.length === 2 && out.some((x) => x.page_id === PAGE2 && x.name === 'Toko Dua Baru' && x.token_error === '')
   && api.calls.length === 2, { out, calls: api.calls })
+
+console.log('Phase 2: keyword DM, tombol link, link m.me, profil Messenger, jeda admin')
+const dmMsg = (mid, text, extra = {}) => ({ sender: { id: 'psid-7' }, recipient: { id: PAGE }, timestamp: 1700000000000, message: { mid, text, ...extra } })
+const sends = (a) => a.find('POST', new RegExp('^/' + PAGE + '/messages$'))
+const dmRule = (id, extra = {}) => rule(id, { channel: 'dm', keywords: 'promo', comment_replies: '', dm_message: 'Promo minggu ini {nama}', dm_button_title: '',
+  dm_content: '', followup_enabled: true, dm_link_title: 'Lihat promo', dm_link_url: 'https://toko.id/promo', ...extra })
+
+api = fakeGraph()
+out = await run('engine_process.js', engineFixture({ body: pageEvent(undefined, [dmMsg('mid.p1', 'ada PROMO kak?')]), rules: [rule(1), dmRule(5)] }), api.http)
+let s1 = sends(api)[0]
+check('keyword DM -> balasan dengan tombol link (button template)', s1 && s1.body.recipient.id === 'psid-7' && s1.body.message.attachment?.payload?.template_type === 'button'
+  && s1.body.message.attachment.payload.text === 'Promo minggu ini Budi Santoso' && s1.body.message.attachment.payload.buttons[0].url === 'https://toko.id/promo', api.calls)
+check('keyword DM: log dm_in + dm_out ber-rule, follow-up dijadwalkan', logs(out, 'dm_in').length === 1 && logs(out, 'dm_out')[0]?.rule_id === '5'
+  && out.some((x) => x.kind === 'followup' && x.ig_user_id === 'psid-7'), out)
+check('rule komentar tidak memicu balasan DM', sends(api).length === 1, api.calls)
+
+api = fakeGraph({ [`POST /${PAGE}/messages`]: (o) => o.body.message.attachment ? { statusCode: 400, body: { error: { message: 'template ditolak' } } } : { statusCode: 200, body: { recipient_id: 'psid-7' } } })
+out = await run('engine_process.js', engineFixture({ body: pageEvent(undefined, [dmMsg('mid.p2', 'promo')]), rules: [dmRule(5)] }), api.http)
+check('tombol link ditolak -> teks + link', sends(api).length === 2 && sends(api)[1].body.message.text === 'Promo minggu ini Budi Santoso\nhttps://toko.id/promo'
+  && logs(out, 'dm_out')[0]?.status === 'ok', api.calls)
+
+api = fakeGraph()
+out = await run('engine_process.js', engineFixture({ body: pageEvent(undefined, [dmMsg('mid.p3', 'promo dong', { quick_reply: undefined })]),
+  rules: [dmRule(5, { dm_button_title: 'Kirim', dm_content: 'Ini promonya' })] }), api.http)
+s1 = sends(api)[0]
+check('keyword DM dengan tombol quick reply: tombol link pindah ke pesan konten', s1 && s1.body.message.quick_replies?.[0].payload === 'RULE:5' && !s1.body.message.attachment, api.calls)
+api = fakeGraph()
+out = await run('engine_process.js', engineFixture({ body: pageEvent(undefined, [dmMsg('mid.p4', 'Kirim', { quick_reply: { payload: 'RULE:5' } })]),
+  rules: [dmRule(5, { dm_button_title: 'Kirim', dm_content: 'Ini promonya' })] }), api.http)
+s1 = sends(api)[0]
+check('ketuk tombol -> konten + tombol link, log button_tap ber-rule', s1?.body.message.attachment?.payload.text === 'Ini promonya' && logs(out, 'button_tap')[0]?.rule_id === '5'
+  && !out.some((x) => x.kind === 'followup'), { calls: api.calls, out })
+
+const refRule = rule(6, { channel: 'ref', keywords: 'promo-des', match_mode: 'exact', comment_replies: '', dm_message: 'Halo {nama}, ini promo Desember', followup_enabled: false })
+const welcomePage = page(PAGE, { messenger: JSON.stringify({ welcome: 'Selamat datang {nama}!', ice: [{ id: 'aaaa1111', q: 'Jam buka?', reply: 'Buka 09.00-21.00' }],
+  menu: [{ id: 'bbbb2222', title: 'Alamat', type: 'reply', reply: 'Jl. Mawar 1' }], pause_min: 60 }) })
+api = fakeGraph()
+out = await run('engine_process.js', engineFixture({ body: pageEvent(undefined, [{ sender: { id: 'psid-7' }, recipient: { id: PAGE }, timestamp: 1700000000001,
+  referral: { ref: 'Promo-Des', source: 'SHORTLINK', type: 'OPEN_THREAD' } }]), rules: [refRule], pages: [welcomePage] }), api.http)
+s1 = sends(api)[0]
+check('link m.me (percakapan lama) -> pesan automasi ref', s1?.body.message.text === 'Halo Budi Santoso, ini promo Desember' && s1.body.message.quick_replies?.[0].payload === 'RULE:6'
+  && logs(out, 'ref_in')[0]?.text === 'ref=promo-des' && logs(out, 'dm_out')[0]?.rule_id === '6', { calls: api.calls, out })
+
+api = fakeGraph()
+out = await run('engine_process.js', engineFixture({ body: pageEvent(undefined, [{ sender: { id: 'psid-7' }, recipient: { id: PAGE }, timestamp: 1700000000002,
+  postback: { mid: 'mid.gs1', title: 'Mulai', payload: 'WANY:start', referral: { ref: 'promo-des', source: 'SHORTLINK', type: 'OPEN_THREAD' } } }]), rules: [refRule], pages: [welcomePage] }), api.http)
+check('Get Started + ref (percakapan baru) -> automasi ref, bukan sambutan', sends(api).length === 1 && sends(api)[0].body.message.text.includes('promo Desember'), api.calls)
+
+api = fakeGraph()
+out = await run('engine_process.js', engineFixture({ body: pageEvent(undefined, [{ sender: { id: 'psid-7' }, recipient: { id: PAGE }, timestamp: 1700000000003,
+  postback: { mid: 'mid.gs2', title: 'Mulai', payload: 'WANY:start' } }]), rules: [refRule], pages: [welcomePage] }), api.http)
+check('Get Started tanpa ref -> pesan selamat datang', sends(api)[0]?.body.message.text === 'Selamat datang Budi Santoso!' && logs(out, 'menu_tap').length === 1
+  && logs(out, 'dm_out')[0]?.rule_name === 'Pesan selamat datang' && !out.some((x) => x.kind === 'followup'), { calls: api.calls, out })
+
+api = fakeGraph()
+out = await run('engine_process.js', engineFixture({ body: pageEvent(undefined, [
+  { sender: { id: 'psid-7' }, recipient: { id: PAGE }, timestamp: 1, postback: { mid: 'mid.ib', title: 'Jam buka?', payload: 'WANY:ib:aaaa1111' } },
+  { sender: { id: 'psid-8' }, recipient: { id: PAGE }, timestamp: 2, postback: { mid: 'mid.mn', title: 'Alamat', payload: 'WANY:mn:bbbb2222' } },
+  { sender: { id: 'psid-8' }, recipient: { id: PAGE }, timestamp: 3, postback: { mid: 'mid.mx', title: 'Lama', payload: 'WANY:mn:dead0000' } }]), rules: [], pages: [welcomePage] }), api.http)
+check('ice breaker & menu -> balasan masing-masing; item terhapus diam', sends(api).length === 2 && sends(api)[0].body.message.text === 'Buka 09.00-21.00'
+  && sends(api)[1].body.message.text === 'Jl. Mawar 1' && logs(out, 'dm_out')[1]?.rule_name === 'Menu: Alamat', api.calls)
+
+api = fakeGraph()
+out = await run('engine_process.js', engineFixture({ body: pageEvent(undefined, [{ sender: { id: 'psid-7' }, recipient: { id: PAGE }, timestamp: 1700000000004,
+  referral: { ref: 'tidak-ada', source: 'SHORTLINK', type: 'OPEN_THREAD' } }]), rules: [refRule], pages: [welcomePage] }), api.http)
+check('ref tak dikenal di percakapan lama -> diam', !sends(api).length && logs(out, 'ref_in').length === 1, api.calls)
+
+const echo = (mid, appId) => ({ sender: { id: PAGE }, recipient: { id: 'psid-7' }, timestamp: Date.now(), message: { mid, is_echo: true, text: 'Halo, saya admin', app_id: appId } })
+api = fakeGraph()
+out = await run('engine_process.js', engineFixture({ body: pageEvent(undefined, [echo('mid.e1', 263902037430900)]) }), api.http)
+const pz = out.find((x) => x.kind === 'pause')
+check('admin membalas dari Inbox -> kontak dijeda 60 menit', pz && pz.account_id === PAGE && pz.ig_user_id === 'psid-7'
+  && Math.abs(Date.parse(pz.paused_until) - Date.now() - 3600000) < 60000 && logs(out, 'admin_reply').length === 1 && !api.calls.length, out)
+api = fakeGraph()
+out = await run('engine_process.js', engineFixture({ body: pageEvent(undefined, [echo('mid.e2', 4227152544202744)]) }), api.http)
+check('echo pesan Wanychat sendiri tidak menjeda', !out.some((x) => x.kind === 'pause') && !logs(out, 'admin_reply').length, out)
+api = fakeGraph()
+out = await run('engine_process.js', engineFixture({ body: pageEvent(undefined, [echo('mid.e3', 263902037430900)]), pages: [page(PAGE, { messenger: '{"pause_min":0}' })] }), api.http)
+check('jeda dimatikan (pause_min 0) -> echo diabaikan', !out.some((x) => x.kind === 'pause'), out)
+
+api = fakeGraph()
+out = await run('engine_process.js', engineFixture({ body: pageEvent(undefined, [dmMsg('mid.p5', 'promo')]), rules: [dmRule(5)],
+  paused: [{ account_id: PAGE, ig_user_id: 'psid-7', paused_until: new Date(Date.now() + 600000).toISOString() }] }), api.http)
+check('kontak dijeda: DM tidak dibalas, dicatat "paused"', !sends(api).length && logs(out, 'paused')[0]?.status === 'skipped' && out.some((x) => x.kind === 'contact'), out)
+api = fakeGraph()
+out = await run('engine_process.js', engineFixture({ body: pageEvent(undefined, [dmMsg('mid.p6', 'promo'), echo('mid.e4', 263902037430900), dmMsg('mid.p7', 'promo lagi')]), rules: [dmRule(5)] }), api.http)
+check('dalam satu webhook: DM dibalas, admin membalas, DM berikutnya dijeda', sends(api).length === 1 && logs(out, 'paused').length === 1, api.calls)
+
+api = fakeGraph()
+out = await run('engine_process.js', engineFixture({ body: pageEvent([feed('c20', 'harga?')]), rules: [rule(1, { dm_button_title: '', dm_content: '', dm_link_title: 'Katalog', dm_link_url: 'https://toko.id/k' })] }), api.http)
+s1 = sends(api)[0]
+check('private reply tanpa tombol quick reply membawa tombol link', s1?.body.recipient.comment_id === 'c20' && s1.body.message.attachment?.payload.buttons[0].title === 'Katalog', api.calls)
+
+api = fakeGraph()
+const igDm2 = { object: 'instagram', entry: [{ id: IG, time: 1, messaging: [{ sender: { id: 'igu9' }, recipient: { id: IG }, timestamp: 1, message: { mid: 'igm1', text: 'promo' } },
+  { sender: { id: IG }, recipient: { id: 'igu9' }, timestamp: 2, message: { mid: 'igm2', is_echo: true, text: 'admin', app_id: 1 } }] }] }
+out = await run('engine_process.js', engineFixture({ body: igDm2, secret: IG_SECRET, pages: [], ig: [{ ig_user_id: IG, access_token: 'igtok', owner_id: GID }],
+  rules: [dmRule(9, { account_id: IG })] }), api.http)
+const igSend = api.find('POST', /\/messages$/)[0]
+check('regresi Instagram: keyword DM teks biasa (tanpa template), echo tidak menjeda', igSend?.host === 'ig' && igSend.body.message.text.startsWith('Promo minggu ini ')
+  && !igSend.body.message.attachment && !out.some((x) => x.kind === 'pause'), { calls: api.calls, out })
+
+console.log('Phase 2: follow-up ditahan saat dijeda')
+const fuP = { id: 77, account_id: PAGE, ig_user_id: 'psid-1', status: 'pending', due_at: new Date(Date.now() - 60000).toISOString(), message: 'Masih minat?', rule_id: '1' }
+api = fakeGraph()
+out = await run('sched_followup.js', { 'Baca Settings': settings, 'Baca Kontak': [{ account_id: PAGE, ig_user_id: 'psid-1', last_user_msg_at: new Date().toISOString(),
+  paused_until: new Date(Date.now() + 600000).toISOString() }], 'Baca Akun': [], 'Baca Halaman FB': [page()], 'Baca Billing': kreator, 'Baca Usage': [],
+  'Baca Follow Up Pending': [fuP] }, api.http)
+check('follow-up tidak dikirim & tetap pending selama jeda', !api.calls.length && !out.some((x) => x.kind === 'update'), { out, calls: api.calls })
 
 console.log(`\n${pass} lolos, ${failN} gagal`)
 process.exit(failN ? 1 : 0)

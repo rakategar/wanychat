@@ -2,7 +2,7 @@ import type { Plan } from './plans'
 
 // Client for the "Wanychat · Admin API" webhook in n8n (proxied as /api by Vite locally, by vercel.json in production)
 
-export type Channel = 'comment' | 'dm' | 'tiktok'
+export type Channel = 'comment' | 'dm' | 'tiktok' | 'ref'
 export type MatchMode = 'contains' | 'exact' | 'any'
 
 export interface Rule {
@@ -24,6 +24,8 @@ export interface Rule {
   ai_context: string
   hide_comment?: boolean // rule TikTok / Facebook: sembunyikan komentar yang cocok
   like_comment?: boolean // rule Facebook: Page menyukai komentar yang cocok
+  dm_link_title?: string // rule Facebook: tombol link (button template) di pesan berisi konten
+  dm_link_url?: string
   ai_reply_all?: boolean // AI membalas semua komentar non-keyword, bukan hanya yang perlu
   createdAt?: string
   updatedAt?: string
@@ -123,7 +125,20 @@ export interface FacebookPage {
   connected_at: string
   ai_enabled: boolean
   ai_persona: string
+  messenger?: Partial<MessengerCfg>
 }
+
+// Profil Messenger Page: sapaan, pesan selamat datang (tombol Mulai), ice breaker, menu tetap, jeda saat admin membalas
+export interface MessengerCfg {
+  greeting: string
+  welcome: string
+  ice: { id?: string; q: string; reply: string }[]
+  menu: { id?: string; title: string; type: 'reply' | 'url'; reply: string; url: string }[]
+  pause_min: number
+}
+
+// Link m.me ber-ref: membuka chat Messenger Page dan memicu automasi "Link m.me" dengan kode itu
+export const mmeLink = (pageId: string, ref: string) => `https://m.me/${pageId}?ref=${encodeURIComponent(ref)}`
 
 export interface Me {
   user: User
@@ -334,6 +349,8 @@ export const emptyFbRule = (): Rule => ({
   dm_message: 'Halo {nama}! Makasih sudah komen. Tekan tombol di bawah ya, nanti aku kirim detailnya.',
   hide_comment: false,
   like_comment: true,
+  dm_link_title: '',
+  dm_link_url: '',
 })
 
 // Nama tampilan akun sosial: Instagram/TikTok pakai @username, Page Facebook pakai nama Page

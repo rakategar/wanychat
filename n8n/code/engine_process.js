@@ -50,6 +50,24 @@ for (const it of $('Baca Halaman FB').all()) if (it.json && it.json.page_id) pag
 const pageList = Object.values(pages);
 const allSocial = accountList.concat(ttList, pageList);
 const everyRule = $('Baca Rules').all().map(i => i.json).filter(r => r.id);
+// Kontak Messenger yang automasinya sedang dijeda karena admin Page membalas manual: "<page_id>:<psid>" -> ms
+const paused = {};
+for (const it of $('Baca Kontak Dijeda').all()) {
+  const c = it.json || {};
+  if (c.account_id && c.ig_user_id && c.paused_until) paused[c.account_id + ':' + c.ig_user_id] = Date.parse(c.paused_until) || 0;
+}
+// Profil Messenger per Page (JSON di wany_fb_pages.messenger): sambutan, ice breaker, menu, lama jeda admin
+function messengerCfg(a) {
+  try { const c = JSON.parse((a && a.messenger) || '{}'); return c && typeof c === 'object' ? c : {}; } catch (e) { return {}; }
+}
+// Default 60 menit; 0 = tidak dijeda
+const pauseMinutes = (c) => (c.pause_min === undefined || c.pause_min === null || c.pause_min === '' ? 60 : Math.max(0, Math.min(1440, Number(c.pause_min) || 0)));
+// Payload tombol profil: WANY:ib:<id> (ice breaker), WANY:mn:<id> (menu)
+function sysItem(c, payload) {
+  const [, kind, id] = String(payload).split(':');
+  const list = kind === 'ib' ? c.ice : kind === 'mn' ? c.menu : null;
+  return Array.isArray(list) ? list.find(x => x && String(x.id) === String(id)) || null : null;
+}
 const isPage = body.object === 'page';
 const G = isPage
   ? 'https://graph.facebook.com/' + (settings.fb_graph_version || settings.graph_version || 'v23.0')
@@ -164,17 +182,34 @@ function buttonFor(rule) {
   return [{ content_type: 'text', title: String(rule.dm_button_title).slice(0, 20), payload: 'RULE:' + rule.id }];
 }
 
+// Pesan berisi konten + tombol link (button template Messenger, maks 640 karakter). Hanya Facebook; bila template
+// ditolak, link digabung ke teks biasa.
+function contentMessage(text, rule) {
+  if (!isPage || !rule || !rule.dm_link_url || !rule.dm_link_title) return { text };
+  return { attachment: { type: 'template', payload: { template_type: 'button', text: String(text).slice(0, 640),
+    buttons: [{ type: 'web_url', url: String(rule.dm_link_url), title: String(rule.dm_link_title).slice(0, 20) }] } } };
+}
+async function sendContent(recipient, text, rule) {
+  const message = contentMessage(text, rule);
+  const r = await api.send(recipient, message);
+  if (r.ok || !message.attachment) return Object.assign(r, { text });
+  const text2 = text + '\n' + rule.dm_link_url;
+  const r2 = await api.send(recipient, { text: text2 });
+  return Object.assign(r2, { text: text2, error: r2.ok ? '' : r2.error + ' (dengan tombol link: ' + r.error + ')' });
+}
+
 // Private reply = DM pertama ke orang yang komentar (tidak perlu dia DM duluan).
 // Tombol quick reply membuka jendela 24 jam begitu ditekan.
 async function privateReply(commentId, rule, username) {
   const text = wm(fill(rule.dm_message, username));
   const quick = buttonFor(rule);
-  const r = await api.send({ comment_id: commentId }, quick ? { text, quick_replies: quick } : { text });
-  if (r.ok || !quick) return Object.assign(r, { text });
+  if (!quick) return sendContent({ comment_id: commentId }, text, rule);
+  const r = await api.send({ comment_id: commentId }, { text, quick_replies: quick });
+  if (r.ok) return Object.assign(r, { text });
   // Fallback tanpa tombol: kirim konten langsung dalam satu pesan
   const text2 = wm(fill(rule.dm_message, username) + '\n\n' + fill(rule.dm_content, username));
-  const r2 = await api.send({ comment_id: commentId }, { text: text2 });
-  return Object.assign(r2, { text: text2, error: r2.ok ? '' : r2.error + ' (dengan tombol: ' + r.error + ')' });
+  const r2 = await sendContent({ comment_id: commentId }, text2, rule);
+  return Object.assign(r2, { error: r2.ok ? '' : r2.error + ' (dengan tombol: ' + r.error + ')' });
 }
 
 function queueFollowup(rule, uid, username) {
@@ -300,17 +335,35 @@ for (const entry of body.entry || []) {
     }
   }
 
-  // ---------- DM / tombol quick reply ----------
+  // ---------- DM / tombol quick reply / Messenger (menu, ice breaker, link m.me) ----------
+  const cfg = isPage ? messengerCfg(account) : {};
   for (const m of entry.messaging || []) {
     const msg = m.message || {};
     const pb = m.postback;
-    if (msg.is_echo || msg.is_deleted) continue;
-    const mid = msg.mid || (pb && pb.mid) || '';
-    if (!mid || seen('m:' + mid)) continue;
+    if (msg.is_deleted) continue;
+    if (msg.is_echo) {
+      // Echo = pesan keluar dari Page. Bukan dari app Wanychat (mis. admin membalas dari Inbox Page) -> jeda automasi kontak itu
+      const to = String((m.recipient && m.recipient.id) || '');
+      const mins = isPage ? pauseMinutes(cfg) : 0;
+      const fromUs = String(msg.app_id || '') === String(settings.fb_app_id || '');
+      if (mins > 0 && to && to !== accId && !fromUs && !(msg.mid && seen('e:' + msg.mid))) {
+        const until = new Date(Date.now() + mins * 60000).toISOString();
+        paused[accId + ':' + to] = Date.parse(until);
+        out.push({ json: { kind: 'pause', account_id: accId, ig_user_id: to, paused_until: until } });
+        log({ type: 'admin_reply', status: 'ok', uid: to, ref: msg.mid || '', text: msg.text || '', error: '' });
+      }
+      continue;
+    }
+    // Link m.me?ref=...: percakapan lama -> event referral; percakapan baru -> postback Get Started + referral
+    const ref = isPage ? (m.referral || (pb && pb.referral) || null) : null;
+    const refCode = ref && ref.ref ? norm(ref.ref) : '';
     const uid = String((m.sender && m.sender.id) || '');
+    const mid = msg.mid || (pb && pb.mid) || (refCode ? 'ref:' + uid + ':' + (m.timestamp || '') : '');
+    if (!mid || seen('m:' + mid)) continue;
     if (!uid || uid === accId) continue;
     const text = msg.text || (pb && pb.title) || '';
     const payload = (msg.quick_reply && msg.quick_reply.payload) || (pb && pb.payload) || '';
+    const sys = isPage && payload.startsWith('WANY:') ? payload : '';
 
     const username = await api.profileName(uid);
 
@@ -318,27 +371,53 @@ for (const entry of body.entry || []) {
     out.push({ json: { kind: 'contact', account_id: accId, ig_user_id: uid, username, last_user_msg_at: new Date().toISOString() } });
     // Ketukan tombol dicatat bersama rule-nya supaya analitik per automasi menghitung tombol
     const tapRule = payload.startsWith('RULE:') ? allRules.find(r => String(r.id) === payload.slice(5)) || null : null;
-    log({ type: payload ? 'button_tap' : 'dm_in', rule: tapRule, uid, username, ref: mid, text });
+    const inType = refCode ? 'ref_in' : tapRule || (payload && !sys) ? 'button_tap' : sys ? 'menu_tap' : 'dm_in';
+    log({ type: inType, rule: tapRule, uid, username, ref: mid, text: refCode ? 'ref=' + refCode : text });
 
-    let rule = null;
+    // Admin sedang membalas manual: automasi Messenger diam sampai jeda habis
+    if (isPage && (paused[accId + ':' + uid] || 0) > Date.now()) {
+      log({ type: 'paused', status: 'skipped', uid, username, ref: mid, text: 'Automasi dijeda karena admin Page sedang membalas manual' });
+      continue;
+    }
+
+    let rule = null;  // automasi yang dipakai (null = balasan profil Messenger: sambutan / ice breaker / menu)
+    let label = '';   // nama di log untuk balasan profil Messenger
     let reply = '';
     let quick;
-    if (payload.startsWith('RULE:')) {
+    let linkRule = null; // rule yang tombol link-nya ditempel ke pesan ini
+    if (tapRule || payload.startsWith('RULE:')) {
       rule = tapRule;
       reply = rule ? rule.dm_content : '';
+      linkRule = rule;
+    } else if (refCode && rules.some(r => r.channel === 'ref' && norm(r.keywords) === refCode)) {
+      rule = rules.find(r => r.channel === 'ref' && norm(r.keywords) === refCode);
+      reply = rule.dm_message;
+      quick = buttonFor(rule);
+      linkRule = quick ? null : rule;
+    } else if (sys === 'WANY:start' || (refCode && !sys)) {
+      // Get Started tanpa link dikenal -> pesan selamat datang. Link m.me dengan ref tak dikenal di percakapan lama: diam
+      reply = sys === 'WANY:start' ? String(cfg.welcome || '') : '';
+      label = 'Pesan selamat datang';
+    } else if (sys) {
+      const item = sysItem(cfg, sys);
+      reply = item ? String(item.reply || '') : '';
+      label = item ? (item.q ? 'Ice breaker: ' + item.q : 'Menu: ' + (item.title || '')) : '';
     } else {
       rule = rules.find(r => r.channel === 'dm' && kwMatch(r, text)) || null;
       reply = rule ? rule.dm_message : '';
       quick = rule ? buttonFor(rule) : undefined;
+      linkRule = rule && !quick ? rule : null;
     }
-    if (!rule || !reply) continue;
-    if (!dmLeft()) { quotaLog({ what: 'DM', limit: plan.dm, rule, uid, username, ref: mid }); continue; }
+    if (!reply) continue;
+    const logRule = rule || { id: '', name: label };
+    if (!dmLeft()) { quotaLog({ what: 'DM', limit: plan.dm, rule: logRule, uid, username, ref: mid }); continue; }
 
-    const message = quick ? { text: wm(fill(reply, username)), quick_replies: quick } : { text: wm(fill(reply, username)) };
-    const r = await api.send({ id: uid }, message);
+    const body = wm(fill(reply, username));
+    const r = quick ? Object.assign(await api.send({ id: uid }, { text: body, quick_replies: quick }), { text: body })
+      : await sendContent({ id: uid }, body, linkRule);
     if (r.ok) countDm();
-    log({ type: 'dm_out', status: r.ok ? 'ok' : 'error', rule, uid, username, ref: mid, text: message.text, error: r.error });
-    if (r.ok && !payload) queueFollowup(rule, uid, username);
+    log({ type: 'dm_out', status: r.ok ? 'ok' : 'error', rule: logRule, uid, username, ref: mid, text: r.text, error: r.error });
+    if (r.ok && rule && !tapRule) queueFollowup(rule, uid, username);
   }
 }
 

@@ -7,7 +7,7 @@ import { Icon } from '../components/Icon'
 type Tab = 'events' | 'followups'
 const FILTERS: { id: string; label: string; match: (e: EventRow) => boolean }[] = [
   { id: 'all', label: 'Semua', match: () => true },
-  { id: 'in', label: 'Masuk', match: (e) => ['comment_in', 'dm_in', 'button_tap'].includes(e.type) },
+  { id: 'in', label: 'Masuk', match: (e) => ['comment_in', 'dm_in', 'button_tap', 'ref_in', 'menu_tap'].includes(e.type) },
   { id: 'out', label: 'Terkirim', match: (e) => ['comment_reply', 'private_reply', 'dm_out', 'ai_reply', 'followup', 'fb_hide', 'fb_like'].includes(e.type) },
   { id: 'error', label: 'Error', match: (e) => e.status === 'error' },
 ]

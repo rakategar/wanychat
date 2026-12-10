@@ -33,6 +33,7 @@ RULE_COLS = {
     "hide_comment": "boolean",  # rule TikTok: sembunyikan komentar yang cocok (spam)
     "ai_reply_all": "boolean",  # AI membalas semua komentar non-keyword (hanya spam/kasar yang dilewati)
     "like_comment": "boolean",  # rule Facebook: sukai komentar yang cocok
+    "dm_link_title": "string", "dm_link_url": "string",  # rule Facebook: tombol link (button template) di pesan berisi konten
 }
 ACCOUNT_COLS = {
     "ig_user_id": "string", "username": "string", "name": "string", "avatar": "string", "access_token": "string",
@@ -75,6 +76,7 @@ FB_COLS = {
     "page_id": "string", "name": "string", "avatar": "string", "category": "string", "access_token": "string",
     "token_error": "string", "owner_id": "string", "connected_at": "dateTime", "ai_enabled": "boolean", "ai_persona": "string",
     "scope": "string",
+    "messenger": "string",  # JSON profil Messenger: sapaan, pesan selamat datang, ice breaker, menu, jeda admin
 }
 # Posting multi-platform: posting (isi), target (satu baris per akun tujuan, diproses worker), media (file di bucket R2)
 POST_COLS = {"post_id": "string", "owner_id": "string", "user_id": "string", "kind": "string", "caption": "string", "media": "string",
@@ -310,10 +312,13 @@ def engine():
         dt_get("Baca Kredit", [660, 620], "credits", alwaysOutputData=True, executeOnce=True),
         dt_get("Baca Akun TikTok", [660, 780], "tt_accounts", alwaysOutputData=True, executeOnce=True),
         dt_get("Baca Halaman FB", [660, 940], "fb_pages", alwaysOutputData=True, executeOnce=True),
+        # Hanya kontak yang automasinya sedang dijeda (admin Page membalas manual); biasanya sedikit
+        dt_get("Baca Kontak Dijeda", [660, 1100], "contacts", filters=[("paused_until", "gt", "={{ $now.toISO() }}")],
+               alwaysOutputData=True, executeOnce=True),
         code_node("Proses Event", [880, 300], "engine_process.js"),
-        switch("Rute Aksi", [1100, 300], "kind", ["log", "contact", "followup", "ai", "usage", "credits", "inbox"]),
+        switch("Rute Aksi", [1100, 300], "kind", ["log", "contact", "followup", "ai", "usage", "credits", "inbox", "pause"]),
         # Paling bawah di kanvas -> dijalankan terakhir (executionOrder v1), setelah balasan AI terkirim
-        dt_write("Tandai Inbox", [1360, 1320], "inbox", "update", {"status": "={{ $json.status }}"},
+        dt_write("Tandai Inbox", [1360, 1480], "inbox", "update", {"status": "={{ $json.status }}"},
                  filters=[("key", "eq", "={{ $json.key }}")], executeOnce=True),
         credits_write("Simpan Kredit", [1360, 1160], "used", src="$json."),
         dt_write("Simpan Usage", [1360, 1000], "usage", "upsert", USAGE_VALUES, types=USAGE_COLS, filters=USAGE_FILTER),
@@ -321,6 +326,11 @@ def engine():
         dt_write("Simpan Kontak", [1360, 300], "contacts", "upsert",
                  {c: "={{ $json." + c + " }}" for c in ["account_id", "ig_user_id", "username", "last_user_msg_at"]},
                  types={"last_user_msg_at": "dateTime"},
+                 filters=[("account_id", "eq", "={{ $json.account_id }}"), ("ig_user_id", "eq", "={{ $json.ig_user_id }}")]),
+        # Jeda automasi Messenger per kontak; hanya kolom paused_until yang ditulis (jendela 24 jam tidak tersentuh)
+        dt_write("Jeda Kontak", [1360, 1320], "contacts", "upsert",
+                 {c: "={{ $json." + c + " }}" for c in ["account_id", "ig_user_id", "paused_until"]},
+                 types={"paused_until": "dateTime"},
                  filters=[("account_id", "eq", "={{ $json.account_id }}"), ("ig_user_id", "eq", "={{ $json.ig_user_id }}")]),
         dt_write("Jadwalkan Follow Up", [1360, 460], "followups", "insert",
                  {c: "={{ $json." + c + " }}" for c in ["account_id", "ig_user_id", "username", "rule_id", "due_at", "message", "status"]},
@@ -343,7 +353,7 @@ def engine():
     c = {}
     chain(c, "Webhook IG Verify", "Baca Settings Verify", "Cek Verify Token", "Balas Verify")
     chain(c, "Webhook IG Event", "Ambil Body Mentah", "Baca Settings", "Cek Tanda Tangan", "Catat Inbox", "Baca Akun", "Baca Rules", "Baca Billing",
-          "Baca Usage", "Baca Kredit", "Baca Akun TikTok", "Baca Halaman FB", "Proses Event", "Rute Aksi")
+          "Baca Usage", "Baca Kredit", "Baca Akun TikTok", "Baca Halaman FB", "Baca Kontak Dijeda", "Proses Event", "Rute Aksi")
     connect(c, "Rute Aksi", "Simpan Log", 0)
     connect(c, "Rute Aksi", "Simpan Kontak", 1)
     connect(c, "Rute Aksi", "Jadwalkan Follow Up", 2)
@@ -351,6 +361,7 @@ def engine():
     connect(c, "Rute Aksi", "Simpan Usage", 4)
     connect(c, "Rute Aksi", "Simpan Kredit", 5)
     connect(c, "Rute Aksi", "Tandai Inbox", 6)
+    connect(c, "Rute Aksi", "Jeda Kontak", 7)
     chain(c, "AI Jawab Komentar", "Kirim Balasan AI", "Simpan Log")
     connect(c, "DeepSeek Model", "AI Jawab Komentar", kind="ai_languageModel")
     return workflow("IgarEngine000001", "Wanychat · Engine", n, c)

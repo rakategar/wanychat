@@ -12,7 +12,7 @@ const events = $input.all().map(i => i.json)
   .sort((a, b) => a.t - b.t);
 
 const ok = (e) => e.status === 'ok' || !e.status;
-const SCORE = { comment_in: 1, private_reply: 2, dm_in: 2, button_tap: 3 };
+const SCORE = { comment_in: 1, private_reply: 2, dm_in: 2, button_tap: 3, ref_in: 2, menu_tap: 2 };
 
 // Tombol DM tidak membawa media_id: kaitkan ke postingan dari private reply terakhir ke orang yang sama
 const lastMedia = {};
@@ -80,6 +80,12 @@ for (const e of events) {
       leads[e.ig_user_id] && leads[e.ig_user_id].taps++;
       break;
     }
+    case 'ref_in':
+    case 'menu_tap':
+      // Buka link m.me / ketuk menu: interaksi lead, tidak dihitung sebagai "DM masuk"
+      day(e.t).leads.add(e.ig_user_id);
+      lead(e, lastMedia[e.ig_user_id]);
+      break;
     case 'dm_in':
       totals.dm_in++;
       day(e.t).leads.add(e.ig_user_id);
