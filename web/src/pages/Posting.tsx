@@ -393,22 +393,24 @@ function PostStatusView({ postId, me, reload }: { postId: string; me: Me; reload
   const toast = useToast()
   const [post, setPost] = useState<PostView | null>(null)
   const [err, setErr] = useState('')
+  const [fails, setFails] = useState(0)
   const [canceling, setCanceling] = useState(false)
   const started = useRef(Date.now())
   const autoRef = useRef<HTMLDivElement>(null)
   const wasActive = useRef(false)
 
-  const load = useCallback(() => postApi<{ post: PostView }>('post.get', { post_id: postId }).then((r) => { setPost(r.post); setErr('') }).catch((e) => setErr(e.message)), [postId])
+  const load = useCallback(() => postApi<{ post: PostView }>('post.get', { post_id: postId }).then((r) => { setPost(r.post); setErr('') }).catch((e) => { setErr(e.message); setFails((n) => n + 1) }), [postId])
   useEffect(() => { load() }, [load])
   const active = !!post && post.targets.some((t) => t.status === 'queued' || t.status === 'processing')
-  // Polling selama masih ada akun yang diproses: 5 detik, lalu 15 detik setelah 3 menit (worker jalan tiap 2 menit)
+  // Polling selama masih ada akun yang diproses: 5 detik, lalu 15 detik setelah 3 menit (worker jalan tiap menit).
+  // fails ikut dependensi supaya polling tetap jalan walau permintaan gagal
   useEffect(() => {
     if (!active) return
     wasActive.current = true
     const ms = Date.now() - started.current > 180000 ? 15000 : 5000
     const t = setTimeout(load, post?.status === 'scheduled' ? 60000 : ms)
     return () => clearTimeout(t)
-  }, [active, post, load])
+  }, [active, post, fails, load])
 
   const published = post ? post.targets.filter((t) => t.status === 'published') : []
   const finished = !!post && !active
@@ -455,7 +457,7 @@ function PostStatusView({ postId, me, reload }: { postId: string; me: Me; reload
                   {(t.status === 'queued' || t.status === 'processing') && <Spinner />}
                 </div>
                 {t.status === 'processing' && <div className="small muted">{t.platform === 'tiktok' ? 'TikTok sedang mengunduh & memoderasi…' : 'Instagram sedang memproses media…'}</div>}
-                {t.status === 'queued' && post.status !== 'scheduled' && <div className="small muted">Menunggu giliran (maks ±2 menit).</div>}
+                {t.status === 'queued' && post.status !== 'scheduled' && <div className="small muted">Menunggu giliran (maks ±1 menit).</div>}
                 {t.error && t.status !== 'canceled' && <div className="small err">{t.error}</div>}
                 {t.note && t.status === 'published' && <div className="small muted">{t.note}</div>}
               </div>

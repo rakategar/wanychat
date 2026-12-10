@@ -1001,9 +1001,9 @@ def posting():
         respond("Balas Update Target", [2680, 700], first_resp, executeOnce=True),
         tt_write("Simpan TikTok", [1800, 860], "$json.tt"),
 
-        # --- Worker antrean: tiap 2 menit, batas 100 detik -> putaran tidak pernah tumpang tindih
-        node("Setiap 2 Menit", "n8n-nodes-base.scheduleTrigger", 1.2, [0, 1200],
-             {"rule": {"interval": [{"field": "minutes", "minutesInterval": 2}]}}),
+        # --- Worker antrean: tiap 1 menit, batas 58 detik -> putaran tidak pernah tumpang tindih
+        node("Setiap Menit", "n8n-nodes-base.scheduleTrigger", 1.2, [0, 1200],
+             {"rule": {"interval": [{"field": "minutes", "minutesInterval": 1}]}}),
         dt_get("Baca Settings Worker", [220, 1200], "settings", alwaysOutputData=True, executeOnce=True),
         dt_get("Baca Target Aktif", [440, 1200], "post_targets", filters=[("status", "eq", "queued"), ("status", "eq", "processing")],
                match="any", alwaysOutputData=True, executeOnce=True),
@@ -1033,12 +1033,12 @@ def posting():
     chain(c, "Update Media", "Balas Update Media")
     chain(c, "Simpan Posting", "Pecah Target", "Simpan Target", "Pecah Media Posting", "Kunci Media", "Balas Posting")
     chain(c, "Pecah Update Target", "Update Target", "Pecah Media Retry", "Perpanjang Media", "Balas Update Target")
-    chain(c, "Setiap 2 Menit", "Baca Settings Worker", "Baca Target Aktif", "Baca Akun IG", "Baca Akun TikTok", "Baca Media Kedaluwarsa",
+    chain(c, "Setiap Menit", "Baca Settings Worker", "Baca Target Aktif", "Baca Akun IG", "Baca Akun TikTok", "Baca Media Kedaluwarsa",
           "Proses Antrean", "Rute Antrean")
     for i, t in enumerate(["Simpan Status Target", "Simpan Token TikTok", "Tandai Media Terhapus", "Simpan Log"]):
         connect(c, "Rute Antrean", t, i)
-    # Eksekusi sukses tidak disimpan (worker jalan 720x/hari); batas waktu < interval supaya tidak tumpang tindih
-    return workflow("WanyPosting00001", "Wanychat · Posting", n, c, saveDataSuccessExecution="none", executionTimeout=100)
+    # Eksekusi sukses tidak disimpan (worker jalan 1440x/hari); batas waktu < interval supaya tidak tumpang tindih
+    return workflow("WanyPosting00001", "Wanychat · Posting", n, c, saveDataSuccessExecution="none", executionTimeout=58)
 
 
 if __name__ == "__main__":

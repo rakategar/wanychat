@@ -1,4 +1,4 @@
-// Worker antrean posting (tiap 2 menit, batas waktu eksekusi 100 detik -> dua putaran tidak pernah tumpang tindih).
+// Worker antrean posting (tiap 1 menit, batas waktu eksekusi 58 detik -> dua putaran tidak pernah tumpang tindih).
 // Satu target = satu akun tujuan. Status: queued -> processing -> published | failed (canceled dari API).
 // Instagram: buat container (anak carousel dulu) -> tunggu FINISHED -> media_publish. Bila putaran sebelumnya terputus
 //   setelah publish, container berstatus PUBLISHED dan media dicari ulang (tidak dipublikasikan dua kali).
@@ -14,7 +14,9 @@ const G = 'https://graph.instagram.com/' + (settings.graph_version || 'v23.0');
 //#include lib_post.js
 
 const T0 = Date.now();
-const BUDGET_MS = 60000;     // tidak memulai target baru setelah 60 detik
+const BUDGET_MS = 25000;     // tidak memulai target baru setelah 25 detik
+const WAIT_END = T0 + 35000; // batas menunggu Instagram di tempat (sisa waktu untuk terbit + menyimpan hasil, timeout eksekusi 58 detik)
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const MAX_TARGETS = 12;
 const nowIso = () => new Date().toISOString();
 const out = [];
@@ -86,6 +88,13 @@ async function igStatus(id, token) {
   return r.ok ? { code: String(r.body.status_code || ''), status: String(r.body.status || '') } : { code: 'API_ERROR', err: r.err };
 }
 
+// Tunggu container siap di putaran yang sama (foto biasanya beberapa detik) supaya tidak menunggu putaran worker berikutnya
+async function igWait(id, token) {
+  let st = await igStatus(id, token);
+  while (st.code === 'IN_PROGRESS' && Date.now() + 3000 < WAIT_END) { await sleep(2500); st = await igStatus(id, token); }
+  return st;
+}
+
 async function igStep(t) {
   const a = igAcc[String(t.account_id)];
   if (!a || !a.access_token || groupOf(a) !== String(t.owner_id)) return failT(t, { error: 'Akun Instagram sudah dilepas dari Wanychat.', retryable: false }, 'account');
@@ -100,7 +109,9 @@ async function igStep(t) {
         if (!r.ok) return failT(t, igErrText(r.err), 'container');
         kids.push(String(r.body.id));
       }
-      return save(t, { status: 'processing', children: JSON.stringify(kids), container_id: '', started_at: nowIso(), next_at: nowIso() });
+      // Lanjut langsung ke tahap processing di putaran ini (anak -> carousel -> terbit)
+      t = Object.assign({}, t, { status: 'processing', children: JSON.stringify(kids), container_id: '', started_at: nowIso() });
+      return igProcess(t, a, true);
     }
     const params = t.kind === 'reels'
       ? { media_type: 'REELS', video_url: media[0].url, caption: t.caption, share_to_feed: opt.share_to_feed === false ? 'false' : 'true' }
@@ -108,30 +119,30 @@ async function igStep(t) {
     const r = await ig('POST', '/me/media', a.access_token, params);
     if (!r.ok) return failT(t, igErrText(r.err), 'container');
     const cid = String(r.body.id);
-    if (t.kind === 'image') {
-      // Foto biasanya langsung siap: langsung terbitkan dalam putaran yang sama
-      const st = await igStatus(cid, a.access_token);
-      if (st.code === 'FINISHED') return igPublish(Object.assign({}, t, { container_id: cid, started_at: nowIso() }), a, cid);
-    }
-    return save(t, { status: 'processing', container_id: cid, started_at: nowIso(), next_at: new Date(Date.now() + 60000).toISOString() });
+    return igProcess(Object.assign({}, t, { status: 'processing', container_id: cid, started_at: nowIso() }), a, true);
   }
+  return igProcess(t, a, false);
+}
 
-  // processing
+// fresh = target baru masuk processing di putaran ini: field status/children/started_at ikut disimpan bila belum selesai
+async function igProcess(t, a, fresh) {
+  const keep = fresh ? { status: 'processing', children: t.children || '', started_at: t.started_at } : {};
+  const later = (f) => save(t, Object.assign({}, keep, f, { tries: (Number(t.tries) || 0) + 1, next_at: new Date(Date.now() + 30000).toISOString() }));
   if (ageMin(t.started_at) > 30) return failT(t, { error: 'Instagram terlalu lama memproses media (lebih dari 30 menit).', retryable: true }, 'timeout');
   let cid = t.container_id;
   if (t.kind === 'carousel' && !cid) {
     const kids = parseJson(t.children, []);
     for (const k of kids) {
-      const st = await igStatus(k, a.access_token);
+      const st = await igWait(k, a.access_token);
       if (st.code === 'ERROR' || st.code === 'EXPIRED') return failT(t, { error: 'Instagram menolak salah satu media carousel: ' + (st.status || st.code), retryable: false }, 'container');
-      if (st.code !== 'FINISHED') return save(t, { tries: (Number(t.tries) || 0) + 1, next_at: new Date(Date.now() + 60000).toISOString() });
+      if (st.code !== 'FINISHED') return later({});
     }
     const r = await ig('POST', '/me/media', a.access_token, { media_type: 'CAROUSEL', children: kids.join(','), caption: t.caption });
     if (!r.ok) return failT(t, igErrText(r.err), 'container');
     cid = String(r.body.id);
     t = Object.assign({}, t, { container_id: cid });
   }
-  const st = await igStatus(cid, a.access_token);
+  const st = await igWait(cid, a.access_token);
   if (st.code === 'FINISHED') return igPublish(t, a, cid);
   if (st.code === 'PUBLISHED') return igRecover(t, a);
   if (st.code === 'ERROR') return failT(t, { error: 'Instagram gagal memproses media: ' + (st.status || 'ERROR') + '. Periksa format video (MP4 H.264, AAC, 23-60 FPS).', retryable: false }, 'container');
@@ -140,7 +151,7 @@ async function igStep(t) {
     const e = igErrText(st.err);
     if (e.auth) return failT(t, e, 'status');
   }
-  return save(t, { container_id: cid, tries: (Number(t.tries) || 0) + 1, next_at: new Date(Date.now() + 60000).toISOString() });
+  return later({ container_id: cid });
 }
 
 // ---------------------------------------------------------------- TikTok
