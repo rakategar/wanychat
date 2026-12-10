@@ -1,4 +1,4 @@
-// Kirim follow-up yang sudah jatuh tempo. Instagram hanya mengizinkan pesan biasa
+// Kirim follow-up yang sudah jatuh tempo (Instagram & Messenger Page Facebook). Keduanya hanya mengizinkan pesan biasa
 // jika user mengirim pesan / menekan tombol dalam 24 jam terakhir.
 //#include lib_plans.js
 const helpers = this.helpers;
@@ -8,16 +8,22 @@ const contacts = {};
 for (const it of $('Baca Kontak').all()) if (it.json.ig_user_id) contacts[it.json.account_id + ':' + it.json.ig_user_id] = it.json;
 const accounts = {};
 for (const it of $('Baca Akun').all()) if (it.json.ig_user_id) accounts[String(it.json.ig_user_id)] = it.json;
+// Page Facebook: account_id follow-up = page_id
+const pages = {};
+for (const it of $('Baca Halaman FB').all()) if (it.json && it.json.page_id) pages[String(it.json.page_id)] = it.json;
+const pageList = Object.values(pages);
 const G = 'https://graph.instagram.com/' + (settings.graph_version || 'v23.0');
+const GF = 'https://graph.facebook.com/' + (settings.fb_graph_version || settings.graph_version || 'v23.0');
 const plans = loadPlans(settings);
 const month = monthKey();
 const billingBy = latestBy($('Baca Billing').all().map(i => i.json), 'account_id');
 const usageRows = $('Baca Usage').all().map(i => i.json).filter(u => u.month === month);
 const usageBy = latestBy(usageRows, 'account_id');
 const accountList = Object.values(accounts);
+const socialList = accountList.concat(pageList); // TikTok tidak mengirim DM, jadi tidak memengaruhi kuota DM
 const usage = {};
 const groups = {}; // kuota DM dibagi bersama per langganan
-const groupOfId = (id) => { if (!groups[id]) groups[id] = groupUsage(usageRows, accountList, id); return groups[id]; };
+const groupOfId = (id) => { if (!groups[id]) groups[id] = groupUsage(usageRows, socialList, id); return groups[id]; };
 const useOf = (id) => {
   if (!usage[id]) {
     const r = usageBy[id] || {};
@@ -36,7 +42,8 @@ for (const item of $('Baca Follow Up Pending').all()) {
   if (!(due <= now)) continue;
 
   const c = contacts[f.account_id + ':' + f.ig_user_id];
-  const acc = accounts[String(f.account_id)];
+  const page = pages[String(f.account_id)];
+  const acc = page || accounts[String(f.account_id)];
   const lastMsg = c && c.last_user_msg_at ? new Date(c.last_user_msg_at).getTime() : 0;
   const windowOpen = lastMsg && now - lastMsg < DAY - 5 * 60000;
 
@@ -50,7 +57,7 @@ for (const item of $('Baca Follow Up Pending').all()) {
   const plan = effectivePlan(bill, plans, loadTrial(settings));
   const u = useOf(String(f.account_id));
   const gu = groupOfId(gid);
-  const inactive = !activeInGroup(acc, accountList, plan);
+  const inactive = page ? !fbActiveInGroup(page, pageList, plan) : !activeInGroup(acc, accountList, plan);
   if ((bill && isTrue(bill.suspended)) || inactive || !plan.followup || gu.dm >= Number(plan.dm || 0)) {
     out.push({ json: { kind: 'update', id: f.id, status: 'expired', sent_at: null, error: bill && isTrue(bill.suspended) ? 'akun dinonaktifkan'
       : inactive ? 'akun melebihi jumlah akun paket ' + plan.name : !plan.followup ? 'follow-up tidak termasuk paket ' + plan.name : 'kuota DM bulan ini habis' } });
@@ -69,9 +76,9 @@ for (const item of $('Baca Follow Up Pending').all()) {
   let error = '';
   try {
     const res = await helpers.httpRequest({
-      method: 'POST', url: G + '/' + acc.ig_user_id + '/messages',
+      method: 'POST', url: page ? GF + '/' + page.page_id + '/messages' : G + '/' + acc.ig_user_id + '/messages',
       qs: { access_token: acc.access_token },
-      body: { recipient: { id: f.ig_user_id }, message: { text } },
+      body: page ? { recipient: { id: f.ig_user_id }, message: { text }, messaging_type: 'RESPONSE' } : { recipient: { id: f.ig_user_id }, message: { text } },
       json: true, ignoreHttpStatusErrors: true, returnFullResponse: true, timeout: 20000,
     });
     const b = res.body || {};

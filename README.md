@@ -1,6 +1,6 @@
 # Wanychat
 
-Auto-DM and auto-reply for Instagram comments, plus TikTok comment automation (keyword reply, AI reply, spam hiding), ManyChat-style. Users sign up with email + password or Google, connect Instagram and/or TikTok through the official permission pages, write a keyword, and every commenter automatically gets a DM with a button, then the link, a follow-up, and AI replies.
+Auto-DM and auto-reply for Instagram comments, plus TikTok comment automation (keyword reply, AI reply, spam hiding) and Facebook Page comment → Messenger automation with moderation, ManyChat-style. Users sign up with email + password or Google, connect Instagram and/or TikTok through the official permission pages, write a keyword, and every commenter automatically gets a DM with a button, then the link, a follow-up, and AI replies.
 
 ```
 Browser/PWA ─▶ Vercel (web/, Vite+React)          https://wanychat.remot.in
@@ -9,14 +9,16 @@ Browser/PWA ─▶ Vercel (web/, Vite+React)          https://wanychat.remot.in
               │  /sa-api             ─rewrite─▶ n8n VPS (n8n.remot.in) /webhook/wany-sa      (Wanychat · Superadmin)
               │  /plans.json         ─rewrite─▶ n8n VPS (n8n.remot.in) /webhook/wany-plans   (Wanychat · Billing, CDN-cached)
               │  /webhook/wany-*     ─rewrite─▶ n8n VPS (n8n.remot.in) /webhook/wany-login|oauth (link IG), wany-google|google-cb,
-              │                                   wany-tiktok-start|tiktok-login (Wanychat · TikTok), wany-unsub, wany-doku
-Meta webhook ─────────────────────────────────▶ n8n VPS (n8n.remot.in) /webhook/wany-ig      (Wanychat · Engine, HMAC-verified)
+              │                                   wany-tiktok-start|tiktok-login (Wanychat · TikTok),
+              │                                   wany-fb-start|fb-cb (Wanychat · Facebook), wany-unsub, wany-doku
+Meta webhook ─────────────────────────────────▶ n8n VPS (n8n.remot.in) /webhook/wany-ig      (Wanychat · Engine, HMAC-verified; object instagram + page)
 DOKU ─────────▶ /webhook/wany-doku                                              (Wanychat · Billing)
-                                                n8n Scheduler: follow-ups every 30 min, token refresh at 03.00
+                                                n8n Scheduler: follow-ups every 30 min, token refresh + Facebook Page token check at 03.00
                                                 Billing: pending DOKU order check + downgrade at 04.00
 Data: n8n Data Tables wany_settings, wany_rules, wany_contacts, wany_events, wany_followups, wany_accounts, wany_sessions,
       wany_billing, wany_payments, wany_usage, wany_admin_sessions, wany_audit,
       wany_users (Wanychat accounts), wany_otp (email codes, hash only), wany_tt_accounts (TikTok),
+      wany_fb_pages (Facebook Pages),
       wany_posts, wany_post_targets, wany_media (multi-platform posting)
 Media: Cloudflare R2 bucket (S3 API). The browser uploads straight to the bucket with a signed PUT URL; IG/TikTok fetch from media_public_base
 Email: n8n "Send Email" nodes with SMTP credential "Wanychat SMTP" (Hostinger contact@remot.in): OTP, invoice, promo
@@ -37,6 +39,14 @@ The landing page makes no API calls. Every call is one n8n execution, so only pa
   - then an AI reply (DeepSeek, at most 10 per round).
   - Duplicates are prevented twice: by workflow static data and by `tt_reply`/`tt_hide`/`tt_ai_reply` log rows.
   - Unlinking a TikTok account deletes its rules and logs, so a later owner inherits nothing.
+- **Facebook Pages** (`Wanychat · Facebook` WanyFacebook0001 for OAuth, automation inside `Wanychat · Engine`):
+  - Connect: `wany-fb-start` (`code/fb_start.js`) → Facebook Login dialog (`fb_config_id` when set, else the scope list in `lib_fb.js`) → `wany-fb-cb` (`code/fb_callback.js`): long-lived user token → `/me/accounts` (Page tokens never expire) → every Page the user ticked is linked up to the plan's slots and subscribed (`feed,messages,messaging_postbacks`). Pages owned by another Wanychat group are skipped; `?warn=` says why.
+  - Rows: `wany_fb_pages` (one per Page, `owner_id = group_id`), session column `fb_page_id`. Rules/logs/contacts/follow-ups reuse the IG tables with `account_id = page_id` (`ig_user_id` holds the PSID).
+  - Plan `accounts` gives N Pages on top of N IG + N TikTok (`fbActiveInGroup`), quota shared via `groupUsage`.
+  - Engine (`engine_process.js`, `body.object === 'page'`): per comment → `hide_comment` rules first (`fb_hide`) → like (`like_comment`, `fb_like`) → public reply (`/{comment}/comments`) → private reply (`recipient.comment_id`, one per comment, 7 days) → follow-up → AI fallback. Button taps (`RULE:` quick replies) and contacts open the 24 h window. The Page's own comments and edits are ignored.
+  - Signature: accepted with `app_secret` or `fb_app_secret`. The scheduler checks each Page token daily (`sched_fb_check.js`) and fills `token_error` (panel shows "Hubungkan ulang").
+  - Unlinking a Page removes the webhook subscription and deletes its rules, logs, and follow-ups.
+  - Tests: `node n8n/dev/test_fb.mjs` (fake Graph API: engine, callback, follow-up, token check).
 - New users go through onboarding (`#/onboarding`: first channel or explore → for whom → heard from → plan, free allowed) before the panel.
 - Auth security: scrypt passwords, generic login errors, per-email (8) / per-IP (40) / global (600) attempts per 15 min, 6-digit OTP (10 min, 5 tries, 60 s resend throttle), password reset revokes all sessions, Origin check on every POST.
 
@@ -109,10 +119,19 @@ DeepSeek credential: create it in the n8n cloud UI (Credentials → DeepSeek), t
 
 ## Meta setup (app 4227152544202744 → Instagram → API setup with Instagram login)
 1. **Business login settings → OAuth redirect URI**: `https://wanychat.remot.in/webhook/wany-oauth`
-2. **Configure webhooks**: Callback URL `https://kinasih.app.n8n.cloud/webhook/wany-ig`, with Verify token = the `verify_token` row in `wany_settings`.
+2. **Configure webhooks**: Callback URL `https://wanychat.remot.in/webhook/wany-ig`, with Verify token = the `verify_token` row in `wany_settings`.
    Fields: `comments`, `messages`, `messaging_postbacks`.
 3. For Instagram accounts outside the app's roles to be able to log in, run App Review (Advanced Access) for
    `instagram_business_basic`, `instagram_business_manage_comments`, `instagram_business_manage_messages`.
+
+## Meta setup (Facebook Page / Messenger, same app 4227152544202744)
+1. Add the **Messenger** and **Facebook Login for Business** use cases. Valid OAuth redirect URI: `https://wanychat.remot.in/webhook/wany-fb-cb`.
+   Optional: create a Facebook Login for Business configuration (Pages + the permissions below) and put its ID in superadmin → Teknis → `fb_config_id`.
+2. Fill superadmin → Teknis → Facebook Page: `fb_app_id` (4227152544202744), `fb_app_secret` (App settings → Basic; the Instagram-login secret is different), `fb_graph_version` (optional).
+3. **Webhooks → object Page**: Callback URL `https://wanychat.remot.in/webhook/wany-ig` and the same verify token as Instagram. Fields: `feed`, `messages`, `messaging_postbacks`.
+4. App settings: Privacy policy `https://wanychat.remot.in/privacy.html`, data deletion instructions `https://wanychat.remot.in/privacy.html#hapus-data`.
+5. App Review (Advanced Access) + Business Verification for `pages_show_list`, `pages_manage_metadata`, `pages_read_engagement`, `pages_read_user_content`, `pages_manage_engagement`, `pages_messaging`, `business_management` (one screencast each). Until then only Pages of people with a role on the app can connect.
+6. Deploy: `python3 tables.py cloud` (adds `wany_fb_pages`, `sessions.fb_page_id`, `rules.like_comment`), then `TARGET=cloud python3 build.py && python3 deploy_cloud.py`.
 
 ## Superadmin (`https://wanychat.remot.in/#/admin`)
 - Users (plan, active period, suspend, force logout), subscription analytics, revenue/profit, AI token usage (estimate), plans & prices, technical settings (Meta, DOKU, AI, maintenance mode, announcement), password + 2FA (TOTP), audit log.

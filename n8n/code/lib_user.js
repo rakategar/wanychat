@@ -52,7 +52,7 @@ function newSession(userId, extra) {
   const token = userCrypto.randomBytes(32).toString('hex');
   return {
     cookie: 'wany_session=' + token + '; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=' + SESSION_DAYS * 86400,
-    session: Object.assign({ token: sha256(token), user_id: userId, ig_user_id: '', tt_open_id: '',
+    session: Object.assign({ token: sha256(token), user_id: userId, ig_user_id: '', tt_open_id: '', fb_page_id: '',
       expires_at: new Date(Date.now() + SESSION_DAYS * 86400000).toISOString() }, extra || {}),
   };
 }

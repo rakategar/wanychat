@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { api, connectUrl, switchAccount, type Account, type Billing, type Me, type Profile, type SocialAccount } from '../api'
+import { accountLabel, api, connectUrl, switchAccount, type Account, type Billing, type Me, type Profile, type SocialAccount } from '../api'
 import { Confirm, Field, Spinner, Switch, useToast } from '../components/ui'
 import { Icon } from '../components/Icon'
 import { InstallCard } from '../components/Install'
@@ -13,7 +13,7 @@ export default function SettingsPage({ me, reload, logout }: { me: Me; reload: (
       <div className="page-head">
         <div>
           <h1>Akun</h1>
-          <p>Profil akun Wanychat, akun Instagram & TikTok yang terhubung, dan gaya balasan AI.</p>
+          <p>Profil akun Wanychat, akun Instagram, TikTok & Page Facebook yang terhubung, dan gaya balasan AI.</p>
         </div>
       </div>
       <div className="grid two">
@@ -178,7 +178,7 @@ function Status({ ok, title, desc, action }: { ok: boolean | null; title: string
   )
 }
 
-// Akun sosial milik user: batas akun paket per platform (Instagram & TikTok masing-masing), tiap akun punya dasbor sendiri
+// Akun sosial milik user: batas akun paket per platform (Instagram, TikTok & Page Facebook masing-masing), tiap akun punya dasbor sendiri
 function LinkedAccounts({ me, reload }: { me: Me; reload: () => Promise<Me> }) {
   const toast = useToast()
   const [busy, setBusy] = useState('')
@@ -187,12 +187,13 @@ function LinkedAccounts({ me, reload }: { me: Me; reload: () => Promise<Me> }) {
   const limit = billing.accounts_limit
   const freeIg = Math.max(0, limit - accounts.filter((a) => a.type === 'instagram').length)
   const freeTt = Math.max(0, limit - accounts.filter((a) => a.type === 'tiktok').length)
+  const freeFb = Math.max(0, limit - accounts.filter((a) => a.type === 'facebook').length)
   return (
     <section className="card stack">
       <div>
         <h2 className="card-title">Akun sosial terhubung</h2>
         <p className="card-sub" style={{ margin: 0 }}>
-          Paket {billing.plan.name}: {limit} akun Instagram + {limit} akun TikTok{limit > 1 ? ', kuota DM & AI dipakai bersama' : ''}.{' '}
+          Paket {billing.plan.name}: {limit} akun Instagram + {limit} akun TikTok + {limit} Page Facebook{limit > 1 ? ', kuota DM & AI dipakai bersama' : ''}.{' '}
           {limit < 5 && <a href="#/billing">Butuh lebih banyak?</a>}
         </p>
       </div>
@@ -202,7 +203,7 @@ function LinkedAccounts({ me, reload }: { me: Me; reload: () => Promise<Me> }) {
           <div key={a.type + a.id} className="member-row">
             {a.avatar ? <img className="avatar" src={a.avatar} alt="" /> : <span className="avatar" />}
             <div>
-              <div className="ellipsis" style={{ fontWeight: 700 }}>@{a.username || a.id}</div>
+              <div className="ellipsis" style={{ fontWeight: 700 }}>{accountLabel(a)}</div>
               <div className="small muted">
                 <ChannelLogo type={a.type} size={14} /> {CHANNEL[a.type].label}{a.current ? ' · sedang dibuka' : ''}{!a.active ? ' · tidak aktif (melebihi paket)' : ''}
                 {a.token_refresh_error ? ' · perlu dihubungkan ulang' : ''}
@@ -217,21 +218,24 @@ function LinkedAccounts({ me, reload }: { me: Me; reload: () => Promise<Me> }) {
           </div>
         ))}
       </div>
-      {freeIg + freeTt > 0 ? (
+      {freeIg + freeTt + freeFb > 0 ? (
         <>
           <div className="row">
             {freeIg > 0 && <a className="btn ig-btn" href={connectUrl('instagram')}><ChannelLogo type="instagram" size={20} /> Tambah Instagram</a>}
             {freeTt > 0 && <a className="btn tt-btn" href={connectUrl('tiktok')}><ChannelLogo type="tiktok" size={20} /> Tambah TikTok</a>}
+            {freeFb > 0 && <a className="btn fb-btn" href={connectUrl('facebook')}><ChannelLogo type="facebook" size={20} /> Tambah Page Facebook</a>}
           </div>
-          <p className="hint" style={{ margin: 0 }}>Slot tersisa: {freeIg} Instagram, {freeTt} TikTok. Kamu akan diarahkan ke halaman izin resmi. Untuk menambah akun lain di aplikasi yang sama,
+          <p className="hint" style={{ margin: 0 }}>Slot tersisa: {freeIg} Instagram, {freeTt} TikTok, {freeFb} Page Facebook. Di Facebook kamu bisa mencentang beberapa Page sekaligus. Kamu akan diarahkan ke halaman izin resmi. Untuk menambah akun lain di aplikasi yang sama,
             keluar dulu dari akun yang sedang login di instagram.com / tiktok.com.</p>
         </>
-      ) : <p className="hint" style={{ margin: 0 }}>Semua slot Instagram & TikTok paket ini terpakai. <a href="#/billing">Naikkan paket</a> untuk menambah akun.</p>}
+      ) : <p className="hint" style={{ margin: 0 }}>Semua slot Instagram, TikTok & Page Facebook paket ini terpakai. <a href="#/billing">Naikkan paket</a> untuk menambah akun.</p>}
       {unlink && (
         <Confirm
-          title={`Lepas @${unlink.username || unlink.id}?`}
+          title={`Lepas ${accountLabel(unlink)}?`}
           body={<p style={{ margin: 0 }}>{unlink.type === 'tiktok'
             ? 'Izin akun TikTok ini dihapus dari Wanychat, dan semua automasi serta log aktivitasnya ikut dihapus permanen.'
+            : unlink.type === 'facebook'
+            ? 'Webhook Page ini dilepas dan izinnya dihapus dari Wanychat. Semua automasi, log aktivitas, dan follow-up Page ini ikut dihapus permanen.'
             : 'Automasi akun ini berhenti dan izinnya dihapus dari Wanychat. Automasi & log tetap tersimpan dan kembali aktif kalau akun dihubungkan lagi.'}</p>}
           confirmLabel="Lepas akun"
           onCancel={() => setUnlink(null)}
@@ -241,7 +245,7 @@ function LinkedAccounts({ me, reload }: { me: Me; reload: () => Promise<Me> }) {
             setBusy(target.id)
             try {
               await api('accounts.unlink', { type: target.type, id: target.id })
-              toast('@' + (target.username || target.id) + ' dilepas')
+              toast(accountLabel(target) + ' dilepas')
               await reload()
             } catch (e) { toast((e as Error).message, 'error') } finally { setBusy('') }
           }}

@@ -56,7 +56,7 @@ const kreator = [{ id: 1, account_id: GID, plan: 'kreator', period_end: future }
 function fixture({ rules = [rule(1)], accounts = [ttAcc()], ig = [], billing = [], usage = [], credits = [], logs = [], extraSettings = [] } = {}) {
   return {
     'Baca Settings': settings.concat(extraSettings), 'Baca Rules TikTok': rules, 'Baca Akun TikTok': accounts, 'Baca Akun IG': ig,
-    'Baca Billing': billing, 'Baca Usage': usage, 'Baca Kredit': credits, 'Baca Log TikTok': logs,
+    'Baca Billing': billing, 'Baca Usage': usage, 'Baca Kredit': credits, 'Baca Log TikTok': logs, 'Baca Halaman FB': [],
   }
 }
 

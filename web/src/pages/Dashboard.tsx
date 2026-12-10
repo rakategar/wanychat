@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { api, pendingTemplate, RULE_TEMPLATES, type Account, type Billing, type EventRow, type Me, type Profile, type Rule } from '../api'
+import { accountLabel, api, pendingTemplate, RULE_TEMPLATES, type Account, type Billing, type EventRow, type Me, type Profile, type Rule } from '../api'
 import { CHANNEL, ChannelLogo, ConnectButtons } from '../components/Connect'
 import type { Page } from '../App'
 import { EVENT_META, Loader, timeAgo } from '../components/ui'
@@ -23,17 +23,18 @@ function StartDashboard({ me, go, reload }: { me: Me; go: (p: Page) => void; rel
       <div className="page-wrap">
         <h2 className="hello">Halo, {(user.name || user.email).split(' ')[0]}</h2>
         <div className="hello-sub">{accounts.length ? `${accounts.length} akun terhubung` : 'Belum ada akun yang terhubung'}</div>
-        <div style={{ marginTop: 20 }}><TrialCard billing={billing} hasAccount={accounts.length > 0 || !!me.tiktok} onStarted={reload} /></div>
+        <div style={{ marginTop: 20 }}><TrialCard billing={billing} hasAccount={accounts.length > 0 || !!me.tiktok || !!me.facebook} onStarted={reload} /></div>
 
         <div className="section-head"><h2>Hubungkan akun pertamamu</h2></div>
         <section className="card" style={{ padding: 0, overflow: 'hidden' }}>
           <div className="connect-hero">
             <div className="stack" style={{ gap: 12 }}>
-              <h3 className="card-title" style={{ fontSize: 18, margin: 0 }}>Instagram dan TikTok, dari satu dasbor</h3>
+              <h3 className="card-title" style={{ fontSize: 18, margin: 0 }}>Instagram, TikTok, dan Facebook, dari satu dasbor</h3>
               <p className="muted" style={{ margin: 0 }}>Instagram: komentar jadi DM otomatis, tombol, dan balasan AI. TikTok: balas dan sembunyikan komentar video.
+                Page Facebook: komentar post jadi DM Messenger dan moderasi spam otomatis.
                 Kamu masuk lewat halaman izin resmi masing-masing; Wanychat tidak pernah melihat password-nya.</p>
               <ConnectButtons />
-              <p className="hint">Instagram harus akun Profesional (Kreator/Bisnis). Paket {billing.plan.name}: {billing.accounts_limit} Instagram + {billing.accounts_limit} TikTok.</p>
+              <p className="hint">Instagram harus akun Profesional (Kreator/Bisnis). Paket {billing.plan.name}: {billing.accounts_limit} Instagram + {billing.accounts_limit} TikTok + {billing.accounts_limit} Page Facebook.</p>
             </div>
             <img src="/lp/il/tiga-langkah.svg" alt="" className="connect-art" />
           </div>
@@ -45,8 +46,8 @@ function StartDashboard({ me, go, reload }: { me: Me; go: (p: Page) => void; rel
             {accounts.map((a) => (
               <div key={a.type + a.id} className="member-row">
                 {a.avatar ? <img className="avatar" src={a.avatar} alt="" /> : <span className="avatar" />}
-                <div><div className="ellipsis" style={{ fontWeight: 500 }}>@{a.username || a.id}</div><div className="small muted row" style={{ gap: 4 }}><ChannelLogo type={a.type} size={14} /> {CHANNEL[a.type].label}</div></div>
-                <button className="btn sm" onClick={() => go(a.type === 'tiktok' ? 'tiktok' : 'dashboard')}>Buka</button>
+                <div><div className="ellipsis" style={{ fontWeight: 500 }}>{accountLabel(a)}</div><div className="small muted row" style={{ gap: 4 }}><ChannelLogo type={a.type} size={14} /> {CHANNEL[a.type].label}</div></div>
+                <button className="btn sm" onClick={() => { if (a.type === 'facebook') window.location.hash = '/facebook'; else go(a.type === 'tiktok' ? 'tiktok' : 'dashboard') }}>Buka</button>
               </div>
             ))}
           </section>

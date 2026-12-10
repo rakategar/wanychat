@@ -22,7 +22,8 @@ export interface Rule {
   followup_message: string
   ai_fallback: boolean
   ai_context: string
-  hide_comment?: boolean // rule TikTok: sembunyikan komentar yang cocok
+  hide_comment?: boolean // rule TikTok / Facebook: sembunyikan komentar yang cocok
+  like_comment?: boolean // rule Facebook: Page menyukai komentar yang cocok
   ai_reply_all?: boolean // AI membalas semua komentar non-keyword, bukan hanya yang perlu
   createdAt?: string
   updatedAt?: string
@@ -72,7 +73,7 @@ export interface Account {
 // Akun Wanychat (login email/password atau Google); akun sosial terhubung ke sini
 export interface Onboarding {
   step?: 'channel' | 'about' | 'source' | 'plan' | 'done'
-  channel?: 'instagram' | 'tiktok' | 'explore'
+  channel?: 'instagram' | 'tiktok' | 'facebook' | 'explore'
   for_whom?: 'employer' | 'myself' | 'client'
   heard_from?: string[]
   done?: boolean
@@ -90,9 +91,9 @@ export interface User {
   marketing_opt_in: boolean
 }
 
-// Akun sosial (Instagram / TikTok) milik user; kuota paket dipakai bersama
+// Akun sosial (Instagram / TikTok / Page Facebook) milik user; kuota paket dipakai bersama
 export interface SocialAccount {
-  type: 'instagram' | 'tiktok'
+  type: 'instagram' | 'tiktok' | 'facebook'
   id: string
   username: string
   name: string
@@ -112,10 +113,23 @@ export interface TikTokAccount {
   token_refresh_error: string
 }
 
+// Page Facebook (Messenger) yang sedang dibuka
+export interface FacebookPage {
+  page_id: string
+  name: string
+  avatar: string
+  category: string
+  token_error: string
+  connected_at: string
+  ai_enabled: boolean
+  ai_persona: string
+}
+
 export interface Me {
   user: User
   account: Account | null
   tiktok: TikTokAccount | null
+  facebook?: FacebookPage | null
   accounts: SocialAccount[]
   billing: Billing
   announcement: string
@@ -159,6 +173,7 @@ export interface Billing {
   accounts_limit: number
   accounts_used: number
   tt_used: number
+  fb_used?: number
   group_inactive: boolean
   is_owner: boolean
   owner_username: string
@@ -231,8 +246,9 @@ export interface Payment {
 export const GOOGLE_URL = '/webhook/wany-google'
 export const IG_CONNECT_URL = '/webhook/wany-login'
 export const TT_CONNECT_URL = '/webhook/wany-tiktok-start'
+export const FB_CONNECT_URL = '/webhook/wany-fb-start'
 export const connectUrl = (type: SocialAccount['type'], from?: 'onboarding') =>
-  (type === 'tiktok' ? TT_CONNECT_URL : IG_CONNECT_URL) + (from ? '?from=' + from : '')
+  (type === 'tiktok' ? TT_CONNECT_URL : type === 'facebook' ? FB_CONNECT_URL : IG_CONNECT_URL) + (from ? '?from=' + from : '')
 
 export class ApiError extends Error {
   data?: Record<string, unknown>
@@ -276,10 +292,10 @@ async function post<T>(url: string, headers: Record<string, string>, action: str
   return data as T
 }
 
-// Kanal dasbor yang sedang dibuka (Instagram / TikTok), diingat per browser
+// Kanal dasbor yang sedang dibuka (Instagram / TikTok / Facebook), diingat per browser
 const CHAN = 'wany_channel'
 export const channelPref = {
-  get: (): SocialAccount['type'] | '' => { try { const v = localStorage.getItem(CHAN); return v === 'instagram' || v === 'tiktok' ? v : '' } catch { return '' } },
+  get: (): SocialAccount['type'] | '' => { try { const v = localStorage.getItem(CHAN); return v === 'instagram' || v === 'tiktok' || v === 'facebook' ? v : '' } catch { return '' } },
   set: (t: SocialAccount['type']) => { try { localStorage.setItem(CHAN, t) } catch { /* mode privat */ } },
 }
 
@@ -310,6 +326,19 @@ export const emptyTtRule = (): Rule => ({
   ai_context: '',
   hide_comment: false,
 })
+
+// Rule Page Facebook: komentar post -> balasan publik / private reply Messenger / sukai, atau sembunyikan (moderasi)
+export const emptyFbRule = (): Rule => ({
+  ...emptyRule(),
+  comment_replies: 'Sudah kami kirim ke inbox ya {nama}\nCek Messenger ya kak {nama}\nSiap kak, detailnya di inbox',
+  dm_message: 'Halo {nama}! Makasih sudah komen. Tekan tombol di bawah ya, nanti aku kirim detailnya.',
+  hide_comment: false,
+  like_comment: true,
+})
+
+// Nama tampilan akun sosial: Instagram/TikTok pakai @username, Page Facebook pakai nama Page
+export const accountLabel = (a: Pick<SocialAccount, 'type' | 'username' | 'id'>) =>
+  a.type === 'facebook' ? a.username || a.id : '@' + (a.username || a.id)
 
 export const emptyRule = (): Rule => ({
   name: '',
@@ -344,8 +373,18 @@ export const RULE_TEMPLATES: { id: string; title: string; desc: string; rule: Pa
     rule: { name: 'Tanya produk (AI)', keywords: 'ready, cod, ukuran, stok', ai_fallback: true, ai_context: 'Tulis info produkmu di sini: harga, ukuran, stok, ongkir, cara order.' },
   },
 ]
+// Template automasi Page Facebook (dasbor Facebook)
+export const FB_TEMPLATES: typeof RULE_TEMPLATES = [
+  RULE_TEMPLATES[0],
+  {
+    id: 'fb-spam', title: 'Sembunyikan spam', desc: 'Komentar berisi judi online, pinjol, atau promosi liar langsung disembunyikan dari publik.',
+    rule: { name: 'Sembunyikan spam', keywords: 'slot, judi, gacor, togel, pinjol, deposit, maxwin', hide_comment: true, like_comment: false, comment_replies: '', dm_message: '', dm_button_title: '' },
+  },
+  RULE_TEMPLATES[2],
+]
 const TPL = 'wany_tpl'
 export const pendingTemplate = {
   set: (id: string) => { try { sessionStorage.setItem(TPL, id) } catch { /* mode privat */ } },
-  take: () => { try { const v = sessionStorage.getItem(TPL); sessionStorage.removeItem(TPL); return RULE_TEMPLATES.find((t) => t.id === v) || null } catch { return null } },
+  // list: template kanal yang sedang dibuka (Instagram: RULE_TEMPLATES, Facebook: FB_TEMPLATES)
+  take: (list = RULE_TEMPLATES) => { try { const v = sessionStorage.getItem(TPL); sessionStorage.removeItem(TPL); return list.find((t) => t.id === v) || null } catch { return null } },
 }

@@ -211,6 +211,11 @@ const EDITABLE = {
   ai_topups: { ok: validTopups },
   google_client_id: { ok: (v) => v === '' || /^[\w-]+\.apps\.googleusercontent\.com$/.test(v) },
   google_client_secret: { secret: true, ok: (v) => /^[\w-]{10,100}$/.test(v) },
+  // Facebook Page (Messenger): Meta App ID + App Secret app yang sama (bisa beda dari Instagram App ID/Secret)
+  fb_app_id: { ok: (v) => v === '' || /^\d{5,20}$/.test(v) },
+  fb_app_secret: { secret: true, ok: (v) => /^[a-f0-9]{32}$/i.test(v) },
+  fb_config_id: { ok: (v) => v === '' || /^\d{5,25}$/.test(v) },
+  fb_graph_version: { ok: (v) => v === '' || /^v\d{1,2}\.\d$/.test(v) },
   tiktok_app_id: { ok: (v) => v === '' || /^\d{6,25}$/.test(v) },
   tiktok_secret: { secret: true, ok: (v) => /^[a-f0-9]{20,80}$/i.test(v) },
   mail_from: { ok: (v) => /^[^\s@<>"]+@[^\s@<>"]+\.[a-z]{2,}$/i.test(v) },

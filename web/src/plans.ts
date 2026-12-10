@@ -36,9 +36,21 @@ export const DEFAULT_TOPUPS: Topup[] = [
 export const rupiah = (n: number) => (n < 0 ? '−Rp ' : 'Rp ') + Math.abs(Math.round(n)).toLocaleString('id-ID')
 export const rupiahShort = (n: number) => (n === 0 ? 'Rp 0' : n % 1000 === 0 && n < 1_000_000 ? `Rp ${n / 1000}rb` : rupiah(n))
 export const fmt = (n: number) => Math.round(n).toLocaleString('id-ID')
+export const fmtEn = (n: number) => Math.round(n).toLocaleString('en-US')
 
-export function planFeatures(p: Plan): string[] {
+export function planFeatures(p: Plan, en = false): string[] {
   const accounts = p.accounts || 1
+  if (en) return [
+    `${accounts} Instagram + ${accounts} TikTok account${accounts > 1 ? 's' : ''}`,
+    p.rules ? `${p.rules} automations` : 'Unlimited automations',
+    `${fmtEn(p.dm)} automated DMs / month`,
+    'Comment replies + DMs + buttons',
+    ...(p.followup ? ['DM follow-ups'] : []),
+    p.ai ? `${fmtEn(p.ai)} AI replies / month` : 'AI replies via credit top-ups',
+    ...(p.persona ? ['AI persona that matches your brand'] : []),
+    ...(p.analytics ? ['Lead & post analytics dashboard'] : []),
+    ...(p.watermark ? ['DMs carry a "via Wanychat" tag'] : ['DMs without the Wanychat tag']),
+  ]
   return [
     accounts > 1 ? `${accounts} akun Instagram + ${accounts} akun TikTok` : '1 akun Instagram + 1 akun TikTok',
     p.rules ? `${p.rules} automasi` : 'Automasi tanpa batas',

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { api, emptyRule, pendingTemplate, type Account, type Billing, type Media, type Rule } from '../api'
+import { api, emptyFbRule, emptyRule, FB_TEMPLATES, pendingTemplate, RULE_TEMPLATES, type Account, type Billing, type Media, type Rule } from '../api'
 import { Confirm, Empty, Loader, Switch, useToast } from '../components/ui'
 import { Icon } from '../components/Icon'
 import RuleEditor from './RuleEditor'
@@ -7,11 +7,15 @@ import { NeedInstagram } from '../components/Connect'
 
 export default function Automations({ account, billing }: { account: Account | null; billing: Billing | null }) {
   if (!account) return <><div className="page-head"><div><h1>Automasi</h1><p>Keyword komentar & DM Instagram jadi balasan otomatis.</p></div></div><NeedInstagram what="Automasi komentar & DM" /></>
-  return <AutomationList account={account} billing={billing} />
+  return <AutomationList owner={account.username} billing={billing} />
 }
 
-function AutomationList({ account, billing }: { account: Account; billing: Billing | null }) {
+// Daftar automasi komentar; platform facebook = Page Facebook yang sedang dibuka (payload type: 'facebook')
+export function AutomationList({ owner, billing, platform = 'instagram' }: { owner: string; billing: Billing | null; platform?: 'instagram' | 'facebook' }) {
   const toast = useToast()
+  const fb = platform === 'facebook'
+  const scope = fb ? { type: 'facebook' } : {}
+  const blank = fb ? emptyFbRule : emptyRule
   const [rules, setRules] = useState<Rule[] | null>(null)
   const [media, setMedia] = useState<Media[] | null>(null)
   const [mediaError, setMediaError] = useState('')
@@ -19,30 +23,30 @@ function AutomationList({ account, billing }: { account: Account; billing: Billi
   const [deleting, setDeleting] = useState<Rule | null>(null)
 
   const load = useCallback(() => {
-    api<{ rules: Rule[] }>('rules.list')
+    api<{ rules: Rule[] }>('rules.list', scope)
       .then((r) => setRules(r.rules.sort((a, b) => (b.id || 0) - (a.id || 0))))
       .catch((e) => { setRules([]); toast(e.message, 'error') })
-  }, [toast])
+  }, [toast]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Template dari Beranda: buka editor sekali setelah daftar automasi termuat
   useEffect(() => {
     if (!rules) return
-    const t = pendingTemplate.take()
+    const t = pendingTemplate.take(fb ? FB_TEMPLATES : RULE_TEMPLATES)
     if (!t) return
     const lim = billing?.plan.rules || 0
     if (lim && rules.length >= lim) toast(`Paket ${billing?.plan.name} maksimal ${lim} automasi. Upgrade di menu Langganan.`, 'error')
-    else setEditing({ ...emptyRule(), ...t.rule })
+    else setEditing({ ...blank(), ...t.rule })
   }, [rules]) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     load()
-    api<{ media: Media[] }>('ig.media', { limit: 50 }).then((r) => setMedia(r.media)).catch((e) => { setMedia([]); setMediaError(e.message) })
+    api<{ media: Media[] }>(fb ? 'fb.posts' : 'ig.media', { limit: 50 }).then((r) => setMedia(r.media)).catch((e) => { setMedia([]); setMediaError(e.message) })
   }, [load])
 
   const toggle = async (rule: Rule, active: boolean) => {
     setRules((rs) => rs && rs.map((r) => (r.id === rule.id ? { ...r, active } : r)))
     try {
-      await api('rules.save', { rule: { ...rule, active } })
+      await api('rules.save', { ...scope, rule: { ...rule, active } })
       toast(active ? `"${rule.name}" aktif` : `"${rule.name}" dimatikan`)
     } catch (e) {
       toast((e as Error).message, 'error')
@@ -55,7 +59,7 @@ function AutomationList({ account, billing }: { account: Account; billing: Billi
     const r = deleting
     setDeleting(null)
     try {
-      await api('rules.delete', { id: r.id })
+      await api('rules.delete', { ...scope, id: r.id })
       toast(`"${r.name}" dihapus`)
       load()
     } catch (e) {
@@ -69,7 +73,8 @@ function AutomationList({ account, billing }: { account: Account; billing: Billi
         initial={editing}
         media={media}
         mediaError={mediaError}
-        username={account.username}
+        username={owner}
+        platform={platform}
         plan={billing?.plan || null}
         credits={billing?.credits || 0}
         onCancel={() => setEditing(null)}
@@ -81,14 +86,14 @@ function AutomationList({ account, billing }: { account: Account; billing: Billi
   const thumb = (id: string) => media?.find((m) => m.id === id)
   const limit = billing?.plan.rules || 0
   const full = !!limit && !!rules && rules.length >= limit
-  const create = () => (full ? toast(`Paket ${billing?.plan.name} maksimal ${limit} automasi. Upgrade di menu Langganan.`, 'error') : setEditing(emptyRule()))
+  const create = () => (full ? toast(`Paket ${billing?.plan.name} maksimal ${limit} automasi. Upgrade di menu Langganan.`, 'error') : setEditing(blank()))
 
   return (
     <>
       <div className="page-head">
         <div>
           <h1>Automasi</h1>
-          <p>Atur keyword pemicu, balasan komentar, DM, tombol, dan follow-up untuk tiap postingan.
+          <p>{fb ? 'Atur keyword pemicu, balasan komentar, DM Messenger, tombol, follow-up, dan moderasi untuk tiap post Page.' : 'Atur keyword pemicu, balasan komentar, DM, tombol, dan follow-up untuk tiap postingan.'}
             {limit > 0 && rules && <> <b>{rules.length}/{limit}</b> automasi terpakai.</>}</p>
         </div>
         <button className="btn primary" onClick={create}><Icon name="plus" size={16} /> Automasi baru</button>
@@ -109,7 +114,9 @@ function AutomationList({ account, billing }: { account: Account; billing: Billi
                 <div className="row between" style={{ flexWrap: 'nowrap', alignItems: 'flex-start' }}>
                   <div style={{ minWidth: 0 }}>
                     <div className="row" style={{ marginBottom: 6 }}>
-                      <span className={'badge ' + (r.channel === 'dm' ? 'blue' : 'pink')}>{r.channel === 'dm' ? 'DM' : 'Komentar'}</span>
+                      {r.hide_comment ? <span className="badge orange">Sembunyikan</span>
+                        : <span className={'badge ' + (r.channel === 'dm' ? 'blue' : 'pink')}>{r.channel === 'dm' ? 'DM' : 'Komentar'}</span>}
+                      {r.like_comment && <span className="badge pink">Suka</span>}
                       {r.dm_button_title && r.dm_content && <span className="badge yellow">Tombol</span>}
                       {r.followup_enabled && <span className="badge orange">Follow-up {r.followup_delay_min} mnt</span>}
                       {r.ai_fallback && <span className="badge green">AI</span>}
@@ -146,7 +153,7 @@ function AutomationList({ account, billing }: { account: Account; billing: Billi
                 )}
 
                 <p className="small muted" style={{ margin: 0, overflow: 'hidden', textOverflow: 'ellipsis', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical' }}>
-                  <Icon name="mail" size={14} /> {r.dm_message || '(tanpa DM)'}
+                  {r.hide_comment ? <><Icon name="eyeoff" size={14} /> Komentar yang cocok disembunyikan</> : <><Icon name="mail" size={14} /> {r.dm_message || '(tanpa DM)'}</>}
                 </p>
 
                 <div className="row" style={{ marginTop: 'auto' }}>

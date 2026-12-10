@@ -24,7 +24,8 @@ COLUMNS = {
               'post_ids': 'string', 'keywords': 'string', 'match_mode': 'string', 'comment_replies': 'string',
               'dm_message': 'string', 'dm_button_title': 'string', 'dm_content': 'string',
               'followup_enabled': 'boolean', 'followup_delay_min': 'number', 'followup_message': 'string',
-              'ai_fallback': 'boolean', 'ai_context': 'string', 'hide_comment': 'boolean', 'ai_reply_all': 'boolean'},
+              'ai_fallback': 'boolean', 'ai_context': 'string', 'hide_comment': 'boolean', 'ai_reply_all': 'boolean',
+              'like_comment': 'boolean'},
     'contacts': {'account_id': 'string', 'ig_user_id': 'string', 'username': 'string', 'last_user_msg_at': 'date'},
     'events': {'account_id': 'string', 'type': 'string', 'status': 'string', 'rule_id': 'string',
                'rule_name': 'string', 'ig_user_id': 'string', 'username': 'string', 'ref_id': 'string',
@@ -36,7 +37,7 @@ COLUMNS = {
                  'ai_enabled': 'boolean', 'ai_persona': 'string', 'connected_at': 'date', 'owner_id': 'string'},
     # sesi panel: user_id = akun Wanychat (email/Google); ig_user_id / tt_open_id = akun sosial yang sedang dibuka
     'sessions': {'token': 'string', 'ig_user_id': 'string', 'expires_at': 'date', 'user_id': 'string',
-                 'tt_open_id': 'string'},
+                 'tt_open_id': 'string', 'fb_page_id': 'string'},
     # akun Wanychat: identitas login, terpisah dari akun sosial. group_id = kunci billing/kuota/kredit
     'users': {'uid': 'string', 'email': 'string', 'email_verified': 'boolean', 'password_hash': 'string',
               'google_sub': 'string', 'name': 'string', 'avatar': 'string', 'group_id': 'string',
@@ -49,6 +50,11 @@ COLUMNS = {
                     'access_token': 'string', 'token_expires_at': 'date', 'refresh_token': 'string',
                     'refresh_expires_at': 'date', 'token_refresh_error': 'string', 'owner_id': 'string',
                     'connected_at': 'date', 'scope': 'string'},
+    # Page Facebook (Messenger); owner_id = group_id pemilik. Page token dari long-lived user token tidak kedaluwarsa,
+    # token_error terisi bila izin dicabut / token tidak valid (cek harian Scheduler)
+    'fb_pages': {'page_id': 'string', 'name': 'string', 'avatar': 'string', 'category': 'string', 'access_token': 'string',
+                 'token_error': 'string', 'owner_id': 'string', 'connected_at': 'date', 'ai_enabled': 'boolean',
+                 'ai_persona': 'string', 'scope': 'string'},
     # posting multi-platform: isi posting, target per akun tujuan (antrean worker), media di bucket R2
     'posts': {'post_id': 'string', 'owner_id': 'string', 'user_id': 'string', 'kind': 'string', 'caption': 'string', 'media': 'string',
               'options': 'string', 'scheduled_at': 'date', 'client_ref': 'string'},

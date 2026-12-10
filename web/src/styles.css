@@ -427,6 +427,8 @@ ol.steps { margin: 0; padding-left: 20px; display: flex; flex-direction: column;
 .ig-btn:hover:not(:disabled) { color: #fff; filter: brightness(.96); }
 .tt-btn { background: var(--n900); border-color: var(--n900); color: #fff; }
 .tt-btn:hover:not(:disabled) { background: #000; color: #fff; }
+.fb-btn { background: #0866ff; border-color: #0866ff; color: #fff; }
+.fb-btn:hover:not(:disabled) { background: #0057e0; border-color: #0057e0; color: #fff; }
 img.ch-logo { display: inline-block; vertical-align: middle; object-fit: contain; flex: none; }
 .btn img.ch-logo { background: #fff; border-radius: 5px; padding: 2px; box-sizing: content-box; }
 

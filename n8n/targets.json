@@ -52,7 +52,8 @@
       "WanyAuth00000001": "SVGsLYk51eSzLdDw",
       "WanyTikTok000001": "lMAXW7RYjo547imP",
       "WanyTikTokAuto01": "BogXCStl1JM4J0JN",
-      "WanyPosting00001": "LNn6n0bmw1PwW54b"
+      "WanyPosting00001": "LNn6n0bmw1PwW54b",
+      "WanyFacebook0001": "7jvBw2sHFgBtxYyj"
     },
     "tables": {
       "settings": "YMGfBdIgw7eOTcUb",
@@ -75,7 +76,8 @@
       "posts": "P6Z9OnQeadgViqzG",
       "post_targets": "2NpueH1Mo8jE48Fd",
       "media": "2tnvbXTDfIbID2F9",
-      "trials": "oROfMgJR3N9uKINw"
+      "trials": "oROfMgJR3N9uKINw",
+      "fb_pages": "SuaUk7HAJCan1QYL"
     },
     "smtp": {
       "id": "toHrI2BzMojBewnm",

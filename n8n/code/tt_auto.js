@@ -25,6 +25,8 @@ const plans = loadPlans(settings);
 const month = monthKey(NOW);
 const igAll = $('Baca Akun IG').all().map(i => i.json).filter(a => a && a.ig_user_id);
 const ttAll = $('Baca Akun TikTok').all().map(i => i.json).filter(a => a && a.open_id);
+// Page Facebook grup ikut kuota AI bersama
+const fbAll = $('Baca Halaman FB').all().map(i => i.json).filter(a => a && a.page_id);
 const billingBy = latestBy($('Baca Billing').all().map(i => i.json), 'account_id');
 const usageRows = $('Baca Usage').all().map(i => i.json).filter(u => u && u.month === month);
 const usageBy = latestBy(usageRows, 'account_id');
@@ -142,7 +144,7 @@ for (const { a } of queue) {
   }
 
   if (!groups[gid]) {
-    const t = groupUsage(usageRows, igAll.concat(ttAll), gid);
+    const t = groupUsage(usageRows, igAll.concat(ttAll, fbAll), gid);
     const c = creditBy[gid] || {};
     groups[gid] = { ai: t.ai, granted: Number(c.granted) || 0, used: Number(c.used) || 0, changed: false };
   }

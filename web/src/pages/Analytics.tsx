@@ -13,7 +13,8 @@ export default function AnalyticsPage({ account, billing, go }: { account: Accou
   return <AnalyticsView key={account.ig_user_id} billing={billing} go={go} />
 }
 
-function AnalyticsView({ billing, go }: { billing: Billing | null; go: (p: Page) => void }) {
+// type facebook = analitik Page Facebook yang sedang dibuka (post dari fb.posts)
+export function AnalyticsView({ billing, go, type }: { billing: Billing | null; go: (p: Page) => void; type?: 'facebook' }) {
   const toast = useToast()
   const allowed = !!billing?.plan.analytics
   const [range, setRange] = useState<Range>('30')
@@ -24,19 +25,19 @@ function AnalyticsView({ billing, go }: { billing: Billing | null; go: (p: Page)
   useEffect(() => {
     if (!allowed) return
     setLoading(true)
-    api<Analytics & { ok: boolean }>('analytics.get', { days: Number(range) })
+    api<Analytics & { ok: boolean }>('analytics.get', { type, days: Number(range) })
       .then(setData)
       .catch((e) => toast(e.message, 'error'))
       .finally(() => setLoading(false))
-  }, [allowed, range, toast])
+  }, [allowed, range, toast, type])
 
   // Thumbnail & caption postingan dari Instagram (sekali saja)
   useEffect(() => {
     if (!allowed) return
-    api<{ media: Media[] }>('ig.media', { limit: 50 })
+    api<{ media: Media[] }>(type === 'facebook' ? 'fb.posts' : 'ig.media', { limit: 50 })
       .then((r) => setMedia(Object.fromEntries(r.media.map((m) => [m.id, m]))))
       .catch(() => {})
-  }, [allowed])
+  }, [allowed, type])
 
   const head = (
     <div className="page-head">
@@ -72,12 +73,12 @@ function AnalyticsView({ billing, go }: { billing: Billing | null; go: (p: Page)
       {head}
       {!data || loading ? <Loader /> : data.events === 0
         ? <Empty art="/lp/il/analitik-lead.svg" title="Belum ada data">Analitik muncul setelah ada komentar atau DM yang diproses dalam {data.days} hari terakhir.</Empty>
-        : <Report data={data} media={media} />}
+        : <Report data={data} media={media} type={type} />}
     </>
   )
 }
 
-function Report({ data, media }: { data: Analytics; media: Record<string, Media> }) {
+function Report({ data, media, type }: { data: Analytics; media: Record<string, Media>; type?: 'facebook' }) {
   const t = data.totals
   const max = Math.max(1, ...data.funnel.map((f) => f.value))
   return (
@@ -168,7 +169,7 @@ function Report({ data, media }: { data: Analytics; media: Record<string, Media>
         </section>
       </div>
 
-      <Leads data={data} media={media} />
+      <Leads data={data} media={media} type={type} />
       {data.truncated && <p className="hint">Hanya 20.000 aktivitas terbaru yang dihitung.</p>}
       <p className="hint">Data dari log aktivitas. Menghapus log di menu Aktivitas juga menghapus data analitik.</p>
     </>
@@ -222,7 +223,7 @@ function Heat({ hours }: { hours: number[][] }) {
   )
 }
 
-function Leads({ data, media }: { data: Analytics; media: Record<string, Media> }) {
+function Leads({ data, media, type }: { data: Analytics; media: Record<string, Media>; type?: 'facebook' }) {
   const [all, setAll] = useState(false)
   const rows = all ? data.leads : data.leads.slice(0, 15)
   const csv = useMemo(() => {
@@ -255,7 +256,7 @@ function Leads({ data, media }: { data: Analytics; media: Record<string, Media> 
             <tbody>
               {rows.map((l) => (
                 <tr key={l.ig_user_id}>
-                  <td>{l.username ? <a href={`https://instagram.com/${l.username}`} target="_blank" rel="noreferrer">@{l.username}</a> : <span className="mono">{l.ig_user_id}</span>}</td>
+                  <td>{l.username ? (type === 'facebook' ? <b>{l.username}</b> : <a href={`https://instagram.com/${l.username}`} target="_blank" rel="noreferrer">@{l.username}</a>) : <span className="mono">{l.ig_user_id}</span>}</td>
                   <td><span className={'badge ' + (l.score >= 6 ? 'pink' : l.score >= 3 ? 'yellow' : '')}>{l.score}</span></td>
                   <td className="small">{l.comments} komentar · {l.taps} tombol · {l.dms_in} DM</td>
                   <td className="small" style={{ maxWidth: 280 }}>{l.last_text || '-'}</td>

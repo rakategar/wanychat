@@ -174,6 +174,7 @@ function OverviewTab({ guard, go }: { guard: Guard; go: (t: Tab) => void }) {
     [h.engine_enabled, 'Engine auto-reply', h.engine_enabled ? 'Berjalan' : 'Mode perawatan: semua balasan dihentikan'],
     [h.meta_app, 'Aplikasi Meta', h.meta_app ? 'App ID & App Secret terisi' : 'Isi di tab Teknis'],
     [h.google, 'Login Google', h.google ? 'Client ID & secret terisi' : 'Belum diisi: tombol "Lanjut dengan Google" nonaktif'],
+    [!!h.facebook, 'Facebook Page', h.facebook ? 'Meta App ID & secret terisi' : 'Belum diisi: hubungkan Facebook nonaktif'],
     [h.tiktok, 'Aplikasi TikTok', h.tiktok ? 'App ID & secret terisi' : 'Belum diisi: hubungkan TikTok nonaktif'],
     h.gateway === 'midtrans'
       ? [!!h.midtrans, 'Pembayaran: Midtrans', h.midtrans ? `Aktif (${h.midtrans})` : 'Server key untuk mode ini belum diisi: pembayaran nonaktif']
@@ -519,6 +520,12 @@ const GROUPS: { title: string; desc: string; fields: Def[] }[] = [
     { key: 'app_secret', label: 'Instagram App Secret', kind: 'secret', hint: 'Dipakai juga untuk memverifikasi tanda tangan webhook.' },
     { key: 'verify_token', label: 'Verify token webhook' },
     { key: 'graph_version', label: 'Versi Graph API', hint: 'mis. v23.0' },
+  ] },
+  { title: 'Facebook Page / Messenger', desc: 'App Meta yang sama: use case Messenger + Facebook Login for Business. Redirect URI: <public_url>/webhook/wany-fb-cb. Webhook objek Page memakai URL & verify token yang sama dengan Instagram.', fields: [
+    { key: 'fb_app_id', label: 'Meta App ID', hint: 'App ID di dasbor Meta (bukan Instagram App ID). Kosongkan untuk menyembunyikan koneksi Facebook.' },
+    { key: 'fb_app_secret', label: 'Meta App Secret', kind: 'secret', hint: 'Untuk login Facebook & tanda tangan webhook Page. Kosong = pakai Instagram App Secret.' },
+    { key: 'fb_config_id', label: 'Configuration ID (opsional)', hint: 'Facebook Login for Business → Configurations. Kosong = izin diminta lewat scope.' },
+    { key: 'fb_graph_version', label: 'Versi Graph API Facebook', hint: 'Kosong = sama dengan versi Instagram.' },
   ] },
   { title: 'Login Google', desc: 'Google Cloud Console → APIs & Services → Credentials → OAuth client ID (Web).', fields: [
     { key: 'google_client_id', label: 'Client ID', hint: '…apps.googleusercontent.com' },

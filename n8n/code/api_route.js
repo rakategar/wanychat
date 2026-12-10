@@ -1,5 +1,5 @@
 // Admin API panel: user dikenali dari cookie sesi (akun Wanychat email/Google), semua data dibatasi ke grup miliknya.
-// Satu akun Wanychat = satu grup langganan (users.group_id) berisi akun Instagram + TikTok. Billing, kuota, kredit AI milik grup.
+// Satu akun Wanychat = satu grup langganan (users.group_id) berisi akun Instagram + TikTok + Page Facebook. Billing, kuota, kredit AI milik grup.
 //#include lib_plans.js
 //#include lib_user.js
 //#include lib_trial.js
@@ -14,6 +14,7 @@ for (const it of $('Baca Settings').all()) if (it.json.key) settings[it.json.key
 const G = 'https://graph.instagram.com/' + (settings.graph_version || 'v23.0');
 const base = String(settings.public_url || '').replace(/\/$/, '');
 //#include lib_tiktok.js
+//#include lib_fb.js
 
 const session = $('Cari Sesi').first().json;
 const sessionValid = !!(session && session.token && session.user_id && (!session.expires_at || new Date(session.expires_at) > new Date()));
@@ -31,12 +32,14 @@ const igRows = user ? $('Baca Akun Grup').all().map(i => i.json).filter(a => a &
 const acc = igRows.find(a => String(a.ig_user_id) === String(session.ig_user_id)) || igRows[0] || null;
 const ttRows = user ? $('Baca TikTok Grup').all().map(i => i.json).filter(a => a && a.open_id && a.access_token && String(a.owner_id) === gid) : [];
 const tt = ttRows.find(a => String(a.open_id) === String(session.tt_open_id)) || ttRows[0] || null;
+const fbRows = user ? $('Baca Halaman FB Grup').all().map(i => i.json).filter(a => a && a.page_id && a.access_token && String(a.owner_id) === gid) : [];
+const fb = fbRows.find(a => String(a.page_id) === String(session.fb_page_id)) || fbRows[0] || null;
 
 const plans = loadPlans(settings);
 const month = monthKey();
 const members = groupMembers(igRows, gid);
 const billing = user ? latestBy($('Baca Billing Akun').all().map(i => i.json), 'account_id')[gid] || null : null;
-const usage = user ? groupUsage($('Baca Usage Akun').all().map(i => i.json).filter(u => u.month === month), members.concat(ttRows), gid) : { dm: 0, ai: 0 };
+const usage = user ? groupUsage($('Baca Usage Akun').all().map(i => i.json).filter(u => u.month === month), members.concat(ttRows, fbRows), gid) : { dm: 0, ai: 0 };
 const credit = user ? latestBy($('Baca Kredit').all().map(i => i.json), 'account_id')[gid] || {} : {};
 const credits = creditBalance(credit);
 const trialCfg = loadTrial(settings);
@@ -47,7 +50,9 @@ const topups = loadTopups(settings);
 const ruleRows = $('Baca Rules Akun').all().map(i => i.json).filter(r => r && r.id);
 const myRules = ruleRows.filter(r => acc && String(r.account_id) === String(acc.ig_user_id) && r.channel !== 'tiktok');
 const ttRules = ruleRows.filter(r => tt && String(r.account_id) === String(tt.open_id) && r.channel === 'tiktok');
+const fbRules = ruleRows.filter(r => fb && String(r.account_id) === String(fb.page_id) && r.channel !== 'tiktok');
 const isTt = p.type === 'tiktok';
+const isFb = p.type === 'facebook';
 const publicPlan = (x) => ({ id: x.id, name: x.name, price: Number(x.price) || 0, dm: Number(x.dm) || 0, ai: Number(x.ai) || 0, rules: Number(x.rules) || 0,
   followup: !!x.followup, persona: !!x.persona, accounts: Number(x.accounts) || 1, analytics: !!x.analytics, watermark: !!x.watermark, posts: Number(x.posts ?? 10) });
 const accountsLimit = Math.max(1, Number(plan.accounts) || 1);
@@ -61,7 +66,7 @@ const billingView = () => ({
   card_hint: billing ? billing.card_hint || '' : '',
   source: billing ? billing.source || '' : '',
   usage, month, rules_used: myRules.length,
-  credits, accounts_limit: accountsLimit, accounts_used: members.length, tt_used: ttRows.length,
+  credits, accounts_limit: accountsLimit, accounts_used: members.length, tt_used: ttRows.length, fb_used: fbRows.length,
   group_inactive: !!acc && !activeInGroup(acc, members, plan), is_owner: true, owner_username: '',
   trial: trialView(),
 });
@@ -77,7 +82,7 @@ function trialView() {
   };
 }
 // ID akun sosial grup saat ini, format "ig:<id>" / "tt:<open_id>" (kunci utama anti-farming trial)
-const groupSocial = () => members.map(a => socialKey('ig', a.ig_user_id)).concat(ttRows.map(t => socialKey('tt', t.open_id)));
+const groupSocial = () => members.map(a => socialKey('ig', a.ig_user_id)).concat(ttRows.map(t => socialKey('tt', t.open_id)), fbRows.map(f => socialKey('fb', f.page_id)));
 
 //#include lib_pay.js
 //#include lib_doku.js
@@ -126,10 +131,22 @@ const listAccounts = () => members.map((a, i) => ({
 })).concat(ttRows.map(a => Object.assign(ttPublic(a), {
   type: 'tiktok', id: String(a.open_id), name: a.display_name || '', current: !!tt && String(a.open_id) === String(tt.open_id),
   active: ttActiveInGroup(a, members, ttRows, plan),
+}))).concat(fbRows.map(a => ({
+  type: 'facebook', id: String(a.page_id), username: a.name || '', name: a.name || '', avatar: a.avatar || '',
+  current: !!fb && String(a.page_id) === String(fb.page_id), active: fbActiveInGroup(a, fbRows, plan), connected_at: a.connected_at || '',
+  token_refresh_error: a.token_error || '',
 })));
 // Sesi menunjuk akun yang sedang dibuka; disejajarkan bila akun lama sudah dilepas / belum dipilih
-const sessionStale = () => user && (String(session.ig_user_id || '') !== (acc ? String(acc.ig_user_id) : '') || String(session.tt_open_id || '') !== (tt ? String(tt.open_id) : ''));
-const switchSession = (response, ig, ttId) => reply('session_switch', response, { ig: ig || '', tt: ttId || '' });
+const sessionStale = () => user && (String(session.ig_user_id || '') !== (acc ? String(acc.ig_user_id) : '') || String(session.tt_open_id || '') !== (tt ? String(tt.open_id) : '')
+  || String(session.fb_page_id || '') !== (fb ? String(fb.page_id) : ''));
+// Sesi menyimpan akun yang sedang dibuka per platform; argumen yang tidak diubah memakai akun saat ini
+const switchSession = (response, ig, ttId, fbId) => reply('session_switch', response, {
+  ig: ig === undefined ? (acc ? String(acc.ig_user_id) : '') : ig || '',
+  tt: ttId === undefined ? (tt ? String(tt.open_id) : '') : ttId || '',
+  fb: fbId === undefined ? (fb ? String(fb.page_id) : '') : fbId || '' });
+const needFb = () => fail('Hubungkan Page Facebook dulu.', 409);
+const fbApi = (method, path, opts) => fbCall(helpers, method, path, fb.access_token, opts);
+const fbRespondErr = (r) => fail(fbTokenDead(r) ? 'Izin Facebook tidak berlaku lagi. Hubungkan ulang Page di menu Akun.' : 'Facebook: ' + r.error);
 const needIg = () => fail('Hubungkan akun Instagram dulu di menu Akun.', 409);
 const saveUser = (fields, response) => reply('user_update', response, { user: userRow(user, fields) });
 
@@ -175,6 +192,44 @@ function saveTtRule(r) {
     comment_replies: hide ? '' : replies.join('\n'), dm_message: '', dm_button_title: '', dm_content: '',
     followup_enabled: false, followup_delay_min: 60, followup_message: '',
     ai_fallback: ai, ai_context: ai ? String(r.ai_context || '').trim().slice(0, 4000) : '', ai_reply_all: ai && !!r.ai_reply_all, hide_comment: hide,
+    like_comment: false,
+  } }];
+}
+
+// Rule automasi komentar Page Facebook: keyword -> sukai / balas publik / private reply Messenger (+ tombol, follow-up),
+// atau sembunyikan komentar (moderasi), atau balasan AI bila tidak cocok
+function saveFbRule(r) {
+  if (!fb) return needFb();
+  if (!String(r.name || '').trim()) return fail('Nama automasi wajib diisi');
+  const match = ['contains', 'exact', 'any'].includes(r.match_mode) ? r.match_mode : 'contains';
+  const hide = !!r.hide_comment;
+  if (hide && match === 'any') return fail('Automasi sembunyikan komentar wajib memakai keyword (supaya tidak menyembunyikan semua komentar).');
+  if (match !== 'any' && !String(r.keywords || '').trim()) return fail('Isi minimal satu keyword, atau pilih "Semua"');
+  const rowId = Number(r.id) > 0 ? Number(r.id) : -1;
+  if (rowId > 0 && !fbRules.some(x => Number(x.id) === rowId)) return fail('Automasi tidak ditemukan', 404);
+  if (rowId < 0 && Number(plan.rules) > 0 && fbRules.length >= Number(plan.rules)) return fail('Paket ' + plan.name + ' maksimal ' + plan.rules + ' automasi per akun. Upgrade di menu Langganan.');
+  const like = !!r.like_comment;
+  const replies = hide ? '' : String(r.comment_replies || '').trim().slice(0, 3000);
+  const dm = hide ? '' : String(r.dm_message || '').trim().slice(0, 1000);
+  const ai = !hide && !!r.ai_fallback;
+  if (!hide && !replies && !dm && !ai && !like) return fail('Isi balasan komentar atau DM, nyalakan balasan AI / sukai komentar, atau pilih "Sembunyikan komentar".');
+  if (!hide && r.followup_enabled && !plan.followup) return fail('Follow-up tersedia mulai paket Kreator. Matikan follow-up atau upgrade.');
+  if (ai && !(Number(plan.ai) > 0) && !(credits > 0)) return fail('Balasan AI butuh paket Kreator ke atas atau kredit AI. Beli top-up di menu Langganan.');
+  // ID post Page Facebook = "<pageid>_<postid>"
+  const posts = String(r.post_ids || '*').split(/[,\s]+/).filter(x => x === '*' || /^\d{5,30}(_\d{5,30})?$/.test(x));
+  return [{ json: {
+    route: 'rules_save', account_id: String(fb.page_id), row_id: rowId,
+    name: String(r.name).trim().slice(0, 120), active: r.active !== false, channel: 'comment',
+    post_ids: posts.includes('*') || !posts.length ? '*' : posts.slice(0, 50).join(','),
+    keywords: String(r.keywords || '').trim().slice(0, 1000), match_mode: match,
+    comment_replies: replies, dm_message: dm,
+    dm_button_title: hide ? '' : String(r.dm_button_title || '').trim().slice(0, 20),
+    dm_content: hide ? '' : String(r.dm_content || '').trim().slice(0, 1000),
+    followup_enabled: !hide && !!r.followup_enabled && !!dm,
+    followup_delay_min: Math.max(1, Math.min(1380, Number(r.followup_delay_min) || 60)),
+    followup_message: hide ? '' : String(r.followup_message || '').trim().slice(0, 1000),
+    ai_fallback: ai, ai_context: ai ? String(r.ai_context || '').trim().slice(0, 4000) : '', ai_reply_all: ai && !!r.ai_reply_all,
+    hide_comment: hide, like_comment: !hide && like,
   } }];
 }
 
@@ -184,9 +239,9 @@ if (billing && isTrue(billing.suspended)) return reply('deny', { ok: false, erro
 
 switch (action) {
   case 'auth.me': {
-    const res = { ok: true, user: publicUser(user), account: acc ? publicAccount() : null, tiktok: tt ? ttPublic(tt) : null,
+    const res = { ok: true, user: publicUser(user), account: acc ? publicAccount() : null, tiktok: tt ? ttPublic(tt) : null, facebook: fb ? fbPublic(fb) : null,
       accounts: listAccounts(), billing: billingView(), announcement: settings.announcement || '' };
-    if (sessionStale()) return switchSession(res, acc && acc.ig_user_id, tt && tt.open_id);
+    if (sessionStale()) return switchSession(res);
     // Akun yang ditautkan selama trial ikut dicatat di ledger, jadi tidak bisa dipakai untuk trial berikutnya
     if (trialRow && billing && billing.status === 'trial') {
       const have = socialList(trialRow.social_ids);
@@ -219,7 +274,7 @@ switch (action) {
     const cur = readOnboarding(user);
     const pick = (v, list) => (list.includes(String(v)) ? String(v) : undefined);
     const next = Object.assign({}, cur, {
-      channel: pick(p.channel, ['instagram', 'tiktok', 'explore']) ?? cur.channel,
+      channel: pick(p.channel, ['instagram', 'tiktok', 'facebook', 'explore']) ?? cur.channel,
       for_whom: pick(p.for_whom, ['employer', 'myself', 'client']) ?? cur.for_whom,
       heard_from: Array.isArray(p.heard_from) ? p.heard_from.map(String).filter(x => /^[a-z_]{2,20}$/.test(x)).slice(0, 8) : cur.heard_from,
       step: pick(p.step, ['channel', 'about', 'source', 'plan', 'done']) ?? cur.step,
@@ -288,6 +343,17 @@ switch (action) {
     return reply('logout', { ok: true }, { token: session.token });
 
   case 'settings.save': {
+    if (isFb) {
+      if (!fb) return needFb();
+      const f = {};
+      if (typeof p.ai_enabled === 'boolean') f.ai_enabled = p.ai_enabled;
+      if (typeof p.ai_persona === 'string') {
+        if (p.ai_persona.trim() && p.ai_persona.trim() !== (fb.ai_persona || '') && !plan.persona) return fail('Persona AI sendiri tersedia mulai paket Pro');
+        f.ai_persona = p.ai_persona.trim().slice(0, 2000);
+      }
+      if (!Object.keys(f).length) return fail('Tidak ada yang diubah');
+      return reply('fb_update', { ok: true, page: fbPublic(fbRow(fb, f)) }, { fb: fbRow(fb, f) });
+    }
     if (!acc) return needIg();
     const fields = {};
     if (typeof p.ai_enabled === 'boolean') fields.ai_enabled = p.ai_enabled;
@@ -328,10 +394,11 @@ switch (action) {
   }
 
   case 'rules.list':
-    return reply('direct', { ok: true, rules: isTt ? ttRules : myRules });
+    return reply('direct', { ok: true, rules: isTt ? ttRules : isFb ? fbRules : myRules });
 
   case 'rules.save': {
     if (isTt) return saveTtRule(p.rule || {});
+    if (isFb) return saveFbRule(p.rule || {});
     if (!acc) return needIg();
     const r = p.rule || {};
     if (!String(r.name || '').trim()) return fail('Nama automasi wajib diisi');
@@ -363,7 +430,7 @@ switch (action) {
       ai_fallback: !!r.ai_fallback,
       ai_context: String(r.ai_context || '').trim().slice(0, 4000),
       ai_reply_all: !!r.ai_fallback && !!r.ai_reply_all,
-      hide_comment: false,
+      hide_comment: false, like_comment: false,
     } }];
   }
 
@@ -373,6 +440,10 @@ switch (action) {
       if (!tt) return fail('Hubungkan akun TikTok dulu.', 409);
       return reply('rules_delete', null, { row_id: Number(p.id), account_id: String(tt.open_id) });
     }
+    if (isFb) {
+      if (!fb) return needFb();
+      return reply('rules_delete', null, { row_id: Number(p.id), account_id: String(fb.page_id) });
+    }
     if (!acc) return needIg();
     return reply('rules_delete', null, { row_id: Number(p.id) });
 
@@ -380,21 +451,34 @@ switch (action) {
     return reply('direct', { ok: true, accounts: listAccounts(), limit: accountsLimit, plan: plan.name });
 
   case 'accounts.switch': {
-    // Pindah dasbor ke akun sosial lain milik user (sesi tetap; ig_user_id / tt_open_id sesi diganti)
+    // Pindah dasbor ke akun sosial lain milik user (sesi tetap; ig_user_id / tt_open_id / fb_page_id sesi diganti)
     const id = String(p.id || p.ig_user_id || '');
+    if (p.type === 'facebook') {
+      const f = fbRows.find(a => String(a.page_id) === id);
+      if (!f) return fail('Page Facebook tidak ditemukan', 404);
+      return switchSession({ ok: true }, undefined, undefined, f.page_id);
+    }
     if (p.type === 'tiktok') {
       const t = ttRows.find(a => String(a.open_id) === id);
       if (!t) return fail('Akun TikTok tidak ditemukan', 404);
-      return switchSession({ ok: true }, acc && acc.ig_user_id, t.open_id);
+      return switchSession({ ok: true }, undefined, t.open_id);
     }
     const target = members.find(a => String(a.ig_user_id) === id);
     if (!target) return fail('Akun Instagram tidak ditemukan', 404);
-    return switchSession({ ok: true }, target.ig_user_id, tt && tt.open_id);
+    return switchSession({ ok: true }, target.ig_user_id);
   }
 
   case 'accounts.unlink': {
     // Lepas akun sosial dari akun Wanychat: token dihapus (automasi berhenti), owner_id "unlinked" = bisa ditautkan lagi
     const id = String(p.id || p.ig_user_id || '');
+    if (p.type === 'facebook') {
+      const f = fbRows.find(a => String(a.page_id) === id);
+      if (!f) return fail('Page Facebook tidak ditemukan', 404);
+      // Berhenti menerima webhook Page ini; gagal tetap dilepas (izin bisa dicabut dari pengaturan Facebook)
+      await fbCall(helpers, 'DELETE', '/' + f.page_id + '/subscribed_apps', f.access_token, { timeout: 15000 });
+      // Rule, log & follow-up Page ini ikut dihapus: bila nanti ditautkan akun Wanychat lain, data pemilik lama tidak terbawa
+      return reply('fb_unlink', { ok: true }, { fb: fbRow(f, { owner_id: 'unlinked', access_token: '', token_error: '' }) });
+    }
     if (p.type === 'tiktok') {
       const t = ttRows.find(a => String(a.open_id) === id);
       if (!t) return fail('Akun TikTok tidak ditemukan', 404);
@@ -408,6 +492,44 @@ switch (action) {
       await helpers.httpRequest({ method: 'DELETE', url: G + '/me/subscribed_apps', qs: { access_token: target.access_token }, json: true, ignoreHttpStatusErrors: true, timeout: 15000 });
     } catch (e) { /* tetap dilepas */ }
     return reply('account_unlink', { ok: true }, { target: id });
+  }
+
+  case 'fb.status': {
+    // Status Page yang sedang dibuka + cek token & langganan webhook langsung ke Graph API
+    if (!fb) return reply('direct', { ok: true, connected: false, ready: fbReady() });
+    const me = await fbApi('GET', '/' + fb.page_id, { qs: { fields: 'id,name,category,followers_count,link,picture{url}' } });
+    const subs = me.ok ? await fbApi('GET', '/' + fb.page_id + '/subscribed_apps') : null;
+    const res = { ok: true, connected: true, ready: true, page: fbPublic(fb), profile: me.ok ? me.body : null,
+      error: me.ok ? '' : (fbTokenDead(me) ? 'Izin Facebook tidak berlaku lagi. Hubungkan ulang Page.' : me.error),
+      subscribed: subs && subs.ok ? (subs.body.data || []).length > 0 : null,
+      active: fbActiveInGroup(fb, fbRows, plan), rules_used: fbRules.length };
+    // Perbarui nama/foto & status token yang tersimpan bila berubah
+    const fields = me.ok ? { name: me.body.name || fb.name, category: me.body.category || fb.category,
+      avatar: (me.body.picture && me.body.picture.data && me.body.picture.data.url) || fb.avatar, token_error: '' }
+      : fbTokenDead(me) ? { token_error: 'Izin Facebook tidak berlaku lagi: ' + String(me.error).slice(0, 200) } : null;
+    if (fields && Object.keys(fields).some(k => String(fields[k] || '') !== String(fb[k] || ''))) {
+      res.page = fbPublic(fbRow(fb, fields));
+      return reply('fb_update', res, { fb: fbRow(fb, fields) });
+    }
+    return reply('direct', res);
+  }
+
+  case 'fb.posts': {
+    // Post Page untuk pemilih post automasi; bentuknya disamakan dengan media Instagram (ig.media)
+    if (!fb) return needFb();
+    const r = await fbApi('GET', '/' + fb.page_id + '/posts', { qs: {
+      fields: 'id,message,full_picture,permalink_url,created_time,status_type', limit: Math.min(Number(p.limit) || 30, 50) } });
+    if (!r.ok) return fbRespondErr(r);
+    return reply('direct', { ok: true, media: (r.body.data || []).map(x => ({
+      id: String(x.id), caption: x.message || '', media_type: x.full_picture ? 'IMAGE' : 'TEXT', media_url: x.full_picture || '',
+      thumbnail_url: x.full_picture || '', permalink: x.permalink_url || '', timestamp: x.created_time || '' })) });
+  }
+
+  case 'fb.subscribe': {
+    if (!fb) return needFb();
+    const r = await fbApi('POST', '/' + fb.page_id + '/subscribed_apps', { qs: { subscribed_fields: FB_SUB_FIELDS } });
+    if (!r.ok) return fbRespondErr(r);
+    return reply('direct', { ok: true });
   }
 
   case 'tiktok.status': {
@@ -453,23 +575,27 @@ switch (action) {
   }
 
   case 'analytics.get': {
-    if (!acc) return needIg();
+    if (isFb ? !fb : !acc) return isFb ? needFb() : needIg();
     if (!plan.analytics) return fail('Dasbor analitik tersedia di paket Bisnis. Upgrade di menu Langganan.', 403);
     const days = [7, 30, 90].includes(Number(p.days)) ? Number(p.days) : 30;
-    return reply('analytics', null, { days });
+    return reply('analytics', null, isFb ? { days, account_id: String(fb.page_id) } : { days });
   }
 
   case 'events.list':
+    if (isFb) return fb ? reply('events_list', null, { limit: Math.min(Number(p.limit) || 200, 500), account_id: String(fb.page_id) })
+      : reply('direct', { ok: true, events: [] });
     if (isTt) return tt ? reply('events_list', null, { limit: Math.min(Number(p.limit) || 200, 500), account_id: String(tt.open_id) })
       : reply('direct', { ok: true, events: [] });
     if (!acc) return reply('direct', { ok: true, events: [] });
     return reply('events_list', null, { limit: Math.min(Number(p.limit) || 200, 500) });
 
   case 'followups.list':
+    if (isFb) return fb ? reply('followups_list', null, { account_id: String(fb.page_id) }) : reply('direct', { ok: true, followups: [] });
     if (!acc) return reply('direct', { ok: true, followups: [] });
     return reply('followups_list', null);
 
   case 'logs.clear':
+    if (isFb) return fb ? reply('logs_clear', null, { account_id: String(fb.page_id) }) : reply('direct', { ok: true });
     if (isTt) return tt ? reply('logs_clear', null, { account_id: String(tt.open_id) }) : reply('direct', { ok: true });
     if (!acc) return reply('direct', { ok: true });
     return reply('logs_clear', null);

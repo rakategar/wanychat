@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Icon } from './Icon'
+import { L, setLang, useLang } from '../i18n'
 
 // Header & footer halaman publik (landing, kontak). Tanpa panggilan API.
 export const COMPANY = 'PT Remotin Cloud Infrastructure'
@@ -11,25 +12,25 @@ export const WEB_URL = 'https://remot.in'
 function Topbar() {
   const tile = (k: string) => (
     <span className="wct14__tile" key={k}>
-      <span className="wct14__badge">Coba</span>
-      <span className="wct14__text">FREE TRIAL <span className="wct14__days">14 HARI</span></span>
+      <span className="wct14__badge">{L('Coba', 'Try')}</span>
+      <span className="wct14__text">FREE TRIAL <span className="wct14__days">{L('14 HARI', '14 DAYS')}</span></span>
       <span className="wct14__spark">&#10022;</span>
     </span>
   )
   const group = (g: string) => <div className="wct14__group" key={g}>{['a', 'b', 'c'].map((k) => tile(g + k))}</div>
   return (
-    <aside className="wct14" aria-label="Promo Wanychat">
-      <span className="wct14__assist">Free trial 14 hari.</span>
-      <input type="checkbox" className="wct14__toggle" id="wct14-jeda" aria-label="Jeda animasi banner" />
+    <aside className="wct14" aria-label={L('Promo Wanychat', 'Wanychat promo')}>
+      <span className="wct14__assist">{L('Free trial 14 hari.', '14-day free trial.')}</span>
+      <input type="checkbox" className="wct14__toggle" id="wct14-jeda" aria-label={L('Jeda animasi banner', 'Pause banner animation')} />
       <div className="wct14__viewport" aria-hidden="true">
         <div className="wct14__rail">{group('1')}{group('2')}</div>
-        <span className="wct14__static">FREE TRIAL <span className="wct14__days">14 HARI</span></span>
+        <span className="wct14__static">FREE TRIAL <span className="wct14__days">{L('14 HARI', '14 DAYS')}</span></span>
       </div>
       <div className="wct14__controls">
-        <label className="wct14__pause" htmlFor="wct14-jeda" title="Jeda atau lanjutkan animasi" aria-hidden="true">
+        <label className="wct14__pause" htmlFor="wct14-jeda" title={L('Jeda atau lanjutkan animasi', 'Pause or resume animation')} aria-hidden="true">
           <span className="wct14__stop"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><rect x="5" y="4" width="4.5" height="16" rx="1" /><rect x="14.5" y="4" width="4.5" height="16" rx="1" /></svg></span><span className="wct14__play"><Icon name="play" size={14} /></span>
         </label>
-        <a className="wct14__cta" href="#/register">Mulai trial <Icon name="arrow" size={14} /></a>
+        <a className="wct14__cta" href="#/register">{L('Mulai trial', 'Start trial')} <Icon name="arrow" size={14} /></a>
       </div>
     </aside>
   )
@@ -69,20 +70,27 @@ export function SiteNav({ signedIn, home }: { signedIn: boolean; home?: boolean 
     return () => window.removeEventListener('hashchange', close)
   }, [open])
 
-  const links = [['Cara kerja', sec('cara-kerja')], ['Fitur', sec('fitur')], ['Harga', sec('harga')], ['FAQ', sec('faq')], ['Kontak', '#/kontak']]
+  const lang = useLang()
+  const links = [[L('Cara kerja', 'How it works'), sec('cara-kerja')], [L('Fitur', 'Features'), sec('fitur')], [L('Harga', 'Pricing'), sec('harga')], ['FAQ', sec('faq')], [L('Kontak', 'Contact'), '#/kontak']]
+  const langBtn = (
+    <button className="lp-lang" onClick={() => setLang(lang === 'id' ? 'en' : 'id')} aria-label={lang === 'id' ? 'Switch to English' : 'Ganti ke Bahasa Indonesia'} title={lang === 'id' ? 'English' : 'Bahasa Indonesia'}>
+      <span className={lang === 'id' ? 'on' : ''}>ID</span><span className={lang === 'en' ? 'on' : ''}>EN</span>
+    </button>
+  )
   return (
     <>
       <Topbar />
       <header className={'lp-nav' + (scrolled ? ' scrolled' : ' top')} data-theme={theme}>
-        <a href="/" className="lp-logo" aria-label="Wanychat, beranda"><img className="mk" src="/brand/wanychat.png" alt="" width="34" height="34" /><span className="wm">Wanychat</span></a>
-        <nav className="lp-links" aria-label="Navigasi halaman">
+        <a href="/" className="lp-logo" aria-label={L('Wanychat, beranda', 'Wanychat, home')}><img className="mk" src="/brand/wanychat.png" alt="" width="34" height="34" /><span className="wm">Wanychat</span></a>
+        <nav className="lp-links" aria-label={L('Navigasi halaman', 'Page navigation')}>
           {links.map(([t, h]) => <a key={t} href={h}>{t}</a>)}
         </nav>
         <div className="lp-actions">
+          {langBtn}
           {signedIn
-            ? <a className="pill ink sm" href="#/dashboard">Buka dasbor</a>
-            : <><a className="login" href="#/login">Masuk</a><a className="pill ink sm" href="#/register">Daftar gratis</a></>}
-          <button className="lp-burger" aria-label={open ? 'Tutup menu' : 'Buka menu'} aria-expanded={open} onClick={() => setOpen(!open)}>
+            ? <a className="pill ink sm" href="#/dashboard">{L('Buka dasbor', 'Open dashboard')}</a>
+            : <><a className="login" href="#/login">{L('Masuk', 'Log in')}</a><a className="pill ink sm" href="#/register">{L('Daftar gratis', 'Sign up free')}</a></>}
+          <button className="lp-burger" aria-label={open ? L('Tutup menu', 'Close menu') : L('Buka menu', 'Open menu')} aria-expanded={open} onClick={() => setOpen(!open)}>
             <Icon name={open ? 'x' : 'list'} size={20} />
           </button>
         </div>
@@ -90,7 +98,7 @@ export function SiteNav({ signedIn, home }: { signedIn: boolean; home?: boolean 
       {open && (
         <nav className="lp-sheet" aria-label="Menu">
           {links.map(([t, h]) => <a key={t} href={h} onClick={() => setOpen(false)}>{t}</a>)}
-          {!signedIn && <a href="#/login">Masuk</a>}
+          {!signedIn && <a href="#/login">{L('Masuk', 'Log in')}</a>}
         </nav>
       )}
     </>
@@ -102,39 +110,39 @@ export function SiteFooter({ signedIn = false }: { signedIn?: boolean }) {
     <footer className="lp-footer" data-nav="ink">
       <div className="lp-wrap">
         <a className="big-cta" href={signedIn ? '#/dashboard' : '#/register'}>
-          {signedIn ? 'Buka dasbor' : 'Mulai gratis sekarang'} <Icon name="arrow" size={22} />
+          {signedIn ? L('Buka dasbor', 'Open dashboard') : L('Mulai gratis sekarang', 'Start free now')} <Icon name="arrow" size={22} />
         </a>
         <div className="top" style={{ marginTop: 48 }}>
           <div>
             <div className="wm-lock"><img src="/brand/mascot-lime.png" alt="" width={64} height={64} /><span>Wanychat</span></div>
             <p className="copy">
-              © {new Date().getFullYear()} {COMPANY}. Wanychat adalah produk <a href={WEB_URL} target="_blank" rel="noopener">remot.in</a>.
-              <br />Tidak berafiliasi dengan Instagram, Meta, TikTok, atau ManyChat.
+              © {new Date().getFullYear()} {COMPANY}. {L('Wanychat adalah produk', 'Wanychat is a product of')} <a href={WEB_URL} target="_blank" rel="noopener">remot.in</a>.
+              <br />{L('Tidak berafiliasi dengan Instagram, Meta, TikTok, atau ManyChat.', 'Not affiliated with Instagram, Meta, TikTok, or ManyChat.')}
             </p>
           </div>
           <div className="fcols">
             <div>
-              <h4>Produk</h4>
-              <a href="/#cara-kerja">Cara kerja</a>
-              <a href="/#fitur">Fitur</a>
-              <a href="/#harga">Harga</a>
+              <h4>{L('Produk', 'Product')}</h4>
+              <a href="/#cara-kerja">{L('Cara kerja', 'How it works')}</a>
+              <a href="/#fitur">{L('Fitur', 'Features')}</a>
+              <a href="/#harga">{L('Harga', 'Pricing')}</a>
               <a href="/#faq">FAQ</a>
             </div>
             <div>
-              <h4>Bantuan</h4>
-              <a href="#/kontak">Kontak</a>
+              <h4>{L('Bantuan', 'Support')}</h4>
+              <a href="#/kontak">{L('Kontak', 'Contact')}</a>
               <a href={'mailto:' + CONTACT_EMAIL}>Email</a>
               <a href={IG_URL} target="_blank" rel="noopener noreferrer">Instagram</a>
             </div>
             <div>
               <h4>Legal</h4>
-              <a href="/privacy.html">Privasi</a>
-              <a href="/terms.html">Syarat</a>
+              <a href="/privacy.html">{L('Privasi', 'Privacy')}</a>
+              <a href="/terms.html">{L('Syarat', 'Terms')}</a>
               <a href={WEB_URL} target="_blank" rel="noopener">remot.in</a>
             </div>
           </div>
         </div>
-        <div className="legal"><span>Untuk penjual, kreator, dan UMKM Indonesia.</span><span>wanychat.remot.in</span></div>
+        <div className="legal"><span>{L('Untuk penjual, kreator, dan UMKM Indonesia.', 'For Indonesian sellers, creators, and small businesses.')}</span><span>wanychat.remot.in</span></div>
       </div>
     </footer>
   )

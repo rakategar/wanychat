@@ -1,8 +1,9 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
-import { api, ApiError, channelPref, switchAccount, type Me, type SocialAccount, type User } from './api'
+import { accountLabel, api, ApiError, channelPref, switchAccount, type Me, type SocialAccount, type User } from './api'
 import { Loader, scrollTop, Spinner, useToast } from './components/ui'
 import { Icon, type IconName } from './components/Icon'
 import { fmt } from './plans'
+import { useLang } from './i18n'
 import { CHANNEL, ChannelLogo } from './components/Connect'
 import Landing from './pages/Landing'
 import Contact from './pages/Contact'
@@ -16,6 +17,7 @@ import BillingPage from './pages/Billing'
 import SettingsPage from './pages/Settings'
 import AnalyticsPage from './pages/Analytics'
 import TikTokPage from './pages/TikTok'
+import FacebookPage from './pages/Facebook'
 import PostingPage from './pages/Posting'
 
 // Dasbor superadmin dimuat terpisah: tidak ikut terunduh oleh pengguna biasa
@@ -42,6 +44,12 @@ const CHANNEL_NAV: Record<Channel, NavItem[]> = {
     { id: 'posting', label: 'Posting', icon: 'send' },
     { id: 'activity', label: 'Aktivitas', icon: 'inbox' },
   ],
+  facebook: [
+    { id: 'dashboard', label: 'Beranda', icon: 'home' },
+    { id: 'automations', label: 'Automasi', icon: 'flow' },
+    { id: 'activity', label: 'Aktivitas', icon: 'inbox' },
+    { id: 'analytics', label: 'Analitik', icon: 'chart' },
+  ],
   none: [{ id: 'dashboard', label: 'Beranda', icon: 'home' }, { id: 'posting', label: 'Posting', icon: 'send' }],
 }
 const ACCOUNT_NAV: NavItem[] = [
@@ -55,14 +63,15 @@ const AUTH_MODES: AuthMode[] = ['login', 'register', 'verify', 'forgot', 'reset'
 // "#/dashboard" dst = panel, "#/admin" = dasbor superadmin
 const readHash = () => {
   let [path, query = ''] = window.location.hash.replace(/^#\/?/, '').split('?')
-  if (path === 'tiktok') {
-    channelPref.set('tiktok')
+  // #/tiktok & #/facebook: alamat pintas yang membuka dasbor kanal itu
+  if (path === 'tiktok' || path === 'facebook') {
+    channelPref.set(path)
     path = 'dashboard'
     window.history.replaceState(null, '', '#/dashboard' + (query ? '?' + query : ''))
   }
   return { path, params: new URLSearchParams(query) }
 }
-const KNOWN = new Set<string>([...PAGES, ...AUTH_MODES, 'onboarding', 'kontak'])
+const KNOWN = new Set<string>([...PAGES, ...AUTH_MODES, 'onboarding', 'kontak', 'facebook'])
 const isPanel = (path: string) => PAGES.includes(path as Page)
 const needsSession = (path: string) => isPanel(path) || path === 'onboarding'
 const pageFromHash = (): Page => {
@@ -95,6 +104,8 @@ function UserApp() {
   const meRef = useRef<Me | null>(null)
   const setMe = useCallback((m: Me | null) => { meRef.current = m; setMeState(m) }, [])
   const [route, setRoute] = useState(readHash)
+  // Ganti bahasa = render ulang halaman publik dari awal (teksnya dibaca saat render)
+  const lang = useLang()
   const [rail, setRail] = useRail()
   const [auth, setAuth] = useState<'checking' | 'out' | 'in'>(() => (needsSession(readHash().path) ? 'checking' : 'out'))
 
@@ -112,6 +123,11 @@ function UserApp() {
     if (params.get('error') && isPanel(path)) toast(params.get('error')!, 'error')
     if (params.get('linked') === 'instagram') channelPref.set('instagram')
     if (params.get('linked') === 'instagram') toast(params.get('claimed') === '1' ? 'Instagram terhubung. Automasi dan data lamanya ikut masuk.' : 'Instagram terhubung.')
+    if (params.get('linked') === 'facebook') {
+      channelPref.set('facebook')
+      const n = Number(params.get('pages') || 1)
+      toast(n > 1 ? `${n} Page Facebook terhubung.` : 'Page Facebook terhubung.')
+    }
     if (params.get('connected') === '1') toast(path === 'posting' ? 'Izin posting TikTok tersimpan.' : 'TikTok terhubung.')
     // ?post= di #/posting adalah alamat halaman status, bukan pesan sekali jalan
     if (isPanel(path) && params.size && !params.has('paid') && !params.has('plan') && !params.has('post')) window.history.replaceState(null, '', '#/' + path)
@@ -172,17 +188,18 @@ function UserApp() {
   const setUser = (u: User) => { if (meRef.current) setMe({ ...meRef.current, user: u }) }
 
   const { path, params } = route
-  if (path === 'kontak') return <Contact signedIn={!!me || hint.get()} />
+  if (path === 'kontak') return <Contact key={lang} signedIn={!!me || hint.get()} />
   if (AUTH_MODES.includes(path as AuthMode)) return <AuthPage mode={path as AuthMode} error={params.get('error') || ''} onSignedIn={signedIn} />
   // Hash route tak dikenal (#/xyz) = 404. Jangkar landing (#cara-kerja) tanpa "/" tetap ke landing.
-  if (path && window.location.hash.startsWith('#/') && !KNOWN.has(path)) return <NotFound signedIn={!!me || hint.get()} />
+  if (path && window.location.hash.startsWith('#/') && !KNOWN.has(path)) return <NotFound key={lang} signedIn={!!me || hint.get()} />
   if (auth === 'checking') return <Loader full />
-  if (auth === 'out' || !me || !needsSession(path)) return <Landing signedIn={!!me || hint.get()} />
+  if (auth === 'out' || !me || !needsSession(path)) return <Landing key={lang} signedIn={!!me || hint.get()} />
   if (path === 'onboarding') return <Onboarding key={params.get('step') || ''} me={me} onUser={setUser} onDone={(to) => { loadMe().catch(() => {}); window.location.hash = to }} />
 
   const { user, account, billing, accounts } = me
   const pref = channelPref.get()
-  const channel: Channel = pref === 'tiktok' && me.tiktok ? 'tiktok' : account ? 'instagram' : me.tiktok ? 'tiktok' : 'none'
+  const channel: Channel = pref === 'tiktok' && me.tiktok ? 'tiktok' : pref === 'facebook' && me.facebook ? 'facebook'
+    : account ? 'instagram' : me.tiktok ? 'tiktok' : me.facebook ? 'facebook' : 'none'
   const nav = CHANNEL_NAV[channel]
   const want = pageFromHash()
   // Halaman yang tidak ada di kanal ini (mis. Analitik saat membuka TikTok) jatuh ke dasbor kanal
@@ -232,7 +249,10 @@ function UserApp() {
         {channel === 'tiktok' && me.tiktok && ['dashboard', 'automations', 'comments', 'activity'].includes(page) && (
           <TikTokPage key={me.tiktok.open_id} view={page as 'dashboard'} tiktok={me.tiktok} accounts={accounts} billing={billing} go={go} />
         )}
-        {channel !== 'tiktok' && <>
+        {channel === 'facebook' && me.facebook && ['dashboard', 'automations', 'activity', 'analytics'].includes(page) && (
+          <FacebookPage key={me.facebook.page_id} view={page as 'dashboard'} page={me.facebook} accounts={accounts} billing={billing} go={go} />
+        )}
+        {channel !== 'tiktok' && channel !== 'facebook' && <>
           {page === 'dashboard' && <Dashboard me={me} go={go} reload={loadMe} />}
           {page === 'automations' && <Automations account={account} billing={billing} />}
           {page === 'activity' && <Activity account={account} />}
@@ -341,7 +361,7 @@ function MeMenu({ user, go, logout }: { user: User; go: (p: Page) => void; logou
   )
 }
 
-// Pemilih akun di atas menu (seperti ManyChat): akun yang sedang dibuka + daftar akun Instagram & TikTok
+// Pemilih akun di atas menu (seperti ManyChat): akun yang sedang dibuka + daftar akun Instagram, TikTok & Page Facebook
 function WorkspaceSwitcher({ accounts, channel, go, compact }: { accounts: SocialAccount[]; channel: Channel; go: (p: Page) => void; compact?: boolean }) {
   const toast = useToast()
   const [open, setOpen] = useState(false)
@@ -367,7 +387,7 @@ function WorkspaceSwitcher({ accounts, channel, go, compact }: { accounts: Socia
     setBusy(a.type + a.id)
     try { await switchAccount(a) } catch (e) { toast((e as Error).message, 'error'); setBusy('') }
   }
-  const groups = (['instagram', 'tiktok'] as const).map((t) => ({ t, list: accounts.filter((a) => a.type === t) })).filter((g) => g.list.length)
+  const groups = (['instagram', 'tiktok', 'facebook'] as const).map((t) => ({ t, list: accounts.filter((a) => a.type === t) })).filter((g) => g.list.length)
 
   return (
     <div className={'ws' + (compact ? ' compact' : '')} ref={ref}>
@@ -377,8 +397,8 @@ function WorkspaceSwitcher({ accounts, channel, go, compact }: { accounts: Socia
           {cur && <span className="ws-badge"><ChannelLogo type={cur.type} size={16} /></span>}
         </span>
         <span className="ws-text">
-          <b className="ellipsis">{cur ? '@' + (cur.username || cur.id) : 'Belum ada akun'}</b>
-          <span className="small muted ellipsis">{cur ? CHANNEL[cur.type].label + (cur.active ? '' : ' · tidak aktif') : 'Hubungkan Instagram/TikTok'}</span>
+          <b className="ellipsis">{cur ? accountLabel(cur) : 'Belum ada akun'}</b>
+          <span className="small muted ellipsis">{cur ? CHANNEL[cur.type].label + (cur.active ? '' : ' · tidak aktif') : 'Hubungkan Instagram, TikTok, atau Facebook'}</span>
         </span>
         <span aria-hidden className="ws-caret"><Icon name="down" size={14} /></span>
       </button>
@@ -392,7 +412,7 @@ function WorkspaceSwitcher({ accounts, channel, go, compact }: { accounts: Socia
                 return (
                   <button key={a.id} role="menuitem" className={'ws-item' + (on ? ' on' : '')} disabled={!!busy} onClick={() => pick(a)}>
                     {a.avatar ? <img className="avatar" src={a.avatar} alt="" /> : <span className="avatar" />}
-                    <span className="ellipsis">@{a.username || a.id}</span>
+                    <span className="ellipsis">{accountLabel(a)}</span>
                     {busy === a.type + a.id ? <Spinner /> : on ? <span aria-label="sedang dibuka" style={{ display: "grid" }}><Icon name="check" size={16} /></span> : !a.active ? <span className="badge orange">nonaktif</span> : null}
                   </button>
                 )

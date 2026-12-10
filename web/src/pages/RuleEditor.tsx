@@ -11,11 +11,14 @@ interface Props {
   username: string
   plan: Plan | null
   credits?: number
+  // facebook = automasi komentar Page (Messenger): hanya komentar, plus sukai / sembunyikan komentar
+  platform?: 'instagram' | 'facebook'
   onCancel: () => void
   onSaved: () => void
 }
 
-export default function RuleEditor({ initial, media, mediaError, username, plan, credits = 0, onCancel, onSaved }: Props) {
+export default function RuleEditor({ initial, media, mediaError, username, plan, credits = 0, platform = 'instagram', onCancel, onSaved }: Props) {
+  const fb = platform === 'facebook'
   const toast = useToast()
   const [r, setR] = useState<Rule>(initial)
   const [busy, setBusy] = useState(false)
@@ -33,10 +36,11 @@ export default function RuleEditor({ initial, media, mediaError, username, plan,
   const save = async () => {
     setError('')
     if (r.channel === 'comment' && !allPosts && selected.length === 0) return setError('Pilih minimal satu post, atau pilih "Semua post".')
-    if (r.dm_button_title && !r.dm_content) return setError('Isi "Pesan setelah tombol ditekan" atau kosongkan judul tombol.')
+    if (!hide && r.dm_button_title && !r.dm_content) return setError('Isi "Pesan setelah tombol ditekan" atau kosongkan judul tombol.')
+    if (hide && r.match_mode === 'any') return setError('Automasi sembunyikan komentar wajib memakai keyword.')
     setBusy(true)
     try {
-      await api('rules.save', { rule: { ...r, post_ids: allPosts ? '*' : selected.join(',') } })
+      await api('rules.save', { ...(fb ? { type: 'facebook' } : {}), rule: { ...r, post_ids: allPosts ? '*' : selected.join(',') } })
       toast(`Automasi "${r.name}" tersimpan`)
       onSaved()
     } catch (e) {
@@ -46,8 +50,11 @@ export default function RuleEditor({ initial, media, mediaError, username, plan,
     }
   }
 
+  const hide = fb && !!r.hide_comment
   const variants = r.comment_replies.split('\n').map((s) => s.trim()).filter(Boolean)
-  const sample = (tpl: string) => tpl.replace(/\{username\}/gi, '@pembeli').replace(/\{nama\}/gi, 'pembeli')
+  // Facebook tidak punya @handle: {username} & {nama} = nama profil
+  const who = fb ? 'Budi' : '@pembeli'
+  const sample = (tpl: string) => tpl.replace(/\{username\}/gi, who).replace(/\{nama\}/gi, fb ? 'Budi' : 'pembeli')
   const firstKeyword = r.keywords.split(',')[0]?.trim() || 'info'
   const canFollowup = !plan || plan.followup
   const canAi = !plan || plan.ai > 0 || credits > 0
@@ -76,18 +83,28 @@ export default function RuleEditor({ initial, media, mediaError, username, plan,
             <Field label="Nama automasi" htmlFor="name">
               <input id="name" className="input" value={r.name} onChange={(e) => set('name', e.target.value)} placeholder="mis. Promo kelas, kirim link" />
             </Field>
-            <Field label="Dipicu oleh">
-              <Segmented
-                value={r.channel}
-                onChange={(v) => set('channel', v)}
-                options={[{ value: 'comment', label: 'Komentar post' }, { value: 'dm', label: 'DM masuk' }]}
-              />
-            </Field>
+            {fb ? (
+              <Field label="Tindakan" hint={hide ? 'Komentar yang cocok disembunyikan dari publik (penulis & temannya tetap bisa melihat) dan tidak dibalas.' : 'Komentar yang cocok dibalas, di-DM lewat Messenger, dan bisa disukai Page.'}>
+                <Segmented<'reply' | 'hide'>
+                  value={hide ? 'hide' : 'reply'}
+                  onChange={(v) => setR((x) => ({ ...x, hide_comment: v === 'hide', match_mode: v === 'hide' && x.match_mode === 'any' ? 'contains' : x.match_mode }))}
+                  options={[{ value: 'reply', label: 'Balas & kirim DM' }, { value: 'hide', label: 'Sembunyikan komentar' }]}
+                />
+              </Field>
+            ) : (
+              <Field label="Dipicu oleh">
+                <Segmented
+                  value={r.channel}
+                  onChange={(v) => set('channel', v)}
+                  options={[{ value: 'comment', label: 'Komentar post' }, { value: 'dm', label: 'DM masuk' }]}
+                />
+              </Field>
+            )}
             <Field label="Cocokkan" hint={r.match_mode === 'any' ? 'Setiap komentar/DM akan dibalas.' : r.match_mode === 'exact' ? 'Hanya jika isinya persis sama dengan keyword (tidak peka huruf besar/kecil).' : 'Jika mengandung salah satu keyword (tidak peka huruf besar/kecil).'}>
               <Segmented<MatchMode>
                 value={r.match_mode}
                 onChange={(v) => set('match_mode', v)}
-                options={[{ value: 'contains', label: 'Mengandung keyword' }, { value: 'exact', label: 'Sama persis' }, { value: 'any', label: 'Semua' }]}
+                options={[{ value: 'contains', label: 'Mengandung keyword' }, { value: 'exact', label: 'Sama persis' }, ...(hide ? [] : [{ value: 'any' as MatchMode, label: 'Semua' }])]}
               />
             </Field>
             {r.match_mode !== 'any' && (
@@ -122,16 +139,30 @@ export default function RuleEditor({ initial, media, mediaError, username, plan,
             </Section>
           )}
 
-          {r.channel === 'comment' && (
+          {hide && (
+            <div className="callout yellow small">
+              <b>Moderasi.</b> Cocok untuk spam, promosi judi/pinjol, atau kata kasar. Komentar disembunyikan, bukan dihapus,
+              jadi tetap bisa ditampilkan lagi dari Facebook.
+            </div>
+          )}
+
+          {r.channel === 'comment' && !hide && (
             <Section n={3} title="Balas komentar (publik)">
-              <Field label="Variasi balasan" hint="Satu balasan per baris; dipilih acak supaya tidak terlihat seperti bot. Kosongkan jika tidak ingin membalas di kolom komentar. Pakai {username} untuk mention.">
+              <Field label="Variasi balasan" hint={'Satu balasan per baris; dipilih acak supaya tidak terlihat seperti bot. Kosongkan jika tidak ingin membalas di kolom komentar. ' + (fb ? '{nama} = nama profil yang komentar.' : 'Pakai {username} untuk mention.')}>
                 <textarea className="input" rows={4} value={r.comment_replies} onChange={(e) => set('comment_replies', e.target.value)} />
               </Field>
+              {fb && (
+                <label className="check" style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                  <input type="checkbox" checked={!!r.like_comment} onChange={(e) => set('like_comment', e.target.checked)} />
+                  <span>Sukai komentar ini atas nama Page (tanda komentar sudah ditanggapi).</span>
+                </label>
+              )}
             </Section>
           )}
 
+          {!hide && <>
           <Section n={r.channel === 'comment' ? 4 : 2} title={r.channel === 'comment' ? 'DM pertama (private reply)' : 'Balasan DM'}>
-            <Field label="Pesan" hint={r.channel === 'comment' ? 'Terkirim ke siapa pun yang komentar, walau belum pernah DM. Hanya 1 pesan per komentar. {nama} = username.' : '{nama} = username pengirim.'}>
+            <Field label="Pesan" hint={r.channel === 'comment' ? `Terkirim ke siapa pun yang komentar, walau belum pernah ${fb ? 'chat di Messenger' : 'DM'}. Hanya 1 pesan per komentar. {nama} = ${fb ? 'nama profil' : 'username'}.` : '{nama} = username pengirim.'}>
               <textarea className="input" rows={3} value={r.dm_message} onChange={(e) => set('dm_message', e.target.value)} />
             </Field>
             <div className="grid two" style={{ gap: 14 }}>
@@ -145,8 +176,8 @@ export default function RuleEditor({ initial, media, mediaError, username, plan,
               </Field>
             )}
             <div className="callout yellow small">
-              <b>Kenapa pakai tombol?</b> Instagram hanya mengizinkan 1 DM ke orang yang komentar. Begitu dia menekan tombol,
-              percakapan terbuka dan sistem boleh mengirim link + follow-up. Jika Instagram menolak tombol, link langsung digabung ke DM pertama.
+              <b>Kenapa pakai tombol?</b> {fb ? 'Messenger' : 'Instagram'} hanya mengizinkan 1 DM ke orang yang komentar{fb ? ' (maksimal 7 hari setelah komentar)' : ''}. Begitu dia menekan tombol,
+              percakapan terbuka dan sistem boleh mengirim link + follow-up. Jika {fb ? 'Messenger' : 'Instagram'} menolak tombol, link langsung digabung ke DM pertama.
             </div>
           </Section>
 
@@ -179,6 +210,7 @@ export default function RuleEditor({ initial, media, mediaError, username, plan,
               ) : <p className="hint">Nyalakan supaya pertanyaan lain di post ini dijawab otomatis oleh AI.</p>}
             </Section>
           )}
+          </>}
         </div>
 
         <aside className="preview-col">
@@ -186,28 +218,31 @@ export default function RuleEditor({ initial, media, mediaError, username, plan,
           <div className="phone">
             <div className="phone-top">
               <span className="avatar" />
-              <div><div style={{ fontWeight: 700 }}>@{username}</div><div className="small muted">Instagram</div></div>
+              <div><div style={{ fontWeight: 700 }}>{fb ? username : '@' + username}</div><div className="small muted">{fb ? 'Facebook · Messenger' : 'Instagram'}</div></div>
             </div>
             <div className="phone-body">
               {r.channel === 'comment' ? (
                 <>
                   <div className="sys">Komentar di post</div>
-                  <div className="bubble comment"><b>@pembeli</b> {r.match_mode === 'any' ? 'mau dong kak' : `kak ${firstKeyword} dong`}</div>
-                  {variants[0] && <div className="bubble comment" style={{ marginLeft: 18 }}><b>@{username}</b> {sample(variants[0])}</div>}
-                  <div className="sys">Direct Message</div>
+                  <div className="bubble comment"><b>{who}</b> {r.match_mode === 'any' ? 'mau dong kak' : `kak ${firstKeyword} dong`}</div>
+                  {hide ? <div className="sys"><Icon name="eyeoff" size={13} /> Komentar disembunyikan</div> : <>
+                    {fb && r.like_comment && <div className="sys"><Icon name="heart" size={13} /> Disukai {username}</div>}
+                    {variants[0] && <div className="bubble comment" style={{ marginLeft: 18 }}><b>{fb ? username : '@' + username}</b> {sample(variants[0])}</div>}
+                    <div className="sys">{fb ? 'Messenger' : 'Direct Message'}</div>
+                  </>}
                 </>
               ) : (
                 <div className="bubble them">{r.match_mode === 'any' ? 'halo kak' : firstKeyword}</div>
               )}
-              {r.dm_message && <div className="bubble me">{sample(r.dm_message)}</div>}
-              {r.dm_button_title && r.dm_content && (
+              {!hide && r.dm_message && <div className="bubble me">{sample(r.dm_message)}</div>}
+              {!hide && r.dm_button_title && r.dm_content && (
                 <>
                   <div className="quick">{r.dm_button_title}</div>
                   <div className="bubble them">{r.dm_button_title}</div>
                   <div className="bubble me">{sample(r.dm_content)}</div>
                 </>
               )}
-              {r.followup_enabled && r.followup_message && (
+              {!hide && r.followup_enabled && r.followup_message && (
                 <>
                   <div className="sys"><Icon name="clock" size={13} /> {r.followup_delay_min} menit kemudian</div>
                   <div className="bubble me">{sample(r.followup_message)}</div>

@@ -124,6 +124,7 @@ function overview() {
       midtrans: settings.midtrans_env === 'production' ? (settings.midtrans_server_key ? 'production' : '') : (settings.midtrans_sb_server_key ? 'sandbox' : ''),
       gateway: settings.payment_provider === 'midtrans' ? 'midtrans' : 'doku',
       meta_app: !!(settings.ig_app_id && settings.app_secret),
+      facebook: !!(settings.fb_app_id && (settings.fb_app_secret || settings.app_secret)),
       google: !!(settings.google_client_id && settings.google_client_secret),
       tiktok: !!(settings.tiktok_app_id && settings.tiktok_secret),
       errors_24h: errors24,
@@ -136,7 +137,7 @@ function overview() {
   };
 }
 
-const SECRET = ['app_secret', 'google_client_secret', 'tiktok_secret', 'mail_secret', 'doku_secret_key', 'midtrans_server_key', 'midtrans_sb_server_key', 'midtrans_signature_key', 'midtrans_sb_signature_key', 's3_access_key', 's3_secret_key'];
+const SECRET = ['app_secret', 'fb_app_secret', 'google_client_secret', 'tiktok_secret', 'mail_secret', 'doku_secret_key', 'midtrans_server_key', 'midtrans_sb_server_key', 'midtrans_signature_key', 'midtrans_sb_signature_key', 's3_access_key', 's3_secret_key'];
 // Setelan Midtrans versi langganan lama (tidak dipakai lagi)
 const LEGACY = /^midtrans_(payments|fee_pct|fee_flat|client_key)$/;
 const HIDDEN = /^sa_/;

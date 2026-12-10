@@ -1,10 +1,12 @@
-// Kirim jawaban AI (DeepSeek) sebagai balasan komentar, lalu catat ke log
+// Kirim jawaban AI (DeepSeek) sebagai balasan komentar (Instagram atau Page Facebook), lalu catat ke log
 const helpers = this.helpers;
 const settings = {};
 for (const it of $('Baca Settings').all()) if (it.json.key) settings[it.json.key] = it.json.value ?? '';
 const accounts = {};
 for (const it of $('Baca Akun').all()) if (it.json.ig_user_id) accounts[String(it.json.ig_user_id)] = it.json;
+for (const it of $('Baca Halaman FB').all()) if (it.json && it.json.page_id) accounts['fb:' + it.json.page_id] = it.json;
 const G = 'https://graph.instagram.com/' + (settings.graph_version || 'v23.0');
+const GF = 'https://graph.facebook.com/' + (settings.fb_graph_version || settings.graph_version || 'v23.0');
 const out = [];
 
 for (let i = 0; i < $input.all().length; i++) {
@@ -27,9 +29,10 @@ for (let i = 0; i < $input.all().length; i++) {
   let ok = false;
   let error = '';
   try {
+    const fb = src.platform === 'facebook';
     const res = await helpers.httpRequest({
-      method: 'POST', url: G + '/' + src.comment_id + '/replies',
-      qs: { access_token: (accounts[src.account_id] || {}).access_token || '' }, body: { message: answer },
+      method: 'POST', url: fb ? GF + '/' + src.comment_id + '/comments' : G + '/' + src.comment_id + '/replies',
+      qs: { access_token: (accounts[(fb ? 'fb:' : '') + src.account_id] || {}).access_token || '' }, body: { message: answer },
       json: true, ignoreHttpStatusErrors: true, returnFullResponse: true, timeout: 20000,
     });
     const b = res.body || {};

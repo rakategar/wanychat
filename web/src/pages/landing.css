@@ -619,3 +619,16 @@
   .nf p { margin: 0 auto; }
   .nf-actions { justify-content: center; }
 }
+
+/* Tombol bahasa ID / EN di nav */
+.lp-lang { display: inline-flex; align-items: center; gap: 2px; padding: 3px; border-radius: 999px; border: 0; background: rgba(22,21,20,.08); color: inherit; cursor: pointer; font-family: var(--lmono); font-size: 12px; letter-spacing: .02em; flex: none; }
+.lp-lang span { padding: 5px 8px; border-radius: 999px; opacity: .6; transition: background .25s, color .25s, opacity .25s; }
+.lp-lang span.on { background: var(--ink); color: var(--cream); opacity: 1; }
+.lp-nav[data-theme=ink] .lp-lang { background: rgba(255,255,255,.12); }
+.lp-nav[data-theme=ink] .lp-lang span.on { background: var(--cream); color: var(--ink); }
+.lp-lang:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+@media (max-width: 860px) {
+  .lp-actions { gap: 8px; }
+  .lp-lang { font-size: 11px; }
+  .lp-lang span { padding: 5px 6px; }
+}

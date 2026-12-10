@@ -1,7 +1,7 @@
 // ---- lib_plans.js (disisipkan build.py lewat //#include) ----
 // Paket langganan. Sumber kebenaran: setting "plans" (JSON, diubah dari dasbor superadmin); ini nilai bawaan.
 // dm = DM otomatis / bulan, ai = balasan AI / bulan (0 = tanpa AI), rules = jumlah automasi (0 = tanpa batas),
-// accounts = akun Instagram + TikTok per langganan (kuota dibagi bersama), analytics = dasbor analitik lead,
+// accounts = akun per platform (Instagram, TikTok, Page Facebook) per langganan (kuota dibagi bersama), analytics = dasbor analitik lead,
 // watermark = DM diberi tanda "via Wanychat" (promosi di paket gratis),
 // posts = posting multi-platform per bulan, dihitung per akun tujuan (0 = tanpa batas)
 const DEFAULT_PLANS = [
@@ -78,10 +78,18 @@ function ttActiveInGroup(tt, igAccounts, ttAccounts, plan) {
   const i = list.findIndex(a => String(a.open_id) === String(tt.open_id));
   return i >= 0 && i < Math.max(1, Number(plan.accounts) || 1);
 }
+// Page Facebook aktif bila urutannya (terlama dulu) masih dalam batas akun paket (batas per platform, seperti TikTok)
+function fbActiveInGroup(page, pages, plan) {
+  const gid = String(page.owner_id || '');
+  const list = pages.filter(a => a && a.page_id && a.access_token && String(a.owner_id) === gid).sort((a, b) =>
+    String(a.connected_at || a.createdAt || '').localeCompare(String(b.connected_at || b.createdAt || '')) || Number(a.id) - Number(b.id));
+  const i = list.findIndex(a => String(a.page_id) === String(page.page_id));
+  return i >= 0 && i < Math.max(1, Number(plan.accounts) || 1);
+}
 // Pemakaian bulan ini untuk seluruh akun satu grup (kuota paket dibagi bersama)
-// `accounts` boleh berisi akun TikTok juga (baris wany_tt_accounts: open_id + owner_id), pemakaian AI-nya ikut dihitung
+// `accounts` boleh berisi akun TikTok (open_id) dan Page Facebook (page_id) juga; pemakaiannya ikut dihitung
 function groupUsage(usageRows, accounts, gid) {
-  const ids = new Set(accounts.filter(a => groupOf(a) === gid).map(a => String(a.ig_user_id || a.open_id)));
+  const ids = new Set(accounts.filter(a => groupOf(a) === gid).map(a => String(a.ig_user_id || a.open_id || a.page_id)));
   ids.add(gid);
   const latest = latestBy(usageRows, 'account_id');
   const t = { dm: 0, ai: 0 };

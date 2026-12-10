@@ -1,5 +1,7 @@
-// Proses event webhook Instagram: cocokkan rule, balas komentar, kirim private reply / DM.
-// Panggilan Graph API dilakukan di sini (this.helpers.httpRequest) supaya urutan & fallback mudah diatur.
+// Proses event webhook Meta: Instagram (object "instagram") dan Facebook Page (object "page").
+// Cocokkan rule, balas / sembunyikan / sukai komentar, kirim private reply / DM. Logika rule sama untuk kedua platform;
+// perbedaan endpoint Graph API ada di adapter `api` per entry. Panggilan dilakukan di sini (this.helpers.httpRequest)
+// supaya urutan & fallback mudah diatur.
 //#include lib_plans.js
 const crypto = require('crypto');
 const helpers = this.helpers;
@@ -11,17 +13,22 @@ for (const it of $('Baca Settings').all()) if (it.json.key) settings[it.json.key
 const inboxKey = $('Cek Tanda Tangan').first().json.key;
 const inboxDone = (status) => ({ json: { kind: 'inbox', key: inboxKey, status } });
 
-// Hanya terima event yang ditandatangani Meta (HMAC-SHA256 body mentah dengan App Secret)
+// Hanya terima event yang ditandatangani Meta (HMAC-SHA256 body mentah). Instagram memakai Instagram App Secret,
+// Page Facebook memakai Meta App Secret (fb_app_secret); keduanya diterima.
 const rawIn = $('Ambil Body Mentah').first().json;
-const expected = settings.app_secret ? 'sha256=' + crypto.createHmac('sha256', settings.app_secret).update(Buffer.from(rawIn.raw || '', 'utf8')).digest('hex') : '';
 const given = String(rawIn.signature || '');
-if (!expected || !rawIn.raw || given.length !== expected.length || !crypto.timingSafeEqual(Buffer.from(given), Buffer.from(expected))) {
+const secrets = [settings.app_secret, settings.fb_app_secret].filter(Boolean);
+const sigOk = !!rawIn.raw && secrets.some(secret => {
+  const expected = 'sha256=' + crypto.createHmac('sha256', secret).update(Buffer.from(rawIn.raw, 'utf8')).digest('hex');
+  return given.length === expected.length && crypto.timingSafeEqual(Buffer.from(given), Buffer.from(expected));
+});
+if (!sigOk) {
   // Dicatat maksimal sekali per 10 menit supaya tidak bisa dipakai membanjiri log
   const sdSig = $getWorkflowStaticData('global');
   if (Date.now() - Number(sdSig.badSigAt || 0) < 600000) return [];
   sdSig.badSigAt = Date.now();
   return [{ json: { kind: 'log', account_id: '', type: 'security', status: 'error', rule_id: '', rule_name: '', ig_user_id: '', username: '',
-    ref_id: '', media_id: '', text: '', error: settings.app_secret ? 'Webhook ditolak: tanda tangan X-Hub-Signature-256 tidak cocok (cek App Secret)' : 'Webhook ditolak: app_secret belum disetel' } }];
+    ref_id: '', media_id: '', text: '', error: secrets.length ? 'Webhook ditolak: tanda tangan X-Hub-Signature-256 tidak cocok (cek App Secret)' : 'Webhook ditolak: app_secret belum disetel' } }];
 }
 if (settings.engine_enabled === 'false') return [inboxDone('skipped')]; // mode perawatan dari dasbor superadmin
 
@@ -36,15 +43,22 @@ const groups = {}; // owner grup -> { dm, ai } pemakaian bersama bulan ini + { u
 const accounts = {};
 for (const it of $('Baca Akun').all()) if (it.json.ig_user_id) accounts[String(it.json.ig_user_id)] = it.json;
 const accountList = Object.values(accounts);
-// Akun TikTok grup ikut dihitung di kuota AI bersama (balasan AI TikTok tercatat di wany_usage dengan account_id = open_id)
+// Akun TikTok & Page Facebook grup ikut dihitung di kuota bersama (account_id = open_id / page_id di wany_usage)
 const ttList = $('Baca Akun TikTok').all().map(i => i.json).filter(a => a && a.open_id);
+const pages = {};
+for (const it of $('Baca Halaman FB').all()) if (it.json && it.json.page_id) pages[String(it.json.page_id)] = it.json;
+const pageList = Object.values(pages);
+const allSocial = accountList.concat(ttList, pageList);
 const everyRule = $('Baca Rules').all().map(i => i.json).filter(r => r.id);
-const G = 'https://graph.instagram.com/' + (settings.graph_version || 'v23.0');
+const isPage = body.object === 'page';
+const G = isPage
+  ? 'https://graph.facebook.com/' + (settings.fb_graph_version || settings.graph_version || 'v23.0')
+  : 'https://graph.instagram.com/' + (settings.graph_version || 'v23.0');
 const out = [];
 
-// Diisi per entry (setiap entry = satu akun Instagram yang login)
+// Diisi per entry (setiap entry = satu akun Instagram / satu Page Facebook yang terhubung)
 let token = '';
-let igId = '';
+let accId = '';
 let allRules = [];
 let rules = [];
 let account = {};
@@ -64,7 +78,7 @@ const seen = (id) => {
 
 const log = (e) => out.push({ json: {
   kind: 'log',
-  account_id: igId,
+  account_id: accId,
   type: e.type,
   status: e.status || 'ok',
   rule_id: e.rule ? String(e.rule.id) : '',
@@ -83,7 +97,7 @@ const countDm = () => { u.dm++; g.dm++; u.changed = true; };
 const wm = (text) => withWatermark(text, plan, settings);
 const quotaLog = (e) => log(Object.assign({ type: 'quota', status: 'skipped', text: 'Kuota ' + e.what + ' paket ' + plan.name + ' bulan ini habis (' + e.limit + '). Upgrade di menu Langganan.' }, e));
 
-async function ig(method, path, payload, qs) {
+async function call(method, path, payload, qs) {
   if (!token) return { ok: false, error: 'access_token belum diset di Pengaturan' };
   try {
     const res = await helpers.httpRequest({
@@ -97,13 +111,27 @@ async function ig(method, path, payload, qs) {
     return { ok: false, error: err.message };
   }
 }
+// Adapter endpoint per platform
+const api = {
+  replyComment: (cid, message) => call('POST', '/' + cid + (isPage ? '/comments' : '/replies'), { message }),
+  // Messenger mewajibkan messaging_type; jendela 24 jam -> RESPONSE
+  send: (recipient, message) => call('POST', '/' + (accId || 'me') + '/messages',
+    isPage ? { recipient, message, messaging_type: 'RESPONSE' } : { recipient, message }),
+  profileName: async (uid) => {
+    const r = await call('GET', '/' + uid, undefined, { fields: isPage ? 'name' : 'username' });
+    return r.ok ? (isPage ? r.body.name : r.body.username) || '' : '';
+  },
+  hideComment: (cid) => call('POST', '/' + cid, { is_hidden: true }),
+  likeComment: (cid) => call('POST', '/' + cid + '/likes'),
+};
 
 const norm = (s) => String(s || '').toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').trim();
 const words = (s) => String(s || '').split(/[,\n]/).map(norm).filter(Boolean);
 const lines = (s) => String(s || '').split('\n').map(x => x.trim()).filter(Boolean);
 const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
+// Instagram: {username} = @handle. Facebook tidak punya handle publik: {username} & {nama} = nama profil
 const fill = (tpl, username) => String(tpl || '')
-  .replace(/\{username\}/gi, username ? '@' + username : 'kak')
+  .replace(/\{username\}/gi, username ? (isPage ? username : '@' + username) : 'kak')
   .replace(/\{nama\}/gi, username || 'kak');
 
 function postMatch(r, mediaId) {
@@ -141,16 +169,11 @@ function buttonFor(rule) {
 async function privateReply(commentId, rule, username) {
   const text = wm(fill(rule.dm_message, username));
   const quick = buttonFor(rule);
-  const r = await ig('POST', '/' + (igId || 'me') + '/messages', {
-    recipient: { comment_id: commentId },
-    message: quick ? { text, quick_replies: quick } : { text },
-  });
+  const r = await api.send({ comment_id: commentId }, quick ? { text, quick_replies: quick } : { text });
   if (r.ok || !quick) return Object.assign(r, { text });
   // Fallback tanpa tombol: kirim konten langsung dalam satu pesan
   const text2 = wm(fill(rule.dm_message, username) + '\n\n' + fill(rule.dm_content, username));
-  const r2 = await ig('POST', '/' + (igId || 'me') + '/messages', {
-    recipient: { comment_id: commentId }, message: { text: text2 },
-  });
+  const r2 = await api.send({ comment_id: commentId }, { text: text2 });
   return Object.assign(r2, { text: text2, error: r2.ok ? '' : r2.error + ' (dengan tombol: ' + r.error + ')' });
 }
 
@@ -158,60 +181,88 @@ function queueFollowup(rule, uid, username) {
   if (!isTrue(rule.followup_enabled) || !plan.followup || !rule.followup_message || !uid) return;
   const delay = Number(rule.followup_delay_min) || 60;
   out.push({ json: {
-    kind: 'followup', account_id: igId, ig_user_id: uid, username, rule_id: String(rule.id),
+    kind: 'followup', account_id: accId, ig_user_id: uid, username, rule_id: String(rule.id),
     due_at: new Date(Date.now() + delay * 60000).toISOString(),
     message: fill(rule.followup_message, username), status: 'pending',
   } });
 }
 
+// Komentar masuk dalam bentuk seragam; null = bukan komentar baru
+function commentOf(ch) {
+  const v = ch.value || {};
+  if (isPage) {
+    // Webhook Page: field "feed", item "comment", verb "add" (edit/hapus/like/post baru diabaikan)
+    if (ch.field !== 'feed' || v.item !== 'comment' || v.verb !== 'add') return null;
+    return { cid: String(v.comment_id || ''), uid: String((v.from && v.from.id) || ''), username: (v.from && v.from.name) || '',
+      media: String(v.post_id || ''), text: v.message || '' };
+  }
+  if (ch.field !== 'comments' && ch.field !== 'live_comments') return null;
+  return { cid: String(v.id || ''), uid: String((v.from && v.from.id) || ''), username: (v.from && v.from.username) || '',
+    media: String((v.media && v.media.id) || ''), text: v.text || '' };
+}
+
 for (const entry of body.entry || []) {
-  account = accounts[String(entry.id)];
-  if (!account || !account.access_token) continue; // akun belum login ke panel
+  account = isPage ? pages[String(entry.id)] : accounts[String(entry.id)];
+  if (!account || !account.access_token) continue; // akun / Page belum terhubung ke panel
   token = account.access_token;
-  igId = String(account.ig_user_id);
+  accId = String(isPage ? account.page_id : account.ig_user_id);
   const gid = groupOf(account);
   const bill = billingBy[gid];
   if (bill && isTrue(bill.suspended)) continue; // dinonaktifkan superadmin
   plan = effectivePlan(bill, plans, loadTrial(settings));
-  if (!activeInGroup(account, accountList, plan)) continue; // melebihi jumlah akun paket (mis. setelah turun paket)
+  // melebihi jumlah akun paket (mis. setelah turun paket)
+  if (isPage ? !fbActiveInGroup(account, pageList, plan) : !activeInGroup(account, accountList, plan)) continue;
   if (!groups[gid]) {
-    const t = groupUsage(usageRows, accountList.concat(ttList), gid);
+    const t = groupUsage(usageRows, allSocial, gid);
     const c = creditBy[gid] || {};
     groups[gid] = { dm: t.dm, ai: t.ai, granted: Number(c.granted) || 0, used: Number(c.used) || 0, changed: false };
   }
   g = groups[gid];
-  if (!usage[igId]) {
-    const row = usageBy[igId] || {};
-    usage[igId] = { dm: Number(row.dm) || 0, ai: Number(row.ai) || 0, ai_tokens: Number(row.ai_tokens) || 0, comments: Number(row.comments) || 0, changed: false };
+  if (!usage[accId]) {
+    const row = usageBy[accId] || {};
+    usage[accId] = { dm: Number(row.dm) || 0, ai: Number(row.ai) || 0, ai_tokens: Number(row.ai_tokens) || 0, comments: Number(row.comments) || 0, changed: false };
   }
-  u = usage[igId];
-  allRules = everyRule.filter(r => String(r.account_id) === igId);
+  u = usage[accId];
+  allRules = everyRule.filter(r => String(r.account_id) === accId);
   rules = allRules.filter(r => r.active === true || r.active === 'true');
 
   // ---------- Komentar ----------
   for (const ch of entry.changes || []) {
-    if (ch.field !== 'comments' && ch.field !== 'live_comments') continue;
-    const v = ch.value || {};
-    const cid = String(v.id || '');
-    const uid = String((v.from && v.from.id) || '');
-    const username = (v.from && v.from.username) || '';
-    const media = String((v.media && v.media.id) || '');
-    const text = v.text || '';
+    const c = commentOf(ch);
+    if (!c) continue;
+    const { cid, uid, username, media, text } = c;
     if (!cid || seen('c:' + cid)) continue;
-    if (uid && (uid === igId || uid === String(entry.id))) continue; // komentar akun sendiri
+    if (uid && (uid === accId || uid === String(entry.id))) continue; // komentar akun / Page sendiri
 
     log({ type: 'comment_in', uid, username, ref: cid, media, text });
     u.comments++; u.changed = true;
     const cand = rules.filter(r => (r.channel || 'comment') === 'comment' && postMatch(r, media))
       // automasi khusus post didahulukan di atas automasi "semua post"
       .sort((a, b) => Number(String(a.post_ids || '*').includes('*')) - Number(String(b.post_ids || '*').includes('*')));
-    const rule = cand.find(r => kwMatch(r, text));
+
+    // Moderasi (Facebook): komentar yang cocok rule "sembunyikan" disembunyikan dan tidak dibalas
+    if (isPage) {
+      const hideRule = cand.find(r => isTrue(r.hide_comment) && kwMatch(r, text));
+      if (hideRule) {
+        const r = await api.hideComment(cid);
+        log({ type: 'fb_hide', status: r.ok ? 'ok' : 'error', rule: hideRule, uid, username, ref: cid, media, text, error: r.error });
+        continue;
+      }
+    }
+    const replyRules = cand.filter(r => !isTrue(r.hide_comment));
+    const like = async (rule) => {
+      if (!isPage || !isTrue(rule.like_comment)) return;
+      const r = await api.likeComment(cid);
+      log({ type: 'fb_like', status: r.ok ? 'ok' : 'error', rule, uid, username, ref: cid, media, error: r.error });
+    };
+    const rule = replyRules.find(r => kwMatch(r, text));
 
     if (rule) {
+      await like(rule);
       const variants = lines(rule.comment_replies);
       if (variants.length) {
         const reply = fill(pick(variants), username);
-        const r = await ig('POST', '/' + cid + '/replies', { message: reply });
+        const r = await api.replyComment(cid, reply);
         log({ type: 'comment_reply', status: r.ok ? 'ok' : 'error', rule, uid, username, ref: cid, media, text: reply, error: r.error });
       }
       if (rule.dm_message && !dmLeft()) {
@@ -225,8 +276,8 @@ for (const entry of body.entry || []) {
       continue;
     }
 
-    const aiRule = cand.find(r => r.ai_fallback === true || r.ai_fallback === 'true');
-    if (aiRule && account.ai_enabled !== false && settings.gemini_enabled !== 'false' && text.trim()) {
+    const aiRule = replyRules.find(r => r.ai_fallback === true || r.ai_fallback === 'true');
+    if (aiRule && account.ai_enabled !== false && account.ai_enabled !== 'false' && settings.gemini_enabled !== 'false' && text.trim()) {
       // Kuota AI paket dulu, lalu kredit top-up (tidak hangus)
       if (g.ai < Number(plan.ai || 0)) { u.ai++; g.ai++; }
       else if (creditBalance(g) > 0) { g.used++; g.changed = true; }
@@ -234,12 +285,14 @@ for (const entry of body.entry || []) {
         if (Number(plan.ai || 0) > 0 || g.granted > 0) quotaLog({ what: 'balasan AI (dan kredit top-up)', limit: plan.ai, rule: aiRule, uid, username, ref: cid, media });
         continue;
       }
+      await like(aiRule);
       const persona = (plan.persona && account.ai_persona) || settings.gemini_persona || '';
       // Estimasi token (±4 karakter/token): prompt + jawaban maks ~150 token
       u.ai_tokens += Math.ceil((persona.length + String(aiRule.ai_context || '').length + text.length + 400) / 4) + 150;
       u.changed = true;
       out.push({ json: {
-        kind: 'ai', account_id: igId, comment_id: cid, ig_user_id: uid, username, media_id: media, comment_text: text,
+        kind: 'ai', platform: isPage ? 'facebook' : 'instagram', account_id: accId, comment_id: cid, ig_user_id: uid, username,
+        media_id: media, comment_text: text,
         rule_id: String(aiRule.id), rule_name: aiRule.name || '', ai_context: aiRule.ai_context || '',
         ai_reply_all: aiRule.ai_reply_all === true || aiRule.ai_reply_all === 'true',
         persona,
@@ -255,16 +308,14 @@ for (const entry of body.entry || []) {
     const mid = msg.mid || (pb && pb.mid) || '';
     if (!mid || seen('m:' + mid)) continue;
     const uid = String((m.sender && m.sender.id) || '');
-    if (!uid || uid === igId) continue;
+    if (!uid || uid === accId) continue;
     const text = msg.text || (pb && pb.title) || '';
     const payload = (msg.quick_reply && msg.quick_reply.payload) || (pb && pb.payload) || '';
 
-    let username = '';
-    const prof = await ig('GET', '/' + uid, undefined, { fields: 'username' });
-    if (prof.ok) username = prof.body.username || '';
+    const username = await api.profileName(uid);
 
     // DM masuk = jendela 24 jam terbuka; dicatat untuk follow-up
-    out.push({ json: { kind: 'contact', account_id: igId, ig_user_id: uid, username, last_user_msg_at: new Date().toISOString() } });
+    out.push({ json: { kind: 'contact', account_id: accId, ig_user_id: uid, username, last_user_msg_at: new Date().toISOString() } });
     log({ type: payload ? 'button_tap' : 'dm_in', uid, username, ref: mid, text });
 
     let rule = null;
@@ -282,7 +333,7 @@ for (const entry of body.entry || []) {
     if (!dmLeft()) { quotaLog({ what: 'DM', limit: plan.dm, rule, uid, username, ref: mid }); continue; }
 
     const message = quick ? { text: wm(fill(reply, username)), quick_replies: quick } : { text: wm(fill(reply, username)) };
-    const r = await ig('POST', '/' + (igId || 'me') + '/messages', { recipient: { id: uid }, message });
+    const r = await api.send({ id: uid }, message);
     if (r.ok) countDm();
     log({ type: 'dm_out', status: r.ok ? 'ok' : 'error', rule, uid, username, ref: mid, text: message.text, error: r.error });
     if (r.ok && !payload) queueFollowup(rule, uid, username);

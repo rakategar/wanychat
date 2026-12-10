@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { api, connectUrl, type Me, type Onboarding as Ob, type User } from '../api'
+import { accountLabel, api, connectUrl, type Me, type Onboarding as Ob, type User } from '../api'
 import { Brand, Loader, Spinner, useToast } from '../components/ui'
 import { Icon } from '../components/Icon'
 import { ChannelLogo } from '../components/Connect'
@@ -40,7 +40,8 @@ export default function Onboarding({ me, onUser, onDone }: { me: Me; onUser: (u:
   const params = new URLSearchParams(window.location.hash.split('?')[1] || '')
   const [step, setStepState] = useState<Step>(() => (me.user.onboarding.step && me.user.onboarding.step !== 'done' && !params.get('step') ? me.user.onboarding.step as Step : readStep()))
   const [error, setError] = useState(params.get('error') || '')
-  const connected = params.get('connected') as 'instagram' | 'tiktok' | null
+  const connected = params.get('connected') as 'instagram' | 'tiktok' | 'facebook' | null
+  const CH_NAME = { instagram: 'Instagram', tiktok: 'TikTok', facebook: 'Page Facebook' } as const
   const [busy, setBusy] = useState('')
   const ob = me.user.onboarding
 
@@ -49,7 +50,7 @@ export default function Onboarding({ me, onUser, onDone }: { me: Me; onUser: (u:
     window.addEventListener('hashchange', f)
     return () => window.removeEventListener('hashchange', f)
   }, [])
-  useEffect(() => { if (connected) toast((connected === 'tiktok' ? 'TikTok' : 'Instagram') + ' terhubung.') }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (connected) toast((CH_NAME[connected] || 'Instagram') + ' terhubung.') }, []) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (params.get('claimed') === '1') toast('Automasi & data akun Instagram lamamu ikut terhubung.') }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   const save = async (patch: Partial<Ob> & { done?: boolean }) => {
@@ -73,7 +74,7 @@ export default function Onboarding({ me, onUser, onDone }: { me: Me; onUser: (u:
         <Brand />
         <div className="auth-pitch">
           <div className="ob-icon" aria-hidden><Icon name={connected && step === 'about' ? 'check' : side.icon} size={26} /></div>
-          <h2>{connected && step === 'about' ? (connected === 'tiktok' ? 'TikTok kamu terhubung!' : 'Instagram kamu terhubung!') : side.title}</h2>
+          <h2>{connected && step === 'about' ? `${CH_NAME[connected] || 'Instagram'} kamu terhubung!` : side.title}</h2>
           <p style={{ margin: 0 }}>{side.sub}</p>
         </div>
         <ol className="ob-dots" aria-label="Langkah onboarding">
@@ -88,13 +89,15 @@ export default function Onboarding({ me, onUser, onDone }: { me: Me; onUser: (u:
           {step === 'channel' && (
             <>
               <h1 className="auth-title">Hubungkan akun pertamamu</h1>
-              {linked && <div className="callout yellow">Sudah terhubung: {me.accounts.map((a) => '@' + a.username).join(', ')}. Kamu bisa lanjut.</div>}
+              {linked && <div className="callout yellow">Sudah terhubung: {me.accounts.map(accountLabel).join(', ')}. Kamu bisa lanjut.</div>}
               {/* Kembali dari halaman izin tanpa callback (tombol kembali / halaman error Instagram): jelaskan penyebab umum */}
-              {!linked && !error && !connected && (ob.channel === 'instagram' || ob.channel === 'tiktok') && (
+              {!linked && !error && !connected && (ob.channel === 'instagram' || ob.channel === 'tiktok' || ob.channel === 'facebook') && (
                 <div className="callout yellow" role="status">
-                  <b>{ob.channel === 'tiktok' ? 'TikTok' : 'Instagram'} belum terhubung.</b>{' '}
+                  <b>{CH_NAME[ob.channel as 'instagram']} belum terhubung.</b>{' '}
                   {ob.channel === 'instagram'
                     ? 'Pastikan akunmu Profesional (di Instagram: Pengaturan > Jenis akun > Kreator atau Bisnis), lalu coba lagi dan tekan "Izinkan" sampai kembali ke halaman ini.'
+                    : ob.channel === 'facebook'
+                    ? 'Coba lagi, centang Page yang ingin dihubungkan, dan izinkan semua akses yang diminta sampai kembali ke halaman ini. Kamu harus admin Page tersebut.'
                     : 'Coba lagi dan tekan "Izinkan" sampai kembali ke halaman ini.'}
                   {inApp && ` Kalau gagal di browser bawaan ${inApp}, buka Wanychat di Chrome/Safari.`}
                   {' '}Masih gagal? Email <a href="mailto:contact@remot.in">contact@remot.in</a>, atau lanjut lihat-lihat dulu.
@@ -104,10 +107,12 @@ export default function Onboarding({ me, onUser, onDone }: { me: Me; onUser: (u:
                 onClick={() => run('instagram', async () => { await save({ channel: 'instagram', step: 'channel' }); window.location.href = connectUrl('instagram', 'onboarding') })} />
               <ChannelCard icon={<ChannelLogo type="tiktok" size={44} />} title="TikTok" desc="Kelola komentar video TikTok: balas dan sembunyikan spam dari satu tempat." busy={busy === 'tiktok'}
                 onClick={() => run('tiktok', async () => { await save({ channel: 'tiktok', step: 'channel' }); window.location.href = connectUrl('tiktok', 'onboarding') })} />
+              <ChannelCard icon={<ChannelLogo type="facebook" size={44} />} title="Page Facebook" desc="Komentar di post Page jadi balasan & DM Messenger, plus sembunyikan komentar spam otomatis." busy={busy === 'facebook'}
+                onClick={() => run('facebook', async () => { await save({ channel: 'facebook', step: 'channel' }); window.location.href = connectUrl('facebook', 'onboarding') })} />
               <button className="btn ghost" disabled={!!busy} onClick={() => run('explore', async () => { await save({ channel: ob.channel || 'explore', step: 'about' }); goStep('about') })}>
                 {linked ? 'Lanjut' : 'Lihat-lihat dulu tanpa menghubungkan'}
               </button>
-              <p className="hint" style={{ margin: 0 }}>Instagram harus akun Profesional (Kreator/Bisnis). Kamu masuk lewat halaman resmi Instagram/TikTok; Wanychat tidak pernah melihat password-nya.</p>
+              <p className="hint" style={{ margin: 0 }}>Instagram harus akun Profesional (Kreator/Bisnis). Kamu masuk lewat halaman resmi Instagram/TikTok/Facebook; Wanychat tidak pernah melihat password-nya.</p>
             </>
           )}
 
@@ -184,7 +189,7 @@ function PlanStep({ busy, back, choose }: { busy: string; back: () => void; choo
       {trial && free && (
         <div className="callout blue ob-trial">
           <Icon name="spark" size={18} />
-          <span><b>Mau coba dulu?</b> Lanjut dengan paket {free.name}, hubungkan akun Instagram atau TikTok, lalu aktifkan free trial {trial.plan_name} {trial.days} hari dari Beranda. Tanpa kartu, tidak ditagih otomatis.</span>
+          <span><b>Mau coba dulu?</b> Lanjut dengan paket {free.name}, hubungkan akun Instagram, TikTok, atau Page Facebook, lalu aktifkan free trial {trial.plan_name} {trial.days} hari dari Beranda. Tanpa kartu, tidak ditagih otomatis.</span>
         </div>
       )}
       <div className="grid ob-plans">

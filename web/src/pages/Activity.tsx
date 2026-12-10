@@ -8,7 +8,7 @@ type Tab = 'events' | 'followups'
 const FILTERS: { id: string; label: string; match: (e: EventRow) => boolean }[] = [
   { id: 'all', label: 'Semua', match: () => true },
   { id: 'in', label: 'Masuk', match: (e) => ['comment_in', 'dm_in', 'button_tap'].includes(e.type) },
-  { id: 'out', label: 'Terkirim', match: (e) => ['comment_reply', 'private_reply', 'dm_out', 'ai_reply', 'followup'].includes(e.type) },
+  { id: 'out', label: 'Terkirim', match: (e) => ['comment_reply', 'private_reply', 'dm_out', 'ai_reply', 'followup', 'fb_hide', 'fb_like'].includes(e.type) },
   { id: 'error', label: 'Error', match: (e) => e.status === 'error' },
 ]
 const FU_COLOR: Record<string, string> = { pending: 'yellow', sent: 'green', expired: '', error: 'red' }
@@ -19,8 +19,11 @@ export default function Activity({ account }: { account: Account | null }) {
   return <ActivityLog key={account.ig_user_id} />
 }
 
-function ActivityLog() {
+// type facebook = log Page Facebook yang sedang dibuka
+export function ActivityLog({ type }: { type?: 'facebook' }) {
   const toast = useToast()
+  const scope = type ? { type } : {}
+  const at = (e: { username: string }) => (type === 'facebook' ? e.username : '@' + e.username)
   const [tab, setTab] = useState<Tab>('events')
   const [filter, setFilter] = useState('all')
   const [events, setEvents] = useState<EventRow[] | null>(null)
@@ -32,8 +35,8 @@ function ActivityLog() {
     setLoading(true)
     try {
       const [ev, fu] = await Promise.all([
-        api<{ events: EventRow[] }>('events.list', { limit: 300 }),
-        api<{ followups: Followup[] }>('followups.list'),
+        api<{ events: EventRow[] }>('events.list', { ...scope, limit: 300 }),
+        api<{ followups: Followup[] }>('followups.list', scope),
       ])
       setEvents(ev.events)
       setFollowups(fu.followups)
@@ -44,7 +47,7 @@ function ActivityLog() {
     } finally {
       setLoading(false)
     }
-  }, [toast])
+  }, [toast]) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     load()
@@ -91,7 +94,7 @@ function ActivityLog() {
                     </div>
                     <div style={{ minWidth: 0 }}>
                       <div className="small">
-                        {e.username ? <b>@{e.username}</b> : <span className="mono muted">{e.ig_user_id || '-'}</span>}
+                        {e.username ? <b>{at(e)}</b> : <span className="mono muted">{e.ig_user_id || '-'}</span>}
                         {e.rule_name && <span className="muted"> · {e.rule_name}</span>}
                       </div>
                       {e.text && <div className="text">{e.text}</div>}
@@ -114,7 +117,7 @@ function ActivityLog() {
                   <div className="meta" style={{ marginTop: 4 }}>{f.status === 'sent' ? 'terkirim ' + timeAgo(f.sent_at) : 'jadwal ' + timeAgo(f.due_at)}</div>
                 </div>
                 <div style={{ minWidth: 0 }}>
-                  <div className="small">{f.username ? <b>@{f.username}</b> : <span className="mono">{f.ig_user_id}</span>}</div>
+                  <div className="small">{f.username ? <b>{at(f)}</b> : <span className="mono">{f.ig_user_id}</span>}</div>
                   <div className="text">{f.message}</div>
                   {f.error && <div className="err">{f.error}</div>}
                 </div>
@@ -140,7 +143,7 @@ function ActivityLog() {
           onCancel={() => setClearing(false)}
           onConfirm={async () => {
             setClearing(false)
-            try { await api('logs.clear'); toast('Log dibersihkan'); load() } catch (e) { toast((e as Error).message, 'error') }
+            try { await api('logs.clear', scope); toast('Log dibersihkan'); load() } catch (e) { toast((e as Error).message, 'error') }
           }}
         />
       )}

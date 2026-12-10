@@ -15,7 +15,9 @@ const me: Me = {
   user: { uid: 'demo', email: 'demo@wanychat.test', name: 'Rina Demo', avatar: '', email_verified: true, has_password: true, has_google: false, onboarding: { step: 'done', done: true }, marketing_opt_in: false },
   account: { ig_user_id: '1784', username: 'warungsenja', name: 'Warung Senja', avatar: '/lp/av/5.webp', token_expires_at: '', token_refresh_error: '', ai_enabled: false, ai_persona: '', connected_at: ago(9000), owner_id: 'demo' },
   tiktok: null,
-  accounts: [{ type: 'instagram', id: '1784', username: 'warungsenja', name: 'Warung Senja', avatar: '/lp/av/5.webp', current: true, active: true, connected_at: ago(9000), token_refresh_error: '' }],
+  facebook: { page_id: '1029', name: 'Warung Senja Official', avatar: '/lp/av/5.webp', category: 'Restoran', token_error: '', connected_at: ago(3000), ai_enabled: false, ai_persona: '' },
+  accounts: [{ type: 'instagram', id: '1784', username: 'warungsenja', name: 'Warung Senja', avatar: '/lp/av/5.webp', current: true, active: true, connected_at: ago(9000), token_refresh_error: '' },
+    { type: 'facebook', id: '1029', username: 'Warung Senja Official', name: 'Warung Senja Official', avatar: '/lp/av/5.webp', current: true, active: true, connected_at: ago(3000), token_refresh_error: '' }],
   billing, announcement: '',
 }
 const ev = (id: number, type: string, username: string, text: string, min: number, status = 'ok'): EventRow =>
@@ -40,6 +42,8 @@ export async function demo(action: string): Promise<Record<string, unknown>> {
     case 'rules.list': return { ...base, rules }
     case 'ig.media': return { ...base, media: [] }
     case 'ig.test': return { ...base, profile: { user_id: '1784', username: 'warungsenja', name: 'Warung Senja', followers_count: 1820, media_count: 64 }, subscriptions: [{ subscribed_fields: ['comments', 'messages', 'messaging_postbacks'] }] }
+    case 'fb.status': return { ...base, connected: true, ready: true, page: me.facebook, profile: { name: 'Warung Senja Official', category: 'Restoran', followers_count: 5230 }, error: '', subscribed: true, active: true, rules_used: 2 }
+    case 'fb.posts': return { ...base, media: [{ id: '1029_55', caption: 'Promo nasi goreng Jumat!', media_type: 'IMAGE', media_url: '/lp/av/5.webp', thumbnail_url: '/lp/av/5.webp', permalink: '', timestamp: ago(600) }] }
     case 'billing.get': return { ...base, billing, plans: DEFAULT_PLANS, topups: [], payments_enabled: false, methods: [] }
     case 'billing.payments': return { ...base, payments: [] }
     case 'trial.start': throw new Error('Akun Instagram/TikTok yang terhubung sudah pernah memakai free trial.')

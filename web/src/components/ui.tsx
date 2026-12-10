@@ -165,6 +165,8 @@ export const EVENT_META: Record<string, { label: string; color: string; icon: st
   tt_ai_reply: { label: 'Balasan AI', color: 'green', icon: 'spark' },
   tt_hide: { label: 'Disembunyikan', color: 'orange', icon: 'eyeoff' },
   tt_error: { label: 'Koneksi TikTok', color: 'red', icon: 'alert' },
+  fb_hide: { label: 'Disembunyikan', color: 'orange', icon: 'eyeoff' },
+  fb_like: { label: 'Disukai', color: 'pink', icon: 'heart' },
   post_published: { label: 'Posting terbit', color: 'green', icon: 'send' },
   post_failed: { label: 'Posting gagal', color: 'red', icon: 'send' },
 }

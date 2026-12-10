@@ -1,0 +1,116 @@
+import { useEffect, useState } from 'react'
+import type { Page } from '../App'
+import { api, connectUrl, FB_TEMPLATES, pendingTemplate, type Billing, type FacebookPage, type SocialAccount } from '../api'
+import { Spinner, timeAgo, useToast } from '../components/ui'
+import { Icon } from '../components/Icon'
+import { ChannelLogo } from '../components/Connect'
+import { AutomationList } from './Automations'
+import { ActivityLog } from './Activity'
+import { AnalyticsView } from './Analytics'
+import { fmt } from '../plans'
+
+export type FbView = 'dashboard' | 'automations' | 'activity' | 'analytics'
+
+interface Status {
+  page: FacebookPage
+  profile: { name?: string; category?: string; followers_count?: number; link?: string } | null
+  error: string
+  subscribed: boolean | null
+  active: boolean
+  rules_used: number
+}
+
+// Kanal Page Facebook (Messenger): dasbor, automasi komentar, aktivitas, analitik
+export default function FacebookPage({ page, accounts, billing, view, go }: {
+  page: FacebookPage; accounts: SocialAccount[]; billing: Billing | null; view: FbView; go: (p: Page) => void
+}) {
+  const inactive = accounts.some((a) => a.type === 'facebook' && a.id === page.page_id && !a.active)
+  const banner = inactive && (
+    <div className="callout pink announce" role="status">
+      Automasi Page ini berhenti: paket {billing?.plan.name} hanya untuk {billing?.accounts_limit} Page Facebook.
+      Naikkan paket atau lepas Page lain. <a href="#/billing">Lihat paket</a>
+    </div>
+  )
+  if (view === 'automations') return <>{banner}<AutomationList key={page.page_id} owner={page.name} billing={billing} platform="facebook" /></>
+  if (view === 'activity') return <>{banner}<ActivityLog key={page.page_id} type="facebook" /></>
+  if (view === 'analytics') return <>{banner}<AnalyticsView key={page.page_id} billing={billing} go={go} type="facebook" /></>
+  return <>{banner}<Dashboard page={page} go={go} /></>
+}
+
+function Dashboard({ page, go }: { page: FacebookPage; go: (p: Page) => void }) {
+  const toast = useToast()
+  const [st, setSt] = useState<Status | null>(null)
+  const [busy, setBusy] = useState(false)
+
+  useEffect(() => {
+    api<Status>('fb.status').then(setSt).catch((e) => toast(e.message, 'error'))
+  }, [toast])
+
+  const subscribe = async () => {
+    setBusy(true)
+    try { await api('fb.subscribe'); toast('Webhook Page aktif.'); setSt((s) => s && { ...s, subscribed: true }) } catch (e) { toast((e as Error).message, 'error') } finally { setBusy(false) }
+  }
+  const p = st?.page || page
+  const broken = !!(st?.error || p.token_error)
+  const useTemplate = (id: string) => { pendingTemplate.set(id); go('automations') }
+
+  return (
+    <>
+      <div className="page-head">
+        <div>
+          <h1>Dasbor Facebook</h1>
+          <p>Komentar di post Page jadi balasan, DM Messenger, dan moderasi otomatis.</p>
+        </div>
+      </div>
+      <div className="stack" style={{ gap: 20 }}>
+        <section className="card tt-profile">
+          <div className="row" style={{ flexWrap: 'nowrap', gap: 14 }}>
+            {p.avatar ? <img className="avatar" style={{ width: 64, height: 64 }} src={p.avatar} alt="" /> : <span className="avatar" style={{ width: 64, height: 64 }} />}
+            <div style={{ minWidth: 0 }}>
+              <div style={{ fontWeight: 700, fontSize: 22, letterSpacing: '-0.02em' }} className="ellipsis">{p.name}</div>
+              <div className="muted small row" style={{ gap: 6 }}><ChannelLogo type="facebook" size={14} /> {p.category || 'Page Facebook'}</div>
+              {st?.profile?.followers_count !== undefined && (
+                <div className="row small" style={{ gap: 14, marginTop: 4 }}><span><b>{fmt(st.profile.followers_count)}</b> pengikut</span></div>
+              )}
+            </div>
+          </div>
+          <div className="stack" style={{ gap: 6, alignItems: 'flex-end' }}>
+            {!st ? <Spinner />
+              : broken ? <><span className="badge orange">Perlu dihubungkan ulang</span><a className="btn sm fb-btn" href={connectUrl('facebook')}>Hubungkan ulang</a></>
+              : st.subscribed === false ? <><span className="badge orange">Webhook belum aktif</span><button className="btn sm" onClick={subscribe} disabled={busy}>{busy ? <Spinner /> : 'Aktifkan'}</button></>
+              : <span className="badge green">● Terhubung</span>}
+            {p.connected_at && <span className="small muted">Terhubung {timeAgo(p.connected_at)}</span>}
+          </div>
+        </section>
+        {broken && <div className="callout pink" role="alert" style={{ margin: 0 }}>{st?.error || p.token_error}</div>}
+
+        <div className="grid three">
+          {([['automations', 'flow', 'Automasi', `Keyword komentar → balasan, DM Messenger, tombol, follow-up, AI, dan sembunyikan spam.${st ? ` ${st.rules_used} automasi.` : ''}`],
+            ['activity', 'inbox', 'Aktivitas', 'Komentar masuk, balasan, DM, dan komentar yang disembunyikan.'],
+            ['analytics', 'chart', 'Analitik', 'Post dan automasi yang paling banyak menghasilkan lead.']] as const).map(([id, icon, title, desc]) => (
+            <button key={id} className="card stack tt-shortcut" onClick={() => go(id)}>
+              <b className="row" style={{ fontSize: 15, fontWeight: 600, gap: 8 }}><Icon name={icon} /> {title}<Icon name="right" size={16} className="push" /></b>
+              <span className="small muted">{desc}</span>
+            </button>
+          ))}
+        </div>
+
+        <section className="card stack">
+          <h2 className="card-title" style={{ margin: 0 }}>Mulai cepat</h2>
+          <div className="grid three">
+            {FB_TEMPLATES.map((t) => (
+              <button key={t.id} className="card stack tt-shortcut" onClick={() => useTemplate(t.id)}>
+                <b style={{ fontSize: 15, fontWeight: 600 }}>{t.title}</b>
+                <span className="small muted">{t.desc}</span>
+              </button>
+            ))}
+          </div>
+          <p className="hint" style={{ margin: 0 }}>
+            Messenger hanya mengizinkan satu pesan otomatis ke orang yang komentar (maksimal 7 hari setelah komentar). Setelah dia menekan tombol
+            atau membalas, percakapan terbuka 24 jam untuk link dan follow-up.
+          </p>
+        </section>
+      </div>
+    </>
+  )
+}

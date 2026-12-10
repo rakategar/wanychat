@@ -4,6 +4,7 @@ import { Empty } from './ui'
 export const CHANNEL: Record<SocialAccount['type'], { label: string }> = {
   instagram: { label: 'Instagram' },
   tiktok: { label: 'TikTok' },
+  facebook: { label: 'Facebook' },
 }
 
 // Logo resmi kanal (public/brand/*.png)
@@ -11,12 +12,14 @@ export function ChannelLogo({ type, size = 18 }: { type: SocialAccount['type']; 
   return <img className="ch-logo" src={`/brand/${type}.png`} width={size} height={size} alt={CHANNEL[type].label} />
 }
 
-// Tombol hubungkan akun sosial (halaman izin resmi Instagram / TikTok)
+const BTN: Record<SocialAccount['type'], string> = { instagram: 'ig-btn', tiktok: 'tt-btn', facebook: 'fb-btn' }
+
+// Tombol hubungkan akun sosial (halaman izin resmi Instagram / TikTok / Facebook)
 export function ConnectButtons({ only }: { only?: SocialAccount['type'] }) {
   return (
     <div className="row">
-      {(only ? [only] : (['instagram', 'tiktok'] as const)).map((t) => (
-        <a key={t} className={'btn ' + (t === 'instagram' ? 'ig-btn' : 'tt-btn')} href={connectUrl(t)}>
+      {(only ? [only] : (['instagram', 'tiktok', 'facebook'] as const)).map((t) => (
+        <a key={t} className={'btn ' + BTN[t]} href={connectUrl(t)}>
           <ChannelLogo type={t} size={20} /> Hubungkan {CHANNEL[t].label}
         </a>
       ))}
