@@ -6,6 +6,8 @@ import { registerSW } from './pwa'
 import './styles.css'
 
 registerSW()
+// Loader awal (index.html, khusus rute panel) diganti loader React begitu aplikasi jalan
+document.getElementById('boot-loader')?.remove()
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

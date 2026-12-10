@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="robots" content="noindex" />
+    <title>Halaman tidak ditemukan · Wanychat</title>
+    <link rel="icon" href="/favicon.ico?v=3" sizes="any" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;800;900&family=JetBrains+Mono:wght@500&display=swap" />
+    <style>
+      * { box-sizing: border-box; }
+      html, body { margin: 0; }
+      body { min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; background: #fdf8ec; color: #161514; font-family: 'Nunito', system-ui, sans-serif; }
+      header { padding: 18px 24px; }
+      .logo { display: inline-flex; align-items: center; gap: 9px; text-decoration: none; color: inherit; font-weight: 800; font-size: 20px; }
+      .logo img { width: 36px; height: 36px; border-radius: 10px; }
+      main { flex: 1; display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); align-items: center; gap: 40px; max-width: 1100px; width: 100%; margin: 0 auto; padding: 24px 24px 64px; }
+      .art { width: 100%; max-width: 360px; height: auto; justify-self: center; animation: bob 3.2s cubic-bezier(.65,0,.35,1) infinite alternate; }
+      .label { font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 13px; text-transform: uppercase; letter-spacing: .02em; font-weight: 500; }
+      h1 { font-weight: 900; font-size: clamp(40px, 6vw, 80px); line-height: .98; letter-spacing: -.02em; margin: 14px 0 18px; }
+      p { font-size: 18px; line-height: 1.55; max-width: 34em; margin: 0; }
+      .actions { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 28px; }
+      .pill { display: inline-flex; align-items: center; height: 48px; padding: 0 22px; border-radius: 999px; border: 1.5px solid #161514; text-decoration: none; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 13px; text-transform: uppercase; letter-spacing: .02em; color: #161514; transition: background-color .2s, color .2s; }
+      .pill.ink { background: #161514; color: #fdf8ec; }
+      .pill.ink:hover { background: #c3e549; color: #161514; border-color: #c3e549; }
+      .pill.line:hover { background: #161514; color: #fdf8ec; }
+      @keyframes bob { from { transform: translateY(0) rotate(-2deg); } to { transform: translateY(-10px) rotate(2deg); } }
+      @media (prefers-reduced-motion: reduce) { .art { animation: none; } }
+      @media (max-width: 760px) {
+        main { grid-template-columns: 1fr; gap: 8px; text-align: center; }
+        .art { max-width: 220px; }
+        p { margin: 0 auto; }
+        .actions { justify-content: center; }
+      }
+    </style>
+  </head>
+  <body>
+    <header><a class="logo" href="/"><img src="/brand/wanychat.png" alt="" width="36" height="36" />Wanychat</a></header>
+    <main>
+      <img class="art" src="/brand/maskot/404.webp" alt="" width="300" height="300" />
+      <div>
+        <div class="label">Error 404</div>
+        <h1>Halaman ini nggak ketemu.</h1>
+        <p>Maskot kami sudah cari ke mana-mana, tapi alamat ini kosong. Mungkin tautannya salah ketik atau halamannya sudah dipindah.</p>
+        <div class="actions">
+          <a class="pill ink" href="/">Kembali ke beranda →</a>
+          <a class="pill line" href="/#/kontak">Hubungi kami</a>
+        </div>
+      </div>
+    </main>
+  </body>
+</html>

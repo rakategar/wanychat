@@ -664,7 +664,7 @@ img.tt-cover { width: 100%; object-fit: cover; display: block; }
 .auth-side .plan-list li::before { filter: brightness(0) invert(1); }
 .auth-side .small { color: rgba(255,255,255,.7); }
 .auth-main { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 40px var(--gutter); }
-.auth-card { width: 100%; max-width: 420px; padding: 32px; }
+.auth-card { width: 100%; max-width: 420px; padding: 32px; position: relative; margin-top: 72px; }
 .auth-title { font-size: 24px; line-height: 32px; font-weight: 700; margin: 0; }
 .or { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 13px; }
 .or::before, .or::after { content: ''; flex: 1; border-top: 1px solid var(--line); }
@@ -750,3 +750,17 @@ img.tt-cover { width: 100%; object-fit: cover; display: block; }
 .trial-err { margin-top: 8px; font-size: 13px; color: #c0262d; display: flex; gap: 6px; align-items: center; }
 @media (max-width: 640px) { .trial-card { flex-wrap: wrap; } .trial-card .btn { width: 100%; justify-content: center; } }
 .ob-trial { display: flex; gap: 10px; align-items: flex-start; margin: 0 0 16px; } .ob-trial svg { flex: none; margin-top: 2px; }
+
+/* Loader maskot */
+.mascot-loader { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 40px 16px; color: var(--muted); font-size: 14px; font-weight: 600; }
+.mascot-loader img { width: 112px; height: 112px; display: block; }
+.mascot-loader.full { min-height: 100vh; min-height: 100dvh; padding: 24px; }
+
+/* Maskot mengintip di tepi atas card */
+.mascot-peek { position: absolute; top: 0; left: 22px; width: 96px; height: 0; pointer-events: none; z-index: 1; }
+.mascot-peek img { position: absolute; display: block; height: auto; }
+.mascot-peek .head { width: 100%; left: 0; bottom: -10px; }
+.mascot-peek .paw { top: -7px; width: 30%; }
+.mascot-peek .paw.l { left: 2%; }
+.mascot-peek .paw.r { right: 2%; }
+.mascot-peek.right { left: auto; right: 26px; }

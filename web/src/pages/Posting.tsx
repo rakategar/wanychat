@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api, channelPref, emptyRule, emptyTtRule, type Me, type MatchMode, type Rule } from '../api'
 import { ChannelLogo, CHANNEL } from '../components/Connect'
-import { Confirm, Empty, Field, scrollTop, Segmented, Spinner, Switch, timeAgo, useToast } from '../components/ui'
+import { Confirm, Empty, Field, scrollTop, Segmented, Loader, Spinner, Switch, timeAgo, useToast } from '../components/ui'
 import { Icon } from '../components/Icon'
 import {
   captionStats, checkTarget, faststart, fmtMb, inspectMp4, planImage, postApi, publishAuthUrl, sniffFile, toJpeg, uploadPut,
@@ -183,7 +183,7 @@ function Composer() {
   }
 
   if (cfgErr) return <><Head /><div className="callout pink">{cfgErr} <button className="linklike" onClick={load}>Coba lagi</button></div></>
-  if (!cfg) return <><Head /><Spinner /></>
+  if (!cfg) return <><Head /><Loader /></>
 
   const groups = (['instagram', 'tiktok'] as const).map((t) => ({ t, list: dests.filter((d) => d.type === t) }))
   const stats = captionStats(caption)
@@ -430,7 +430,7 @@ function PostStatusView({ postId, me, reload }: { postId: string; me: Me; reload
   }
 
   if (err && !post) return <><BackHead /><div className="callout pink">{err}</div></>
-  if (!post) return <><BackHead /><Spinner /></>
+  if (!post) return <><BackHead /><Loader /></>
   const queued = post.targets.filter((t) => t.status === 'queued').length
   const retryable = post.targets.filter((t) => t.status === 'failed' && t.retryable).length
 

@@ -1,6 +1,6 @@
 import { useState, type KeyboardEvent, type ReactNode } from 'react'
 import { api, type MatchMode, type Media, type Rule } from '../api'
-import { Field, Segmented, Spinner, Switch, useToast } from '../components/ui'
+import { Field, Segmented, Loader, Spinner, Switch, useToast } from '../components/ui'
 import { Icon } from '../components/Icon'
 import type { Plan } from '../plans'
 
@@ -104,7 +104,7 @@ export default function RuleEditor({ initial, media, mediaError, username, plan,
                 <button type="button" className={'chip' + (!allPosts ? ' on' : '')} onClick={() => setSpecific(true)}>Pilih post tertentu {selected.length > 0 && `(${selected.length})`}</button>
               </div>
               {!allPosts && (
-                media === null ? <Spinner /> : mediaError ? <div className="callout pink">{mediaError}</div> : (
+                media === null ? <Loader label="Memuat post…" /> : mediaError ? <div className="callout pink">{mediaError}</div> : (
                   <div className="posts">
                     {media.map((m) => {
                       const on = selected.includes(m.id)

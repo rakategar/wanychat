@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { Page } from '../App'
 import { api, connectUrl, type Billing, type SocialAccount, type TikTokAccount } from '../api'
-import { Confirm, Empty, Spinner, timeAgo, useToast } from '../components/ui'
+import { Confirm, Empty, Loader, Spinner, timeAgo, useToast } from '../components/ui'
 import { Icon } from '../components/Icon'
 import { compact, ttDate, TT_SCOPES, type TtComment, type TtProfile, type TtVideo } from '../tiktok'
 import { TtActivity, TtAutomations } from './TikTokAutomations'
@@ -146,7 +146,7 @@ function Connected({ tiktok, billing, inactive, view, go }: { tiktok: TikTokAcco
       {view === 'comments' && <div className="tt-layout">
         <section className="card stack">
           <h2 className="card-title" style={{ margin: 0 }}>Video</h2>
-          {!videos ? <Spinner /> : videos.length === 0 ? <p className="muted" style={{ margin: 0 }}>Belum ada video.</p> : (
+          {!videos ? <Loader /> : videos.length === 0 ? <p className="muted" style={{ margin: 0 }}>Belum ada video.</p> : (
             <div className="tt-videos">
               {videos.map((v) => (
                 <button key={v.item_id} className={'tt-video' + (video?.item_id === v.item_id ? ' on' : '')} onClick={() => setVideo(v)}>
@@ -207,7 +207,7 @@ function Comments({ video }: { video: TtVideo }) {
         <h2 className="card-title ellipsis" style={{ margin: 0, minWidth: 0 }}>Komentar</h2>
         {video.share_url && <a className="small" href={video.share_url} target="_blank" rel="noreferrer">Buka di TikTok <Icon name="external" size={13} /></a>}
       </div>
-      {!list ? <Spinner /> : list.length === 0 ? <p className="muted" style={{ margin: 0 }}>Belum ada komentar di video ini.</p> : (
+      {!list ? <Loader /> : list.length === 0 ? <p className="muted" style={{ margin: 0 }}>Belum ada komentar di video ini.</p> : (
         <div className="stack" style={{ gap: 10 }}>
           {list.map((c) => {
             const hidden = String(c.status || '').toUpperCase() === 'HIDDEN'

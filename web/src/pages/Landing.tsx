@@ -2,6 +2,7 @@ import { memo, useEffect, useRef, useState, type CSSProperties, type ReactNode, 
 import { SiteFooter, SiteNav } from '../components/Site'
 import { InstallButton } from '../components/Install'
 import { Icon } from '../components/Icon'
+import { MascotPeek } from '../components/ui'
 import { DEFAULT_PLANS, DEFAULT_TOPUPS, fmt, loadPublicCatalog, planFeatures, rupiahShort, type Plan } from '../plans'
 import './landing.css'
 
@@ -754,6 +755,7 @@ function Pricing({ signedIn }: { signedIn: boolean }) {
             return (
               <article key={p.id} className={'plan-c rv' + (look.tag ? ' hot' : '')}>
                 {look.tag && <span className="tag label">{look.tag}</span>}
+                {look.tag && <MascotPeek />}
                 <h3>{p.name}</h3>
                 <div className="price">{rupiahShort(p.price)}<span>{p.price ? '/bulan' : ''}</span></div>
                 {look.pitch && <p className="pitch">{look.pitch}</p>}

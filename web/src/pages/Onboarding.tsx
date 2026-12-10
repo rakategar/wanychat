@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { api, connectUrl, type Me, type Onboarding as Ob, type User } from '../api'
-import { Brand, Spinner, useToast } from '../components/ui'
+import { Brand, Loader, Spinner, useToast } from '../components/ui'
 import { Icon } from '../components/Icon'
 import { ChannelLogo } from '../components/Connect'
 import { inAppBrowser } from '../inapp'
@@ -176,7 +176,7 @@ function PlanStep({ busy, back, choose }: { busy: string; back: () => void; choo
   const [plans, setPlans] = useState<Plan[] | null>(null)
   const [trial, setTrial] = useState<PublicTrial | null>(null)
   useEffect(() => { loadPublicCatalog().then((c) => { setPlans(c.plans); setTrial(c.trial) }) }, [])
-  if (!plans) return <Spinner />
+  if (!plans) return <Loader />
   const free = plans.find((p) => p.price === 0)
   return (
     <>

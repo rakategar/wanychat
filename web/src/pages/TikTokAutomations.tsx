@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { api, emptyTtRule, type Billing, type EventRow, type MatchMode, type Rule, type TikTokAccount } from '../api'
-import { Confirm, Empty, EVENT_META, Field, Segmented, Spinner, STATUS_LABEL, Switch, timeAgo, useToast } from '../components/ui'
+import { Confirm, Empty, EVENT_META, Field, Segmented, Loader, Spinner, STATUS_LABEL, Switch, timeAgo, useToast } from '../components/ui'
 import { Icon } from '../components/Icon'
 import type { TtVideo } from '../tiktok'
 import { KeywordInput, Section } from './RuleEditor'
@@ -58,7 +58,7 @@ export function TtAutomations({ tiktok, billing, videos }: { tiktok: TikTokAccou
         <button className="btn primary" onClick={() => create()}>+ Automasi baru</button>
       </div>
 
-      {!rules ? <Spinner /> : rules.length === 0 ? (
+      {!rules ? <Loader /> : rules.length === 0 ? (
         <Empty art="/lp/il/coba-alur.svg" title="Belum ada automasi TikTok">
           <p>Contoh: orang komentar <code>harga</code> di video, lalu otomatis dibalas "Cek link di bio ya!". Atau sembunyikan komentar promosi judi otomatis.</p>
           <div className="row" style={{ justifyContent: 'center' }}>
@@ -296,7 +296,7 @@ export function TtActivity() {
           <button className="btn sm" onClick={load}><Icon name="refresh" size={15} /> Muat ulang</button>
         </div>
       </div>
-      {!events ? <Spinner /> : shown.length === 0 ? (
+      {!events ? <Loader /> : shown.length === 0 ? (
         <Empty art="/lp/il/komentar-ke-dm.svg" title="Belum ada aktivitas">Komentar di video yang punya automasi aktif akan tercatat di sini.</Empty>
       ) : (
         <div className="feed">

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { ApiError, authApi, GOOGLE_URL, type User } from '../api'
-import { Brand, Spinner } from '../components/ui'
+import { Brand, MascotPeek, Spinner } from '../components/ui'
 
 export type AuthMode = 'login' | 'register' | 'verify' | 'forgot' | 'reset'
 type Next = 'onboarding' | 'dashboard'
@@ -65,6 +65,7 @@ export default function AuthPage({ mode, error, onSignedIn }: { mode: AuthMode; 
 
       <main className="auth-main">
         <div className="card auth-card stack">
+          <MascotPeek className="right" />
           <div>
             <img className="auth-mascot" src="/brand/mascot-lilac.png" alt="" width={56} height={56} />
             <h1 className="auth-title">{title}</h1>

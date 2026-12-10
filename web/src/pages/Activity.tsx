@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { api, type Account, type EventRow, type Followup } from '../api'
 import { NeedInstagram } from '../components/Connect'
-import { Confirm, EVENT_META, Empty, Segmented, Spinner, STATUS_LABEL, timeAgo, useToast } from '../components/ui'
+import { Confirm, EVENT_META, Empty, Segmented, Loader, Spinner, STATUS_LABEL, timeAgo, useToast } from '../components/ui'
 import { Icon } from '../components/Icon'
 
 type Tab = 'events' | 'followups'
@@ -77,7 +77,7 @@ function ActivityLog() {
 
       <section className="card">
         {tab === 'events' ? (
-          !events ? <Spinner /> : shown.length === 0 ? (
+          !events ? <Loader /> : shown.length === 0 ? (
             <Empty art="/lp/il/komentar-ke-dm.svg" title="Belum ada aktivitas">Komentar di post yang punya automasi aktif akan tercatat di sini.</Empty>
           ) : (
             <div className="feed">
@@ -103,7 +103,7 @@ function ActivityLog() {
               })}
             </div>
           )
-        ) : !followups ? <Spinner /> : followups.length === 0 ? (
+        ) : !followups ? <Loader /> : followups.length === 0 ? (
           <Empty art="/lp/il/follow-up.svg" title="Belum ada follow-up">Follow-up dijadwalkan setelah DM pertama terkirim di automasi yang mengaktifkan follow-up.</Empty>
         ) : (
           <div className="feed">

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { api, type Account, type Analytics, type Billing, type Media } from '../api'
 import { NeedInstagram } from '../components/Connect'
 import type { Page } from '../App'
-import { Empty, Segmented, Spinner, timeAgo, useToast } from '../components/ui'
+import { Empty, Segmented, Loader, timeAgo, useToast } from '../components/ui'
 import { fmt } from '../plans'
 
 type Range = '7' | '30' | '90'
@@ -70,7 +70,7 @@ function AnalyticsView({ billing, go }: { billing: Billing | null; go: (p: Page)
   return (
     <>
       {head}
-      {!data || loading ? <Spinner /> : data.events === 0
+      {!data || loading ? <Loader /> : data.events === 0
         ? <Empty art="/lp/il/analitik-lead.svg" title="Belum ada data">Analitik muncul setelah ada komentar atau DM yang diproses dalam {data.days} hari terakhir.</Empty>
         : <Report data={data} media={media} />}
     </>

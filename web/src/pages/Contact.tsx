@@ -46,7 +46,7 @@ export default function Contact({ signedIn }: { signedIn: boolean }) {
           <section className="contact-form">
             {sent ? (
               <div className="contact-done" role="status">
-                <div className="ok" aria-hidden><Icon name="check" size={30} stroke={2.4} /></div>
+                <img className="done-art" src="/brand/maskot/sukses.webp" alt="" width={150} height={150} />
                 <h2>Pesan terkirim</h2>
                 <p className="muted">Balasan akan masuk ke <b>{f.email}</b>.</p>
                 <button className="pill line" onClick={() => { setSent(false); setF((x) => ({ ...x, message: '' })) }}>Kirim pesan lain</button>

@@ -1,11 +1,12 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { api, ApiError, channelPref, switchAccount, type Me, type SocialAccount, type User } from './api'
-import { scrollTop, Spinner, useToast } from './components/ui'
+import { Loader, scrollTop, Spinner, useToast } from './components/ui'
 import { Icon, type IconName } from './components/Icon'
 import { fmt } from './plans'
 import { CHANNEL, ChannelLogo } from './components/Connect'
 import Landing from './pages/Landing'
 import Contact from './pages/Contact'
+import NotFound from './pages/NotFound'
 import AuthPage, { type AuthMode } from './pages/Auth'
 import Onboarding from './pages/Onboarding'
 import Dashboard from './pages/Dashboard'
@@ -61,6 +62,7 @@ const readHash = () => {
   }
   return { path, params: new URLSearchParams(query) }
 }
+const KNOWN = new Set<string>([...PAGES, ...AUTH_MODES, 'onboarding', 'kontak'])
 const isPanel = (path: string) => PAGES.includes(path as Page)
 const needsSession = (path: string) => isPanel(path) || path === 'onboarding'
 const pageFromHash = (): Page => {
@@ -82,7 +84,7 @@ export default function App() {
     window.addEventListener('hashchange', f)
     return () => window.removeEventListener('hashchange', f)
   }, [])
-  if (admin) return <Suspense fallback={<div className="login"><Spinner /></div>}><AdminApp /></Suspense>
+  if (admin) return <Suspense fallback={<Loader full />}><AdminApp /></Suspense>
   return <UserApp />
 }
 
@@ -172,7 +174,9 @@ function UserApp() {
   const { path, params } = route
   if (path === 'kontak') return <Contact signedIn={!!me || hint.get()} />
   if (AUTH_MODES.includes(path as AuthMode)) return <AuthPage mode={path as AuthMode} error={params.get('error') || ''} onSignedIn={signedIn} />
-  if (auth === 'checking') return <div className="login"><Spinner /></div>
+  // Hash route tak dikenal (#/xyz) = 404. Jangkar landing (#cara-kerja) tanpa "/" tetap ke landing.
+  if (path && window.location.hash.startsWith('#/') && !KNOWN.has(path)) return <NotFound signedIn={!!me || hint.get()} />
+  if (auth === 'checking') return <Loader full />
   if (auth === 'out' || !me || !needsSession(path)) return <Landing signedIn={!!me || hint.get()} />
   if (path === 'onboarding') return <Onboarding key={params.get('step') || ''} me={me} onUser={setUser} onDone={(to) => { loadMe().catch(() => {}); window.location.hash = to }} />
 

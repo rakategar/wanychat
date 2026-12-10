@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { api, emptyRule, pendingTemplate, type Account, type Billing, type Media, type Rule } from '../api'
-import { Confirm, Empty, Spinner, Switch, useToast } from '../components/ui'
+import { Confirm, Empty, Loader, Switch, useToast } from '../components/ui'
 import { Icon } from '../components/Icon'
 import RuleEditor from './RuleEditor'
 import { NeedInstagram } from '../components/Connect'
@@ -94,7 +94,7 @@ function AutomationList({ account, billing }: { account: Account; billing: Billi
         <button className="btn primary" onClick={create}><Icon name="plus" size={16} /> Automasi baru</button>
       </div>
 
-      {!rules ? <Spinner /> : rules.length === 0 ? (
+      {!rules ? <Loader /> : rules.length === 0 ? (
         <Empty art="/lp/il/coba-alur.svg" title="Belum ada automasi">
           <p>Contoh: orang komentar <code>info</code> di post, lalu otomatis dapat DM berisi link.</p>
           <button className="btn primary" onClick={create}>Buat automasi pertama</button>

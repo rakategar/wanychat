@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { api, pendingTemplate, RULE_TEMPLATES, type Account, type Billing, type EventRow, type Me, type Profile, type Rule } from '../api'
 import { CHANNEL, ChannelLogo, ConnectButtons } from '../components/Connect'
 import type { Page } from '../App'
-import { EVENT_META, Spinner, timeAgo } from '../components/ui'
+import { EVENT_META, Loader, timeAgo } from '../components/ui'
 import { TrialCard } from '../components/Trial'
 import { Icon, type IconName } from '../components/Icon'
 import { Meter } from './Billing'
@@ -199,7 +199,7 @@ function IgDashboard({ account, billing, go, reload }: { account: Account; billi
               <h2 className="card-title">Aktivitas terbaru</h2>
               <button className="linklike" onClick={() => go('activity')}>Lihat semua</button>
             </div>
-            {!events ? <Spinner /> : events.length === 0 ? (
+            {!events ? <Loader /> : events.length === 0 ? (
               <p className="muted" style={{ margin: '8px 0 0' }}>Belum ada aktivitas. Komentar dan DM yang masuk akan muncul di sini.</p>
             ) : (
               <div className="feed">

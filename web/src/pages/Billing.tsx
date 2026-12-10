@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { api, type Billing, type Payment } from '../api'
 import { planFeatures, rupiah, rupiahShort, fmt, type Plan, type Topup } from '../plans'
-import { Confirm, Spinner, useToast } from '../components/ui'
+import { Confirm, Loader, Spinner, useToast } from '../components/ui'
 import { TrialCard } from '../components/Trial'
 
 const STATUS: Record<string, { label: string; color: string }> = {
@@ -92,7 +92,7 @@ export default function BillingPage({ billing: initial, reload }: { billing: Bil
     }
   }
 
-  if (!billing) return <Spinner />
+  if (!billing) return <Loader />
   const plan = billing.plan
   const paid = plan.id !== 'free'
   // Pembayaran yang belum selesai (link bayar masih berlaku ±2 jam sejak checkout)
@@ -150,7 +150,7 @@ export default function BillingPage({ billing: initial, reload }: { billing: Bil
 
       <h2 className="section-title">Pilih paket</h2>
       {!enabled && <div className="callout" style={{ marginBottom: 16 }}>Pembayaran online sedang disiapkan. Hubungi admin Wanychat untuk upgrade.</div>}
-      {!plans ? <Spinner /> : (
+      {!plans ? <Loader /> : (
         <div className="grid lp-plans">
           {plans.map((p) => {
             const current = p.id === plan.id
@@ -200,7 +200,7 @@ export default function BillingPage({ billing: initial, reload }: { billing: Bil
 
       <section className="card" style={{ marginTop: 28 }}>
         <h2 className="card-title">Riwayat pembayaran</h2>
-        {!payments ? <Spinner /> : payments.length === 0 ? <p className="muted" style={{ margin: 0 }}>Belum ada pembayaran.</p> : (
+        {!payments ? <Loader label="Memuat riwayat…" /> : payments.length === 0 ? <p className="muted" style={{ margin: 0 }}>Belum ada pembayaran.</p> : (
           <div className="table-wrap">
             <table className="table">
               <thead><tr><th>Tanggal</th><th>Paket</th><th>Jumlah</th><th>Status</th><th>Order</th><th></th></tr></thead>
