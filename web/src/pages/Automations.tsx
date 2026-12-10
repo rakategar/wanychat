@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { QrButton } from '../components/QrLink'
 import { api, emptyFbRule, emptyRule, FB_TEMPLATES, mmeLink, pendingTemplate, RULE_TEMPLATES, type Account, type Billing, type Media, type Rule } from '../api'
 import { Confirm, Empty, Loader, Switch, useToast } from '../components/ui'
 import { Icon } from '../components/Icon'
@@ -133,6 +134,7 @@ export function AutomationList({ owner, billing, platform = 'instagram', pageId 
                     <span className="label">Link:</span>
                     <code className="ellipsis" style={{ minWidth: 0 }}>{mmeLink(pageId, r.keywords)}</code>
                     <button className="btn sm" onClick={() => navigator.clipboard?.writeText(mmeLink(pageId, r.keywords)).then(() => toast('Link disalin'), () => toast('Gagal menyalin', 'error'))}>Salin</button>
+                    <QrButton link={mmeLink(pageId, r.keywords)} code={r.keywords} />
                   </div>
                 ) : <div className="small">
                   <span className="label">Pemicu: </span>

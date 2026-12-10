@@ -2,6 +2,7 @@ import { useState, type KeyboardEvent, type ReactNode } from 'react'
 import { api, mmeLink, type Channel, type MatchMode, type Media, type Rule } from '../api'
 import { Field, Segmented, Loader, Spinner, Switch, useToast } from '../components/ui'
 import { Icon } from '../components/Icon'
+import { QrButton } from '../components/QrLink'
 import type { Plan } from '../plans'
 
 interface Props {
@@ -138,6 +139,7 @@ export default function RuleEditor({ initial, media, mediaError, username, plan,
                   <div className="row small" style={{ marginTop: 8, gap: 8 }}>
                     <code style={{ wordBreak: 'break-all' }}>{link}</code>
                     <button type="button" className="btn sm" onClick={() => navigator.clipboard?.writeText(link).then(() => toast('Link disalin'), () => toast('Gagal menyalin', 'error'))}>Salin</button>
+                    <QrButton link={link} code={r.keywords} />
                   </div>
                 )}
               </Field>
