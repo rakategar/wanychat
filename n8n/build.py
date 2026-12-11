@@ -263,6 +263,11 @@ def fb_write(name, pos, src, **extra):
                     filters=[("page_id", "eq", "={{ " + src + ".page_id }}")], **extra)
 
 
+def wa_write(name, pos, src, **extra):
+    return dt_write(name, pos, "wa_accounts", "upsert", {c: "={{ " + src + "." + c + " }}" for c in WA_COLS}, types=WA_COLS,
+                    filters=[("phone_number_id", "eq", "={{ " + src + ".phone_number_id }}")], **extra)
+
+
 def session_write(name, pos, src, **extra):
     return dt_write(name, pos, "sessions", "insert", {c: "={{ " + src + "." + c + " }}" for c in SESSION_COLS},
                     types=SESSION_COLS, **extra)
@@ -489,10 +494,15 @@ def admin_api():
                "String(a.owner_id) === " + grp_js + ")")
     fb_me = ("={{ " + fb_rows + ".map(a => String(a.page_id)).find(id => id === String(" + sess + ".fb_page_id)) || (" +
              fb_rows + "[0] || {}).page_id || 'none' }}")
+    wa_rows = ("$('Baca WhatsApp Grup').all().map(i => i.json).filter(a => a.phone_number_id && a.access_token && "
+               "String(a.owner_id) === " + grp_js + ")")
+    wa_me = ("={{ " + wa_rows + ".map(a => String(a.phone_number_id)).find(id => id === String(" + sess + ".wa_phone_id)) || (" +
+             wa_rows + "[0] || {}).phone_number_id || 'none' }}")
     routes = ["deny", "direct", "account_update", "logout", "rules_save", "rules_delete", "events_list",
               "followups_list", "logs_clear", "payment_insert", "billing_save", "payments_list", "session_switch",
               "account_unlink", "analytics", "user_update", "tt_update", "tt_unlink", "trial_check", "trial_sync",
-              "fb_update", "fb_unlink", "product_save", "product_delete", "pay_save", "pay_delete"]
+              "fb_update", "fb_unlink", "product_save", "product_delete", "pay_save", "pay_delete",
+              "wa_update", "wa_unlink"]
     list_body = "={{ { ok: true, %s: $input.all().map(i => i.json).filter(r => r.id) } }}"
     first_resp = "={{ $('Proses Permintaan').first().json.response }}"
     rule_values = {c: "={{ $json." + c + " }}" for c in RULE_COLS}
@@ -510,6 +520,12 @@ def admin_api():
                alwaysOutputData=True, executeOnce=True),
         dt_get("Baca Halaman FB Grup", [660, -340], "fb_pages", filters=[("owner_id", "eq", grp)],
                alwaysOutputData=True, executeOnce=True),
+        dt_get("Baca WhatsApp Grup", [660, -500], "wa_accounts", filters=[("owner_id", "eq", grp)],
+               alwaysOutputData=True, executeOnce=True),
+        # Pemilik nomor yang sedang ditautkan (wa.connect): satu nomor hanya boleh milik satu grup
+        dt_get("Cari WhatsApp", [770, -500], "wa_accounts", filters=[("phone_number_id", "eq",
+               "={{ String((($('Webhook API').first().json.body || {}).payload || {}).phone_number_id || 'none').replace(/\\D/g, '') || 'none' }}")],
+               alwaysOutputData=True, executeOnce=True),
         dt_get("Baca Billing Akun", [660, 140], "billing", filters=[("account_id", "eq", grp)],
                alwaysOutputData=True, executeOnce=True),
         dt_get("Baca Usage Akun", [660, 460], "usage", filters=[("month", "eq", MONTH)],
@@ -522,7 +538,7 @@ def admin_api():
         dt_get("Baca Metode Bayar", [880, 780], "pay_methods", filters=[("owner_id", "eq", grp)], limit=100, alwaysOutputData=True, executeOnce=True),
         dt_get("Baca Media Grup", [990, 780], "media", filters=[("owner_id", "eq", grp)], order=("createdAt", "DESC"), limit=300,
                alwaysOutputData=True, executeOnce=True),
-        dt_get("Baca Rules Akun", [880, 140], "rules", filters=[("account_id", "eq", me), ("account_id", "eq", tt_me), ("account_id", "eq", fb_me)],
+        dt_get("Baca Rules Akun", [880, 140], "rules", filters=[("account_id", "eq", me), ("account_id", "eq", tt_me), ("account_id", "eq", fb_me), ("account_id", "eq", wa_me)],
                match="any", alwaysOutputData=True, executeOnce=True),
         code_node("Proses Permintaan", [880, 300], "api_route.js"),
         switch("Rute API", [1100, 300], "route", routes),
@@ -563,7 +579,7 @@ def admin_api():
                 "paid_at: r.paid_at, credits: r.credits, gateway: r.gateway || 'doku', createdAt: r.createdAt, "
                 "pay_url: r.status === 'pending' && /^https:\\/\\//.test(r.pay_url || '') && Date.now() - new Date(r.createdAt).getTime() < 7200000 ? r.pay_url : '' })) } }}", executeOnce=True),
         dt_write("Pindah Akun", [1380, 1820], "sessions", "update", {"ig_user_id": "={{ $json.ig }}", "tt_open_id": "={{ $json.tt }}",
-                                                                       "fb_page_id": "={{ $json.fb }}"},
+                                                                       "fb_page_id": "={{ $json.fb }}", "wa_phone_id": "={{ $json.wa }}"},
                  filters=[("token", "eq", cookie_hash("Webhook API", "wany_session"))], executeOnce=True, alwaysOutputData=True),
         respond("Balas Pindah Akun", [1620, 1820], first_resp, executeOnce=True),
         # Lepas = owner_id "unlinked" + token dihapus: Engine/Scheduler melewati akun tanpa token
@@ -613,6 +629,15 @@ def admin_api():
         dt_delete("Hapus Follow Up FB", [2100, 3260], "followups",
                   [("account_id", "eq", "={{ $('Proses Permintaan').first().json.fb.page_id }}")], executeOnce=True),
         respond("Balas Lepas FB", [2340, 3260], first_resp, executeOnce=True),
+        # --- WhatsApp Business: simpan nomor (tautkan, AI, status token) / lepas nomor (rule & log ikut dihapus)
+        wa_write("Simpan WhatsApp", [1380, 4060], "$json.wa", executeOnce=True),
+        respond("Balas WhatsApp", [1620, 4060], first_resp, executeOnce=True),
+        wa_write("Lepas WhatsApp", [1380, 4220], "$json.wa", executeOnce=True),
+        dt_delete("Hapus Rule WA", [1620, 4220], "rules",
+                  [("account_id", "eq", "={{ $('Proses Permintaan').first().json.wa.phone_number_id }}")], executeOnce=True),
+        dt_delete("Hapus Log WA", [1860, 4220], "events",
+                  [("account_id", "eq", "={{ $('Proses Permintaan').first().json.wa.phone_number_id }}")], executeOnce=True),
+        respond("Balas Lepas WA", [2100, 4220], first_resp, executeOnce=True),
 
         # --- Katalog produk + metode pembayaran penjual (dipakai AI semua kanal)
         dt_write("Simpan Produk", [1380, 3420], "products", "upsert", {c: "={{ $json.product." + c + " }}" for c in PRODUCT_COLS},
@@ -671,13 +696,13 @@ def admin_api():
     ]
     c = {}
     chain(c, "Webhook API", "Baca Settings", "Cari Sesi", "Baca User", "Baca Akun Grup", "Baca TikTok Grup", "Baca Halaman FB Grup",
-          "Baca Billing Akun", "Baca Usage Akun", "Baca Kredit", "Baca Trial Grup", "Baca Produk", "Baca Metode Bayar", "Baca Media Grup",
+          "Baca WhatsApp Grup", "Cari WhatsApp", "Baca Billing Akun", "Baca Usage Akun", "Baca Kredit", "Baca Trial Grup", "Baca Produk", "Baca Metode Bayar", "Baca Media Grup",
           "Baca Rules Akun", "Proses Permintaan", "Rute API")
     targets = ["Tolak", "Balas", "Update Akun", "Hapus Sesi", "Simpan Rule", "Hapus Rule", "Baca Events",
                "Baca Follow Up", "Hapus Semua Log", "Simpan Checkout", "Simpan Billing", "Baca Pembayaran",
                "Pindah Akun", "Lepas Akun", "Baca Events Analitik", "Simpan User", "Simpan TikTok", "Lepas TikTok",
                "Baca Semua Trial", "Perbarui Trial", "Simpan Halaman FB", "Lepas Halaman FB", "Simpan Produk", "Hapus Produk",
-               "Simpan Metode Bayar", "Hapus Metode Bayar"]
+               "Simpan Metode Bayar", "Hapus Metode Bayar", "Simpan WhatsApp", "Lepas WhatsApp"]
     for i, t in enumerate(targets):
         connect(c, "Rute API", t, i)
     chain(c, "Update Akun", "Balas Update Akun")
@@ -707,6 +732,8 @@ def admin_api():
     chain(c, "Hapus Produk", "Balas Hapus Produk")
     chain(c, "Simpan Metode Bayar", "Balas Metode Bayar")
     chain(c, "Hapus Metode Bayar", "Balas Hapus Metode Bayar")
+    chain(c, "Simpan WhatsApp", "Balas WhatsApp")
+    chain(c, "Lepas WhatsApp", "Hapus Rule WA", "Hapus Log WA", "Balas Lepas WA")
     chain(c, "Webhook Login", "Baca Settings Login", "Buat State", "Susun URL Login", "Ke Instagram")
     chain(c, "Webhook Login Callback", "Baca Settings Callback", "Baca Akun Callback", "Baca Billing Callback",
           "Cari Sesi Callback", "Baca User Callback", "Baca Semua User Callback", "Baca Kredit Callback",

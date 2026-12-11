@@ -170,5 +170,69 @@ api = fakeGraph({ 'POST /\\d+/messages': { statusCode: 400, body: { error: { mes
 out = await run('wa_ai_send.js', { 'Baca Settings': settings, 'Baca WhatsApp': [wa()], 'Rute WhatsApp': [aiItem] }, api.http, { input: [{ text: 'Halo' }] })
 check('gagal kirim -> log error, QRIS tidak dikirim', api.calls.length === 1 && logs(out, 'dm_out')[0].status === 'error', out)
 
+console.log('Admin API: tautkan & kelola nomor WhatsApp')
+const USER = { id: 1, uid: GID, group_id: GID, email: 'toko@test.id' }
+const SESSION = { token: 'h', user_id: GID, expires_at: future, wa_phone_id: '' }
+function apiFixture({ action, payload = {}, accounts = [], found = [], rules = [], billing = kreator, session = SESSION, extraSettings = [] }) {
+  return {
+    'Webhook API': { body: { action, payload }, headers: { origin: 'https://wanychat.test' } },
+    'Baca Settings': settings.concat([{ key: 'public_url', value: 'https://wanychat.test' }, { key: 'fb_app_id', value: '4227' }], extraSettings),
+    'Cari Sesi': session, 'Baca User': USER, 'Baca Akun Grup': [], 'Baca TikTok Grup': [], 'Baca Halaman FB Grup': [], 'Baca WhatsApp Grup': accounts,
+    'Cari WhatsApp': found, 'Baca Billing Akun': billing, 'Baca Usage Akun': [], 'Baca Kredit': [], 'Baca Trial Grup': [], 'Baca Produk': [],
+    'Baca Metode Bayar': [], 'Baca Media Grup': [], 'Baca Rules Akun': rules,
+  }
+}
+const TOKEN = 'EAA' + 'x'.repeat(60)
+const connectRoutes = {
+  ['GET /' + PN]: { statusCode: 200, body: { id: PN, display_phone_number: '+62 811-0000-0001', verified_name: 'Toko Kaos', quality_rating: 'GREEN' } },
+  'GET /2000000000001/phone_numbers': { statusCode: 200, body: { data: [{ id: PN }] } },
+}
+api = fakeGraph(connectRoutes)
+out = await run('api_route.js', apiFixture({ action: 'wa.connect', payload: { phone_number_id: PN, waba_id: '2000000000001', access_token: TOKEN } }), api.http)
+check('wa.connect: nomor diverifikasi lalu disimpan (route wa_update)', out[0].route === 'wa_update' && out[0].wa.phone_number_id === PN && out[0].wa.owner_id === GID
+  && out[0].wa.verified_name === 'Toko Kaos' && out[0].wa.access_token === TOKEN, out)
+check('wa.connect: webhook WABA dilanggan', api.find('POST', /^\/2000000000001\/subscribed_apps$/).length === 1, api.calls)
+check('wa.connect: token tidak dikirim balik ke browser', !JSON.stringify(out[0].response).includes(TOKEN), out[0].response)
+api = fakeGraph(Object.assign({}, connectRoutes, { 'GET /2000000000001/phone_numbers': { statusCode: 200, body: { data: [{ id: '777' }] } } }))
+out = await run('api_route.js', apiFixture({ action: 'wa.connect', payload: { phone_number_id: PN, waba_id: '2000000000001', access_token: TOKEN } }), api.http)
+check('wa.connect: nomor bukan milik WABA ditolak', out[0].route === 'direct' && out[0].response.ok === false && api.find('POST', /subscribed_apps/).length === 0, out)
+api = fakeGraph(connectRoutes)
+out = await run('api_route.js', apiFixture({ action: 'wa.connect', payload: { phone_number_id: PN, waba_id: '2000000000001', access_token: TOKEN },
+  found: [wa(PN, { owner_id: 'u_lain' })] }), api.http)
+check('wa.connect: nomor milik grup lain ditolak', out[0].response.ok === false && /akun Wanychat lain/.test(out[0].response.error) && api.calls.length === 0, out)
+out = await run('api_route.js', apiFixture({ action: 'wa.connect', payload: { phone_number_id: PN2, waba_id: '2000000000001', access_token: TOKEN },
+  accounts: [wa()], billing: [] }), fakeGraph().http)
+check('wa.connect: batas nomor paket free', out[0].response.ok === false && /maksimal 1 nomor/.test(out[0].response.error), out)
+out = await run('api_route.js', apiFixture({ action: 'wa.connect', payload: { phone_number_id: PN, waba_id: '2000000000001', access_token: 'pendek' } }), fakeGraph().http)
+check('wa.connect: token tidak valid ditolak tanpa memanggil Graph', out[0].response.ok === false, out)
+
+out = await run('api_route.js', apiFixture({ action: 'rules.save', payload: { type: 'whatsapp', rule: { name: 'Harga', keywords: 'harga', dm_message: 'Cek katalog', followup_enabled: true } }, accounts: [wa()] }), fakeGraph().http)
+check('rules.save WA: channel dm, follow-up dimatikan, account_id = phone_number_id', out[0].route === 'rules_save' && out[0].channel === 'dm' && out[0].account_id === PN && out[0].followup_enabled === false, out)
+out = await run('api_route.js', apiFixture({ action: 'rules.save', payload: { type: 'whatsapp', rule: { name: 'AI', ai_fallback: true, ai_context: 'Toko kaos' } }, accounts: [wa()] }), fakeGraph().http)
+check('rules.save WA: automasi AI-only tanpa keyword boleh', out[0].route === 'rules_save' && out[0].ai_fallback === true && out[0].keywords === '', out)
+out = await run('api_route.js', apiFixture({ action: 'rules.save', payload: { type: 'whatsapp', rule: { name: 'X', dm_message: 'halo' } }, accounts: [wa()] }), fakeGraph().http)
+check('rules.save WA: pesan tetap tanpa keyword ditolak', out[0].response && out[0].response.ok === false, out)
+out = await run('api_route.js', apiFixture({ action: 'rules.list', payload: { type: 'whatsapp' }, accounts: [wa()],
+  rules: [rule(1), rule(2, { account_id: '999' }), rule(3, { channel: 'comment' })] }), fakeGraph().http)
+check('rules.list WA: hanya rule dm nomor ini', out[0].response.rules.length === 1 && out[0].response.rules[0].id === 1, out)
+
+out = await run('api_route.js', apiFixture({ action: 'accounts.switch', payload: { type: 'whatsapp', id: PN2 }, accounts: [wa(), wa(PN2)] }), fakeGraph().http)
+check('accounts.switch WA: sesi menyimpan wa_phone_id', out[0].route === 'session_switch' && out[0].wa === PN2, out)
+api = fakeGraph()
+out = await run('api_route.js', apiFixture({ action: 'accounts.unlink', payload: { type: 'whatsapp', id: PN }, accounts: [wa()] }), api.http)
+check('accounts.unlink WA: token dihapus, owner unlinked, WABA berhenti langganan', out[0].route === 'wa_unlink' && out[0].wa.owner_id === 'unlinked'
+  && out[0].wa.access_token === '' && api.find('DELETE', /^\/2000000000001\/subscribed_apps$/).length === 1, out)
+api = fakeGraph()
+out = await run('api_route.js', apiFixture({ action: 'accounts.unlink', payload: { type: 'whatsapp', id: PN }, accounts: [wa(), wa(PN2)] }), api.http)
+check('accounts.unlink WA: WABA tetap dilanggan bila nomor lain masih terhubung', api.find('DELETE', /subscribed_apps/).length === 0, api.calls)
+out = await run('api_route.js', apiFixture({ action: 'auth.me', accounts: [wa()], session: Object.assign({}, SESSION, { wa_phone_id: PN }) }), fakeGraph().http)
+check('auth.me: whatsapp + daftar akun, tanpa token', out[0].response.whatsapp.phone_number_id === PN && out[0].response.accounts.some((a) => a.type === 'whatsapp')
+  && !JSON.stringify(out[0].response).includes('EAAtok'), out)
+out = await run('api_route.js', apiFixture({ action: 'events.list', payload: { type: 'whatsapp' }, accounts: [wa()] }), fakeGraph().http)
+check('events.list WA: dibatasi ke phone_number_id', out[0].route === 'events_list' && out[0].account_id === PN, out)
+api = fakeGraph({ ['GET /' + PN]: { statusCode: 401, body: { error: { message: 'Error validating access token', code: 190 } } } })
+out = await run('api_route.js', apiFixture({ action: 'wa.status', accounts: [wa()] }), api.http)
+check('wa.status: token mati dicatat (token_error)', out[0].route === 'wa_update' && /tidak berlaku/.test(out[0].wa.token_error) && out[0].response.connected === true, out)
+
 console.log(failN ? `\n${pass} lulus, ${failN} GAGAL` : `\nOK ${pass} tes`)
 process.exit(failN ? 1 : 0)
