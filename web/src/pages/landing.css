@@ -352,6 +352,7 @@
 @keyframes chain { 0% { opacity: 0; transform: scale(.4); } 12%, 85% { opacity: 1; transform: none; } 100% { opacity: 0; } }
 .chain .c { width: 50px; height: 50px; border-radius: 50%; background: #fff; display: grid; place-items: center; box-shadow: 0 6px 16px rgba(23,22,21,.12); }
 .chain .c img { width: 26px; height: 26px; }
+.chain .c.wany img { width: 34px; height: 34px; }
 .chain .lnk { width: 28px; height: 28px; border-radius: 9px; background: var(--ink); color: var(--sun); display: grid; place-items: center; }
 .chain .av { width: 58px; height: 58px; border-radius: 50%; object-fit: cover; border: 3px solid #fff; }
 .vis.v3 { background: #fff; padding: 16px; place-items: stretch; align-content: center; gap: 8px; }

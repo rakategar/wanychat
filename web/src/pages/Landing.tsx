@@ -747,7 +747,7 @@ function ThreeSteps({ signedIn }: { signedIn: boolean }) {
               <div className="chain">
                 <span className="c"><img src="/brand/instagram.png" alt="" /></span>
                 <span className="lnk"><Icon name="link" size={16} /></span>
-                <span className="c" style={{ fontFamily: 'var(--display)', fontWeight: 800, fontSize: 22 }}>W</span>
+                <span className="c wany"><img src="/brand/wanychat.png" alt="" /></span>
                 <span className="lnk"><Icon name="link" size={16} /></span>
                 <span className="c"><img src="/brand/facebook.png" alt="" /></span>
                 <span className="lnk"><Icon name="link" size={16} /></span>
