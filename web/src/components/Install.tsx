@@ -2,18 +2,19 @@ import { useInstall } from '../pwa'
 import { useToast } from './ui'
 
 // Tombol "Pasang aplikasi" (PWA). Android/desktop: prompt bawaan browser. iPhone: petunjuk Safari.
-export function InstallButton({ className = 'btn sm' }: { className?: string }) {
+// en: teks bahasa Inggris (dipakai landing saat toggle EN aktif; dasbor tetap Bahasa Indonesia)
+export function InstallButton({ className = 'btn sm', en = false }: { className?: string; en?: boolean }) {
   const toast = useToast()
   const app = useInstall()
   if (app.installed || (!app.canInstall && !app.ios)) return null
   const onClick = async () => {
     if (app.canInstall) {
-      if (await app.install()) toast('Wanychat terpasang di layar utama')
+      if (await app.install()) toast(en ? 'Wanychat is installed on your home screen' : 'Wanychat terpasang di layar utama')
     } else {
-      toast('Di Safari: tekan tombol Bagikan (kotak dengan panah), lalu “Tambah ke Layar Utama”.')
+      toast(en ? 'In Safari: tap Share (the box with an arrow), then “Add to Home Screen”.' : 'Di Safari: tekan tombol Bagikan (kotak dengan panah), lalu “Tambah ke Layar Utama”.')
     }
   }
-  return <button className={className} onClick={onClick}>Pasang aplikasi</button>
+  return <button className={className} onClick={onClick}>{en ? 'Install app' : 'Pasang aplikasi'}</button>
 }
 
 export function InstallCard() {

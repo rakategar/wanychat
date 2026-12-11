@@ -1,5 +1,5 @@
 import { renderToStaticMarkup, renderToString } from 'react-dom/server'
-import Landing, { FAQ, FEATURES } from './pages/Landing'
+import Landing, { getFaq, getFeatures } from './pages/Landing'
 import { ToastProvider } from './components/ui'
 import { DEFAULT_PLANS, planFeatures } from './plans'
 
@@ -46,7 +46,7 @@ export function render() {
       inLanguage: 'id-ID',
       description: 'Auto-DM Instagram, Facebook Messenger & TikTok: balas komentar dan DM otomatis dengan keyword, tombol, AI, dan follow-up. Alternatif ManyChat dalam Rupiah, mulai gratis atau free trial Pro 14 hari.',
       image: SITE + '/og-image.png',
-      featureList: FEATURES.map((f) => f.title + ': ' + f.desc),
+      featureList: getFeatures().map((f) => f.title + ': ' + f.desc),
       publisher: { '@id': SITE + '/#org' },
       offers: {
         '@type': 'AggregateOffer',
@@ -74,7 +74,7 @@ export function render() {
     {
       '@context': 'https://schema.org',
       '@type': 'FAQPage',
-      mainEntity: FAQ.map((f) => ({
+      mainEntity: getFaq().map((f) => ({
         '@type': 'Question',
         name: f.q,
         acceptedAnswer: { '@type': 'Answer', text: text(f.a) },

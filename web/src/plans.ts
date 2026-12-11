@@ -41,7 +41,7 @@ export const fmtEn = (n: number) => Math.round(n).toLocaleString('en-US')
 export function planFeatures(p: Plan, en = false): string[] {
   const accounts = p.accounts || 1
   if (en) return [
-    `${accounts} Instagram + ${accounts} TikTok account${accounts > 1 ? 's' : ''}`,
+    `${accounts} Instagram + ${accounts} Facebook Page${accounts > 1 ? "s" : ""} + ${accounts} TikTok`,
     p.rules ? `${p.rules} automations` : 'Unlimited automations',
     `${fmtEn(p.dm)} automated DMs / month`,
     'Comment replies + DMs + buttons',
@@ -52,7 +52,7 @@ export function planFeatures(p: Plan, en = false): string[] {
     ...(p.watermark ? ['DMs carry a "via Wanychat" tag'] : ['DMs without the Wanychat tag']),
   ]
   return [
-    accounts > 1 ? `${accounts} akun Instagram + ${accounts} akun TikTok` : '1 akun Instagram + 1 akun TikTok',
+    `${accounts} Instagram + ${accounts} Page Facebook + ${accounts} TikTok`,
     p.rules ? `${p.rules} automasi` : 'Automasi tanpa batas',
     `${fmt(p.dm)} DM otomatis / bulan`,
     'Balas komentar + DM + tombol',
