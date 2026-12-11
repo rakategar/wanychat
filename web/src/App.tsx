@@ -19,12 +19,13 @@ import AnalyticsPage from './pages/Analytics'
 import TikTokPage from './pages/TikTok'
 import FacebookPage from './pages/Facebook'
 import PostingPage from './pages/Posting'
+import CatalogPage from './pages/Catalog'
 
 // Dasbor superadmin dimuat terpisah: tidak ikut terunduh oleh pengguna biasa
 const AdminApp = lazy(() => import('./admin/AdminApp'))
 
 // 'tiktok' = alamat lama (redirect OAuth TikTok): membuka dasbor kanal TikTok
-export type Page = 'dashboard' | 'automations' | 'comments' | 'activity' | 'analytics' | 'billing' | 'settings' | 'tiktok' | 'posting' | 'messenger'
+export type Page = 'dashboard' | 'automations' | 'comments' | 'activity' | 'analytics' | 'billing' | 'settings' | 'tiktok' | 'posting' | 'messenger' | 'catalog' | 'payments'
 type Channel = SocialAccount['type'] | 'none'
 type NavItem = { id: Page; label: string; icon: IconName }
 
@@ -53,11 +54,17 @@ const CHANNEL_NAV: Record<Channel, NavItem[]> = {
   ],
   none: [{ id: 'dashboard', label: 'Beranda', icon: 'home' }, { id: 'posting', label: 'Posting', icon: 'send' }],
 }
+// Toko: satu katalog & daftar pembayaran per akun Wanychat, dipakai AI di semua kanal
+const SHOP_NAV: NavItem[] = [
+  { id: 'catalog', label: 'Katalog', icon: 'box' },
+  { id: 'payments', label: 'Pembayaran', icon: 'wallet' },
+]
 const ACCOUNT_NAV: NavItem[] = [
+  ...SHOP_NAV,
   { id: 'billing', label: 'Langganan', icon: 'card' },
   { id: 'settings', label: 'Pengaturan', icon: 'gear' },
 ]
-const PAGES: Page[] = ['dashboard', 'automations', 'comments', 'activity', 'analytics', 'billing', 'settings', 'tiktok', 'posting', 'messenger']
+const PAGES: Page[] = ['dashboard', 'automations', 'comments', 'activity', 'analytics', 'billing', 'settings', 'tiktok', 'posting', 'messenger', 'catalog', 'payments']
 const AUTH_MODES: AuthMode[] = ['login', 'register', 'verify', 'forgot', 'reset']
 
 // Hash route: "" / "#/" = landing (tanpa panggilan API), "#/login" dst = halaman akun, "#/onboarding" = user baru,
@@ -206,7 +213,7 @@ function UserApp() {
   // Halaman yang tidak ada di kanal ini (mis. Analitik saat membuka TikTok) jatuh ke dasbor kanal
   const page: Page = nav.some((n) => n.id === want) || ACCOUNT_NAV.some((n) => n.id === want) ? want : 'dashboard'
   const planName = billing?.plan.name || 'Gratis'
-  const tabs = [...nav, ACCOUNT_NAV[1]]
+  const tabs = [...nav, ACCOUNT_NAV.find((n) => n.id === 'settings')!]
   const free = !billing || billing.plan.id === 'free'
 
   return (
@@ -260,6 +267,7 @@ function UserApp() {
           {page === 'analytics' && <AnalyticsPage account={account} billing={billing} go={go} />}
         </>}
         {page === 'posting' && <PostingPage me={me} params={params} reload={loadMe} />}
+        {(page === 'catalog' || page === 'payments') && <CatalogPage tab={page} go={go} />}
         {page === 'billing' && <BillingPage billing={billing} reload={loadMe} />}
         {page === 'settings' && <SettingsPage me={me} channel={channel} reload={loadMe} logout={logout} />}
       </main>

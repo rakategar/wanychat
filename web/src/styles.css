@@ -765,3 +765,21 @@ img.tt-cover { width: 100%; object-fit: cover; display: block; }
 @keyframes logoFloat { from { transform: translateY(0) rotate(-3deg); } to { transform: translateY(-12px) rotate(3deg); } }
 @keyframes logoShadow { from { transform: scaleX(1); opacity: 1; } to { transform: scaleX(.7); opacity: .55; } }
 @media (prefers-reduced-motion: reduce) { .logo-float img, .logo-float::after { animation: none; } }
+
+/* Katalog & pembayaran */
+.cat-img { width: 72px; height: 72px; flex: none; border-radius: var(--r); border: 1px dashed var(--line); background: var(--n100); display: grid; place-items: center; color: var(--muted); cursor: pointer; overflow: hidden; padding: 0; }
+.cat-img img { width: 100%; height: 100%; object-fit: cover; }
+.cat-thumb { width: 40px; height: 40px; flex: none; border-radius: 6px; background: var(--n200); display: grid; place-items: center; color: var(--muted); overflow: hidden; }
+.cat-thumb img { width: 100%; height: 100%; object-fit: cover; }
+.cat-stock { width: 64px; height: 30px; text-align: center; padding: 0 6px; }
+.cat-table tr.muted td { color: var(--muted); }
+.cat-qris { width: 100%; max-width: 220px; border-radius: 8px; border: 1px solid var(--n200); background: #fff; }
+@media (max-width: 640px) {
+  .cat-table thead { display: none; }
+  .cat-table tr { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 12px; border-bottom: 1px solid var(--n200); }
+  .cat-table tr:last-child { border-bottom: 0; }
+  .cat-table td { border: 0; padding: 0; }
+  .cat-table td:first-child { flex: 1 1 100%; min-width: 0; }
+  .cat-table td:nth-child(2) { flex: 1 1 auto; }
+  .cat-table td:last-child { flex: 1 1 100%; text-align: left !important; margin-left: 40px; }
+}

@@ -46,6 +46,16 @@ export async function demo(action: string): Promise<Record<string, unknown>> {
     case 'fb.posts': return { ...base, media: [{ id: '1029_55', caption: 'Promo nasi goreng Jumat!', media_type: 'IMAGE', media_url: '/lp/av/5.webp', thumbnail_url: '/lp/av/5.webp', permalink: '', timestamp: ago(600) }] }
     case 'billing.get': return { ...base, billing, plans: DEFAULT_PLANS, topups: [], payments_enabled: false, methods: [] }
     case 'billing.payments': return { ...base, payments: [] }
+    case 'products.list': return { ...base, limit: 10, plan: 'Gratis', products: [
+      { id: 1, sku: 'NG-01', name: 'Nasi Goreng Senja', aliases: 'nasgor', description: 'Pedas level 1-5', price: 25000, stock: 18, unit: 'porsi', image: 'x', image_url: '/lp/kuliner.webp', active: true, low_stock: 5 },
+      { id: 2, sku: 'ES-02', name: 'Es Kopi Susu Aren', aliases: '', description: '', price: 18000, stock: 3, unit: 'gelas', image: '', image_url: '', active: true, low_stock: 5 },
+      { id: 3, sku: '', name: 'Paket Hampers Lebaran', aliases: '', description: '', price: 150000, stock: 0, unit: 'paket', image: '', image_url: '', active: true, low_stock: 0 },
+    ] }
+    case 'pay.list': return { ...base, methods: [
+      { id: 1, kind: 'bank', label: 'BCA', account_no: '1234567890', account_name: 'Warung Senja', note: 'Kirim bukti transfer ke chat ini ya', image: '', image_url: '', active: true },
+      { id: 2, kind: 'ewallet', label: 'DANA', account_no: '081234567890', account_name: 'Rina', note: '', image: '', image_url: '', active: true },
+      { id: 3, kind: 'qris', label: 'QRIS Warung Senja', account_no: '', account_name: '', note: '', image: 'q', image_url: '/brand/maskot.webp', active: true },
+    ] }
     case 'trial.start': throw new Error('Akun Instagram/TikTok yang terhubung sudah pernah memakai free trial.')
     default: return base
   }

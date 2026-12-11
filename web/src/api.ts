@@ -405,3 +405,35 @@ export const pendingTemplate = {
   // list: template kanal yang sedang dibuka (Instagram: RULE_TEMPLATES, Facebook: FB_TEMPLATES)
   take: (list = RULE_TEMPLATES) => { try { const v = sessionStorage.getItem(TPL); sessionStorage.removeItem(TPL); return list.find((t) => t.id === v) || null } catch { return null } },
 }
+
+// Katalog jualan (satu per akun Wanychat, dipakai AI semua kanal untuk menjawab stok & harga)
+export interface Product {
+  id: number
+  sku: string
+  name: string
+  aliases: string
+  description: string
+  price: number
+  stock: number
+  unit: string
+  image: string
+  image_url: string
+  active: boolean
+  low_stock: number
+}
+export const emptyProduct = (): Product => ({ id: 0, sku: '', name: '', aliases: '', description: '', price: 0, stock: 0, unit: 'pcs', image: '', image_url: '', active: true, low_stock: 0 })
+
+// Metode pembayaran penjual yang dibagikan AI ke pelanggan
+export type PayKind = 'bank' | 'ewallet' | 'qris'
+export interface PayMethod {
+  id: number
+  kind: PayKind
+  label: string
+  account_no: string
+  account_name: string
+  note: string
+  image: string
+  image_url: string
+  active: boolean
+}
+export const emptyPay = (kind: PayKind = 'bank'): PayMethod => ({ id: 0, kind, label: '', account_no: '', account_name: '', note: '', image: '', image_url: '', active: true })

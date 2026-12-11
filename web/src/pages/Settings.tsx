@@ -19,6 +19,14 @@ export default function SettingsPage({ me, channel, reload, logout }: { me: Me; 
       <div className="grid two">
         <ProfileSection me={me} reload={reload} logout={logout} />
         <LinkedAccounts me={me} channel={channel} reload={reload} />
+        <section className="card stack" style={{ gap: 10 }}>
+          <h2 style={{ margin: 0 }}>Toko</h2>
+          <p className="muted" style={{ margin: 0 }}>Produk, stok, dan cara bayar yang dipakai AI untuk menjawab pelanggan di semua kanal.</p>
+          <div className="row" style={{ gap: 8 }}>
+            <a className="btn" href="#/catalog"><Icon name="box" size={16} /> Katalog</a>
+            <a className="btn" href="#/payments"><Icon name="wallet" size={16} /> Pembayaran</a>
+          </div>
+        </section>
         {channel === 'instagram' && me.account && <InstagramSection key={me.account.ig_user_id} account={me.account} billing={me.billing} reload={reload} />}
         {channel === 'facebook' && me.facebook && <FacebookSection key={me.facebook.page_id} page={me.facebook} billing={me.billing} reload={reload} />}
         <InstallCard />
