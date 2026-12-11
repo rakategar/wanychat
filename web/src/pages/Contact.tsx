@@ -36,7 +36,7 @@ export default function Contact({ signedIn }: { signedIn: boolean }) {
       <SiteNav signedIn={signedIn} />
       <main className="contact lp-wrap" data-nav="cream">
         <div className="contact-head">
-          <img className="contact-mascot" src="/brand/mascot-orange.png" alt="" width={150} height={150} />
+          <img className="contact-mascot" src="/brand/wanychat.png" alt="" width={150} height={150} />
           <div className="label" style={{ marginBottom: 16 }}>Kontak</div>
           <h1 className="display">Hubungi kami</h1>
           <p className="lp-sub" style={{ marginLeft: 0 }}>Tulis pesanmu di sini. Kami balas ke emailmu, biasanya di hari yang sama.</p>
@@ -46,7 +46,7 @@ export default function Contact({ signedIn }: { signedIn: boolean }) {
           <section className="contact-form">
             {sent ? (
               <div className="contact-done" role="status">
-                <img className="done-art" src="/brand/maskot/sukses.webp" alt="" width={150} height={150} />
+                <span className="done-art logo-float" aria-hidden><img src="/brand/logo-float.webp" alt="" width={120} height={120} /></span>
                 <h2>Pesan terkirim</h2>
                 <p className="muted">Balasan akan masuk ke <b>{f.email}</b>.</p>
                 <button className="pill line" onClick={() => { setSent(false); setF((x) => ({ ...x, message: '' })) }}>Kirim pesan lain</button>

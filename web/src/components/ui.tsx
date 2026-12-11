@@ -55,25 +55,11 @@ export function Spinner() {
   return <span className="spin" aria-label="memuat" />
 }
 
-// Maskot mengintip dari tepi atas card (kepala di atas garis, dua cakar menumpang di tepi). Card induk: position relative.
-export function MascotPeek({ className = '' }: { className?: string }) {
-  return (
-    <span className={'mascot-peek ' + className} aria-hidden>
-      <img className="head" src="/brand/maskot/peek-kepala.webp" alt="" width={240} height={223} loading="lazy" />
-      <img className="paw l" src="/brand/maskot/peek-cakar-kiri.webp" alt="" width={80} height={55} loading="lazy" />
-      <img className="paw r" src="/brand/maskot/peek-cakar-kanan.webp" alt="" width={80} height={57} loading="lazy" />
-    </span>
-  )
-}
-
-// Loader maskot (duduk menjilat cakar); versi diam untuk prefers-reduced-motion. full = satu layar penuh.
+// Loader: logo Wanychat melayang naik-turun dengan bayangan (diam untuk prefers-reduced-motion). full = satu layar penuh.
 export function Loader({ label = 'Memuat…', full }: { label?: string; full?: boolean }) {
   return (
-    <div className={'mascot-loader' + (full ? ' full' : '')} role="status" aria-live="polite">
-      <picture>
-        <source media="(prefers-reduced-motion: reduce)" srcSet="/brand/maskot/loading-statis.webp" />
-        <img src="/brand/maskot/loading.webp" width={112} height={112} alt="" />
-      </picture>
+    <div className={'logo-loader' + (full ? ' full' : '')} role="status" aria-live="polite">
+      <span className="logo-float" aria-hidden><img src="/brand/logo-float.webp" width={88} height={88} alt="" /></span>
       <span>{label}</span>
     </div>
   )

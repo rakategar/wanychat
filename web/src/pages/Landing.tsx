@@ -2,7 +2,6 @@ import { memo, useEffect, useRef, useState, type CSSProperties, type ReactNode, 
 import { SiteFooter, SiteNav } from '../components/Site'
 import { InstallButton } from '../components/Install'
 import { Icon } from '../components/Icon'
-import { MascotPeek } from '../components/ui'
 import { DEFAULT_PLANS, DEFAULT_TOPUPS, fmt, loadPublicCatalog, planFeatures, rupiahShort, type Plan } from '../plans'
 import { L, useLang } from '../i18n'
 import './landing.css'
@@ -770,7 +769,7 @@ function ThreeSteps({ signedIn }: { signedIn: boolean }) {
           <article className="step3 rv">
             <div className="vis v1 grid-bg" style={{ borderRadius: 20 }}>
               <span className="pill ink">{L('Aktifkan automasi', 'Turn on automation')}</span>
-              <svg className="cursor" viewBox="0 0 24 24" aria-hidden><path d="M4 2l16 9-7 2-3 7z" fill="#fff" stroke="#161514" strokeWidth="1.6" strokeLinejoin="round" /></svg>
+              <svg className="cursor" viewBox="0 0 24 24" aria-hidden><path d="M4 2l16 9-7 2-3 7z" fill="#fff" stroke="#171615" strokeWidth="1.6" strokeLinejoin="round" /></svg>
             </div>
             <h3>{L('3. Aktifkan', '3. Turn it on')}</h3>
             <p>{L('Wanychat langsung bekerja 24 jam. Pantau semua balasan dari menu Aktivitas.', 'Wanychat starts working 24/7. Track every reply from the Activity menu.')}</p>
@@ -806,7 +805,6 @@ function Pricing({ signedIn }: { signedIn: boolean }) {
             return (
               <article key={p.id} className={'plan-c rv' + (look.tag ? ' hot' : '')}>
                 {look.tag && <span className="tag label">{look.tag}</span>}
-                {look.tag && <MascotPeek />}
                 <h3>{p.name}</h3>
                 <div className="price">{rupiahShort(p.price)}<span>{p.price ? L('/bulan', '/month') : ''}</span></div>
                 {look.pitch && <p className="pitch">{look.pitch}</p>}
@@ -849,7 +847,7 @@ function Faq() {
             </div>
           ))}
         </div>
-        <p className="center" style={{ marginTop: 40, color: 'rgba(253,248,236,.7)' }}>
+        <p className="center" style={{ marginTop: 40, color: 'rgba(250,244,232,.7)' }}>
           {L('Masih ada pertanyaan?', 'Still have questions?')} <a href="#/kontak" style={{ color: 'var(--sun)' }}>{L('Hubungi kami', 'Contact us')}</a>. <InstallButton className="linklike" en={L(false, true)} />
         </p>
       </div>

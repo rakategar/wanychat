@@ -16,11 +16,11 @@ export default function NotFound({ signedIn }: { signedIn: boolean }) {
     <div className="landing">
       <SiteNav signedIn={signedIn} />
       <main className="nf lp-wrap" data-nav="cream">
-        <img className="nf-art" src="/brand/maskot/404.webp" alt="" width={300} height={300} />
+        <div className="nf-404" aria-hidden><span>4</span><span className="logo-float"><img src="/brand/logo-float.webp" alt="" width={224} height={224} /></span><span>4</span></div>
         <div className="nf-copy">
           <div className="label">Error 404</div>
           <h1 className="display">Halaman ini nggak ketemu.</h1>
-          <p>Maskot kami sudah cari ke mana-mana, tapi alamat ini kosong. Mungkin tautannya salah ketik atau halamannya sudah dipindah.</p>
+          <p>Kami sudah cari ke mana-mana, tapi alamat ini kosong. Mungkin tautannya salah ketik atau halamannya sudah dipindah.</p>
           <div className="nf-actions">
             <a className="pill ink" href="#/">Kembali ke beranda <Icon name="right" size={16} /></a>
             <a className="pill line" href="#/kontak">Hubungi kami</a>

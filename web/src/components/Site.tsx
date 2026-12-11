@@ -114,7 +114,7 @@ export function SiteFooter({ signedIn = false }: { signedIn?: boolean }) {
         </a>
         <div className="top" style={{ marginTop: 48 }}>
           <div>
-            <div className="wm-lock"><img src="/brand/mascot-lime.png" alt="" width={64} height={64} /><span>Wanychat</span></div>
+            <div className="wm-lock"><img src="/brand/wanychat.png" alt="" width={64} height={64} /><span>Wanychat</span></div>
             <p className="copy">
               © {new Date().getFullYear()} {COMPANY}. {L('Wanychat adalah produk', 'Wanychat is a product of')} <a href={WEB_URL} target="_blank" rel="noopener">remot.in</a>.
               <br />{L('Tidak berafiliasi dengan Instagram, Facebook, Meta, TikTok, atau ManyChat.', 'Not affiliated with Instagram, Facebook, Meta, TikTok, or ManyChat.')}

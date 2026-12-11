@@ -11,15 +11,15 @@
     <link rel="canonical" href="https://wanychat.remot.in/" />
     <link rel="alternate" hreflang="id-ID" href="https://wanychat.remot.in/" />
     <link rel="alternate" hreflang="x-default" href="https://wanychat.remot.in/" />
-    <meta name="theme-color" content="#fdf8ec" />
+    <meta name="theme-color" content="#faf4e8" />
     <meta name="msapplication-TileColor" content="#c3e549" />
     <link rel="manifest" href="/manifest.webmanifest" />
     <!-- Google Search butuh favicon kelipatan 48px (bukan 32px) agar logo tampil di hasil pencarian -->
-    <link rel="icon" href="/favicon.ico?v=3" sizes="48x48" />
-    <link rel="icon" type="image/png" sizes="96x96" href="/icons/favicon-96.png?v=3" />
-    <link rel="icon" type="image/png" sizes="192x192" href="/icons/favicon-192.png?v=3" />
+    <link rel="icon" href="/favicon.ico?v=4" sizes="48x48" />
+    <link rel="icon" type="image/png" sizes="96x96" href="/icons/favicon-96.png?v=4" />
+    <link rel="icon" type="image/png" sizes="192x192" href="/icons/favicon-192.png?v=4" />
     <meta name="application-name" content="Wanychat" />
-    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png?v=3" />
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png?v=4" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
@@ -30,7 +30,7 @@
     <meta property="og:url" content="https://wanychat.remot.in/" />
     <meta property="og:title" content="Wanychat · Kamu tidur pulas, komen tetap terbalas" />
     <meta property="og:description" content="Balas komentar dan DM Instagram, Facebook & Messenger, serta komentar TikTok otomatis 24 jam, dengan tombol, AI, dan follow-up. Free trial Pro 14 hari, tanpa kartu." />
-    <meta property="og:image" content="https://wanychat.remot.in/og-image.png?v=5" />
+    <meta property="og:image" content="https://wanychat.remot.in/og-image.png?v=6" />
     <meta property="og:image:type" content="image/png" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
@@ -38,22 +38,27 @@
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="Wanychat · Kamu tidur pulas, komen tetap terbalas" />
     <meta name="twitter:description" content="Auto DM Instagram & Messenger, balas komentar Facebook dan TikTok otomatis. Harga Rupiah, free trial Pro 14 hari." />
-    <meta name="twitter:image" content="https://wanychat.remot.in/og-image.png?v=5" />
+    <meta name="twitter:image" content="https://wanychat.remot.in/og-image.png?v=6" />
     <!-- Gambar hero = LCP landing: unduh lebih awal, versi kecil untuk HP -->
     <link rel="preload" as="image" href="/lp/hero-tidur.webp" media="(min-width: 861px)" fetchpriority="high" />
     <link rel="preload" as="image" href="/lp/hero-tidur-m.webp" media="(max-width: 860px)" fetchpriority="high" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500&display=swap" />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;800;900&family=Inter+Tight:wght@400;500;600;700&display=swap" />
     <!-- Panel (#/dashboard dst): sembunyikan landing hasil prerender sampai React mengambil alih -->
     <style>.app-route [data-prerender] { display: none; }
       #boot-loader { display: none; }
-      .app-route #boot-loader { display: flex; position: fixed; inset: 0; flex-direction: column; align-items: center; justify-content: center; gap: 6px; background: #f5f5f5; font: 600 14px/1.4 Nunito, system-ui, sans-serif; color: #707070; }
-      #boot-loader img { width: 112px; height: 112px; }</style>
+      .app-route #boot-loader { display: flex; position: fixed; inset: 0; flex-direction: column; align-items: center; justify-content: center; gap: 6px; background: #f5f5f5; font: 600 14px/1.4 'Inter Tight', system-ui, sans-serif; color: #707070; }
+      #boot-loader .lf { position: relative; padding-bottom: 16px; }
+      #boot-loader img { display: block; width: 88px; height: 88px; animation: bootFloat 1.8s cubic-bezier(.45,0,.55,1) infinite alternate; }
+      #boot-loader .lf::after { content: ''; position: absolute; left: 18%; right: 18%; bottom: 0; height: 8px; border-radius: 50%; background: rgba(23,22,21,.16); animation: bootShadow 1.8s cubic-bezier(.45,0,.55,1) infinite alternate; }
+      @keyframes bootFloat { from { transform: translateY(0) rotate(-3deg); } to { transform: translateY(-12px) rotate(3deg); } }
+      @keyframes bootShadow { from { transform: scaleX(1); } to { transform: scaleX(.7); opacity: .55; } }
+      @media (prefers-reduced-motion: reduce) { #boot-loader img, #boot-loader .lf::after { animation: none; } }</style>
     <script src="/boot.js"></script>
   </head>
   <body>
-    <div id="boot-loader" role="status" aria-live="polite"><picture><source media="(prefers-reduced-motion: reduce)" srcset="/brand/maskot/loading-statis.webp" /><img src="/brand/maskot/loading.webp" width="112" height="112" alt="" /></picture><span>Memuat…</span></div>
+    <div id="boot-loader" role="status" aria-live="polite"><span class="lf" aria-hidden="true"><img src="/brand/logo-float.webp" width="88" height="88" alt="" /></span><span>Memuat…</span></div>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
