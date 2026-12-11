@@ -59,6 +59,7 @@ export async function demo(action: string): Promise<Record<string, unknown>> {
       { id: 3, kind: 'qris', label: 'QRIS Warung Senja', account_no: '', account_name: '', note: '', image: 'q', image_url: '/brand/maskot.webp', active: true },
     ] }
     case 'wa.status': return { ...base, connected: true, ready: true, whatsapp: me.whatsapp, profile: { display_phone_number: '+62 811-2233-4455', verified_name: 'Warung Senja', quality_rating: 'GREEN', messaging_limit_tier: 'TIER_1K' }, error: '', subscribed: true, active: true, rules_used: 1, webhook_url: '' }
+    case 'wa.setup': return { ...base, ready: true, webhook_url: 'https://wanychat.remot.in/webhook/wany-wa', verify_token: 'wany-wa-3f9a1c0d7b2e4a6f8c1d0e9b', wanychat_app_id: '4227152544202744' }
     case 'trial.start': throw new Error('Akun Instagram/TikTok yang terhubung sudah pernah memakai free trial.')
     default: return base
   }

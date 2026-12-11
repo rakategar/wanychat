@@ -151,6 +151,8 @@ export interface WhatsAppNumber {
   quality: string
   ai_enabled: boolean
   ai_persona: string
+  own_app?: boolean // nomor memakai app Meta milik penjual (webhook diarahkan sendiri ke Wanychat)
+  app_id?: string
 }
 
 export interface Me {
@@ -203,6 +205,7 @@ export interface Billing {
   accounts_used: number
   tt_used: number
   fb_used?: number
+  wa_used?: number
   group_inactive: boolean
   is_owner: boolean
   owner_username: string

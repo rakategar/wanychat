@@ -161,7 +161,7 @@ const switchSession = (response, ig, ttId, fbId, waId) => reply('session_switch'
   fb: fbId === undefined ? (fb ? String(fb.page_id) : '') : fbId || '',
   wa: waId === undefined ? (wa ? String(wa.phone_number_id) : '') : waId || '' });
 const needWa = () => fail('Hubungkan nomor WhatsApp Business dulu.', 409);
-const waApi = (method, path, opts) => waCall(helpers, method, path, wa.access_token, opts);
+const waApi = (method, path, opts) => waCall(helpers, method, path, wa.access_token, Object.assign({ secret: waOwnSecret(wa) }, opts || {}));
 const waRespondErr = (r) => fail(waTokenDead(r) ? 'Token WhatsApp tidak berlaku lagi. Hubungkan ulang nomor di menu WhatsApp.' : 'WhatsApp: ' + r.error);
 const needFb = () => fail('Hubungkan Page Facebook dulu.', 409);
 const fbApi = (method, path, opts) => fbCall(helpers, method, path, fb.access_token, opts);
@@ -603,8 +603,8 @@ switch (action) {
       if (!w) return fail('Nomor WhatsApp tidak ditemukan', 404);
       // Berhenti berlangganan webhook WABA hanya bila grup tidak punya nomor lain di WABA yang sama.
       // Gagal tetap dilepas: akses bisa dicabut dari Meta Business Suite.
-      if (!waRows.some(a => a !== w && String(a.waba_id) === String(w.waba_id))) await waCall(helpers, 'DELETE', '/' + w.waba_id + '/subscribed_apps', w.access_token, { timeout: 15000 });
-      return reply('wa_unlink', { ok: true }, { wa: waRow(w, { owner_id: 'unlinked', access_token: '', token_error: '' }) });
+      if (!waRows.some(a => a !== w && String(a.waba_id) === String(w.waba_id))) await waCall(helpers, 'DELETE', '/' + w.waba_id + '/subscribed_apps', w.access_token, { timeout: 15000, secret: waOwnSecret(w) });
+      return reply('wa_unlink', { ok: true }, { wa: waRow(w, { owner_id: 'unlinked', access_token: '', token_error: '', app_secret: '', app_id: '' }) });
     }
     if (p.type === 'facebook') {
       const f = fbRows.find(a => String(a.page_id) === id);
@@ -655,34 +655,52 @@ switch (action) {
   }
 
   // ---------- WhatsApp Business Platform (Cloud API resmi) ----------
+  case 'wa.setup':
+    // Data untuk formulir hubungkan: URL webhook + verify token (mode app Meta milik penjual)
+    return reply('direct', { ok: true, ready: waReady(), webhook_url: base ? base + '/webhook/wany-wa' : '', verify_token: waVerifyToken(),
+      wanychat_app_id: String(settings.fb_app_id || '') });
+
   case 'wa.connect': {
-    // Tautkan nomor lewat System User token (Meta Business Suite): token dicek ke Graph API, nomor harus milik WABA yang diisi
-    if (!waReady()) return fail('WhatsApp belum disiapkan admin Wanychat (App Secret Meta belum disetel).', 503);
+    // Tautkan nomor lewat token System User permanen. Dua mode:
+    //  - app Wanychat: token dibuat untuk app Wanychat (hanya bisnis pemilik app / partner), webhook sudah diatur admin
+    //  - app Meta sendiri: penjual mengisi App Secret app-nya; webhook app itu diarahkan penjual ke /webhook/wany-wa
+    // App pemilik token dibuktikan lewat appsecret_proof (Graph menolak bila secret bukan milik app token tsb).
     const pnid = String(p.phone_number_id || '').replace(/\D/g, '');
     const waba = String(p.waba_id || '').replace(/\D/g, '');
     const token = String(p.access_token || '').trim();
+    const appSecret = String(p.app_secret || '').trim().toLowerCase();
     if (!/^\d{8,25}$/.test(pnid)) return fail('Phone number ID tidak valid (angka dari menu WhatsApp > API Setup di Meta for Developers).');
     if (!/^\d{8,25}$/.test(waba)) return fail('WhatsApp Business Account ID tidak valid.');
     if (!/^[A-Za-z0-9_-]{40,1000}$/.test(token)) return fail('Access token tidak valid. Pakai token permanen System User, bukan token sementara 24 jam.');
+    if (appSecret && !WA_SECRET_RE.test(appSecret)) return fail('App Secret harus 32 karakter (Meta for Developers > App settings > Basic).');
+    const ownSecret = appSecret && appSecret !== String(settings.fb_app_secret || '') ? appSecret : '';
+    if (!ownSecret && !settings.fb_app_secret) return fail('Mode app Wanychat belum disiapkan admin. Pilih "App Meta sendiri" dan isi App Secret app kamu.', 503);
+    const proofSecret = ownSecret || String(settings.fb_app_secret);
     const existing = $('Cari WhatsApp').all().map(i => i.json).filter(a => a && String(a.phone_number_id) === pnid);
     const ownedElsewhere = existing.find(a => a.owner_id && a.owner_id !== 'unlinked' && a.access_token && String(a.owner_id) !== gid);
     if (ownedElsewhere) return fail('Nomor ini sudah terhubung ke akun Wanychat lain. Lepas dulu dari akun tersebut.', 409);
     const already = waRows.find(a => String(a.phone_number_id) === pnid);
     if (!already && waRows.length >= accountsLimit) return fail('Paket ' + plan.name + ' maksimal ' + accountsLimit + ' nomor WhatsApp. Upgrade di menu Langganan.');
-    const call = (method, path, opts) => waCall(helpers, method, path, token, opts);
+    const call = (method, path, opts) => waCall(helpers, method, path, token, Object.assign({ secret: proofSecret }, opts || {}));
     const info = await call('GET', '/' + pnid, { qs: { fields: 'display_phone_number,verified_name,quality_rating' } });
-    if (!info.ok) return fail(waTokenDead(info) ? 'Token tidak valid atau sudah dicabut.' : 'Nomor tidak bisa dibaca dengan token ini: ' + info.error);
+    if (!info.ok) {
+      if (/appsecret_proof/i.test(String(info.error))) return fail(ownSecret ? 'App Secret tidak cocok dengan app Meta pemilik token ini.'
+        : 'Token ini dibuat untuk app Meta lain, bukan app Wanychat. Pilih "App Meta sendiri" dan isi App Secret app tersebut.');
+      return fail(waTokenDead(info) ? 'Token tidak valid atau sudah dicabut.' : 'Nomor tidak bisa dibaca dengan token ini: ' + info.error);
+    }
     // Nomor harus terdaftar di WABA yang diisi (mencegah salah tempel ID)
     const list = await call('GET', '/' + waba + '/phone_numbers', { qs: { fields: 'id', limit: 100 } });
     if (!list.ok) return fail('WABA tidak bisa dibaca dengan token ini: ' + list.error);
     if (!(list.body.data || []).some(x => String(x.id) === pnid)) return fail('Phone number ID itu bukan milik WhatsApp Business Account ' + waba + '.');
-    // Langganan webhook WABA ke app Meta Wanychat (pesan masuk -> /webhook/wany-wa)
+    // Langganan webhook WABA ke app pemilik token (app Wanychat, atau app penjual yang webhook-nya diarahkan ke Wanychat)
     const sub = await call('POST', '/' + waba + '/subscribed_apps');
     if (!sub.ok) return fail('Gagal berlangganan webhook WhatsApp: ' + sub.error);
+    const app = await call('GET', '/app', { qs: { fields: 'id,name' } });
     const row = waRow(already || {}, {
       phone_number_id: pnid, waba_id: waba, access_token: token, token_error: '', owner_id: gid,
       display_phone: info.body.display_phone_number || '', verified_name: info.body.verified_name || '', quality: info.body.quality_rating || '',
       connected_at: (already && already.connected_at) || new Date().toISOString(),
+      app_id: app.ok && app.body.id ? String(app.body.id) : (ownSecret ? '' : String(settings.fb_app_id || '')), app_secret: ownSecret,
     });
     return reply('wa_update', { ok: true, whatsapp: waPublic(row) }, { wa: row });
   }
@@ -691,8 +709,8 @@ switch (action) {
     if (!wa) return reply('direct', { ok: true, connected: false, ready: waReady() });
     const info = await waApi('GET', '/' + wa.phone_number_id, { qs: { fields: 'display_phone_number,verified_name,quality_rating,code_verification_status,name_status,messaging_limit_tier' } });
     const subs = info.ok ? await waApi('GET', '/' + wa.waba_id + '/subscribed_apps') : null;
-    const appId = String(settings.fb_app_id || '');
-    const res = { ok: true, connected: true, ready: waReady(), whatsapp: waPublic(wa), profile: info.ok ? info.body : null,
+    const appId = String(wa.app_id || (waOwnSecret(wa) ? '' : settings.fb_app_id) || '');
+    const res = { ok: true, connected: true, ready: waReady(), own_app: !!waOwnSecret(wa), verify_token: waOwnSecret(wa) ? waVerifyToken() : '', whatsapp: waPublic(wa), profile: info.ok ? info.body : null,
       error: info.ok ? '' : (waTokenDead(info) ? 'Token WhatsApp tidak berlaku lagi. Hubungkan ulang nomor.' : info.error),
       subscribed: subs && subs.ok ? (subs.body.data || []).some(a => { const d = a.whatsapp_business_api_data || a; return !appId || String(d.id) === appId; }) : null,
       active: waActiveInGroup(wa, waRows, plan), rules_used: waRules.length,

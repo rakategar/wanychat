@@ -90,7 +90,8 @@ COLUMNS = {
     # nomor WhatsApp Business (Cloud API resmi); owner_id = group_id pemilik. access_token = System User token permanen
     'wa_accounts': {'phone_number_id': 'string', 'waba_id': 'string', 'display_phone': 'string', 'verified_name': 'string',
                     'access_token': 'string', 'token_error': 'string', 'owner_id': 'string', 'connected_at': 'date',
-                    'ai_enabled': 'boolean', 'ai_persona': 'string', 'quality': 'string'},
+                    'ai_enabled': 'boolean', 'ai_persona': 'string', 'quality': 'string',
+                    'app_id': 'string', 'app_secret': 'string'},
     # katalog jualan per grup langganan: dipakai AI semua kanal untuk menjawab stok/harga. image = media_id, image_key = kunci objek R2
     'products': {'owner_id': 'string', 'sku': 'string', 'name': 'string', 'aliases': 'string', 'description': 'string',
                  'price': 'number', 'stock': 'number', 'unit': 'string', 'image': 'string', 'image_key': 'string',

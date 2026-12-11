@@ -5,7 +5,11 @@ const settings = {};
 for (const it of $('Baca Settings').all()) if (it.json.key) settings[it.json.key] = it.json.value ?? '';
 //#include lib_wa.js
 const tokens = {};
-for (const it of $('Baca WhatsApp').all()) if (it.json && it.json.phone_number_id) tokens[String(it.json.phone_number_id)] = it.json.access_token || '';
+const secrets = {};
+for (const it of $('Baca WhatsApp').all()) if (it.json && it.json.phone_number_id) {
+  tokens[String(it.json.phone_number_id)] = it.json.access_token || '';
+  secrets[String(it.json.phone_number_id)] = waOwnSecret(it.json);
+}
 const out = [];
 
 for (let i = 0; i < $input.all().length; i++) {
@@ -26,7 +30,7 @@ for (let i = 0; i < $input.all().length; i++) {
   answer = answer.slice(0, 4000 - wm.length) + wm;
   const token = tokens[String(src.account_id)] || '';
   const send = (message) => waCall(helpers, 'POST', '/' + src.account_id + '/messages', token,
-    { body: Object.assign({ messaging_product: 'whatsapp', recipient_type: 'individual', to: src.ig_user_id }, message) });
+    { secret: secrets[String(src.account_id)] || '', body: Object.assign({ messaging_product: 'whatsapp', recipient_type: 'individual', to: src.ig_user_id }, message) });
   const r = await send({ type: 'text', text: { body: answer, preview_url: false } });
   out.push({ json: Object.assign({}, base, { type: 'dm_out', status: r.ok ? 'ok' : 'error', text: answer, error: r.ok ? '' : 'Balasan AI: ' + r.error }) });
   if (!r.ok) continue;

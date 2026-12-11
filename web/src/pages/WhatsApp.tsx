@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { Page } from '../App'
 import { api, emptyRule, switchAccount, type Billing, type Rule, type SocialAccount, type WhatsAppNumber } from '../api'
-import { Confirm, Empty, Field, Loader, Spinner, Switch, timeAgo, useToast } from '../components/ui'
+import { Confirm, Empty, Field, Loader, Segmented, Spinner, Switch, timeAgo, useToast } from '../components/ui'
 import { Icon } from '../components/Icon'
 import { ChannelLogo } from '../components/Connect'
 import { ActivityLog } from './Activity'
@@ -18,13 +18,15 @@ interface Status {
   active: boolean
   rules_used: number
   webhook_url: string
+  own_app?: boolean
+  verify_token?: string
 }
 
 const QUALITY: Record<string, [string, string]> = { GREEN: ['green', 'Kualitas tinggi'], YELLOW: ['yellow', 'Kualitas sedang'], RED: ['red', 'Kualitas rendah'] }
 
 // Kanal WhatsApp Business (Cloud API resmi Meta): dasbor, automasi pesan, aktivitas
-export default function WhatsAppPage({ wa, accounts, billing, view, go }: {
-  wa: WhatsAppNumber; accounts: SocialAccount[]; billing: Billing | null; view: WaView; go: (p: Page) => void
+export default function WhatsAppPage({ wa, accounts, billing, view, go, reload }: {
+  wa: WhatsAppNumber; accounts: SocialAccount[]; billing: Billing | null; view: WaView; go: (p: Page) => void; reload: () => Promise<unknown>
 }) {
   const inactive = accounts.some((a) => a.type === 'whatsapp' && a.id === wa.phone_number_id && !a.active)
   const banner = inactive && (
@@ -35,10 +37,10 @@ export default function WhatsAppPage({ wa, accounts, billing, view, go }: {
   )
   if (view === 'automations') return <>{banner}<WaAutomations key={wa.phone_number_id} billing={billing} /></>
   if (view === 'activity') return <>{banner}<ActivityLog key={wa.phone_number_id} type="whatsapp" /></>
-  return <>{banner}<Dashboard wa={wa} billing={billing} go={go} /></>
+  return <>{banner}<Dashboard wa={wa} billing={billing} go={go} reload={reload} /></>
 }
 
-function Dashboard({ wa, billing, go }: { wa: WhatsAppNumber; billing: Billing | null; go: (p: Page) => void }) {
+function Dashboard({ wa, billing, go, reload }: { wa: WhatsAppNumber; billing: Billing | null; go: (p: Page) => void; reload: () => Promise<unknown> }) {
   const toast = useToast()
   const [st, setSt] = useState<Status | null>(null)
   const [busy, setBusy] = useState(false)
@@ -95,7 +97,19 @@ function Dashboard({ wa, billing, go }: { wa: WhatsAppNumber; billing: Billing |
           ))}
         </div>
 
-        <AiSettings wa={w} billing={billing} />
+        {st?.own_app && (
+          <section className="card stack">
+            <div>
+              <h2 className="card-title">Webhook app Meta kamu</h2>
+              <p className="card-sub" style={{ margin: 0 }}>Nomor ini memakai app Meta milikmu. Pesan baru masuk ke Wanychat hanya bila webhook app itu (WhatsApp → Configuration)
+                memakai alamat dan verify token ini, field <code>messages</code> aktif, dan app dalam mode Live.</p>
+            </div>
+            <span className="small muted">Callback URL</span><Copy value={st.webhook_url} />
+            <span className="small muted">Verify token</span><Copy value={st.verify_token || ''} />
+          </section>
+        )}
+
+        <AiSettings wa={w} billing={billing} reload={reload} />
 
         <section className="card stack">
           <h2 className="card-title" style={{ margin: 0 }}>Aturan WhatsApp yang perlu diketahui</h2>
@@ -110,7 +124,7 @@ function Dashboard({ wa, billing, go }: { wa: WhatsAppNumber; billing: Billing |
   )
 }
 
-function AiSettings({ wa, billing }: { wa: WhatsAppNumber; billing: Billing | null }) {
+function AiSettings({ wa, billing, reload }: { wa: WhatsAppNumber; billing: Billing | null; reload: () => Promise<unknown> }) {
   const toast = useToast()
   const [busy, setBusy] = useState(false)
   const [ai, setAi] = useState(wa.ai_enabled)
@@ -120,6 +134,7 @@ function AiSettings({ wa, billing }: { wa: WhatsAppNumber; billing: Billing | nu
     setBusy(true)
     try {
       await api('settings.save', canPersona ? { type: 'whatsapp', ai_enabled: ai, ai_persona: persona } : { type: 'whatsapp', ai_enabled: ai })
+      await reload()
       toast('Pengaturan AI tersimpan')
     } catch (e) { toast((e as Error).message, 'error') } finally { setBusy(false) }
   }
@@ -306,21 +321,41 @@ function WaRuleEditor({ initial, billing, onCancel, onSaved }: { initial: Rule; 
 }
 
 // ---------- Hubungkan nomor (token System User dari Meta Business Suite) ----------
+interface Setup { ready: boolean; webhook_url: string; verify_token: string; wanychat_app_id: string }
+type Mode = 'own' | 'wanychat'
+
+function Copy({ value }: { value: string }) {
+  const toast = useToast()
+  return (
+    <span className="row" style={{ gap: 6, flexWrap: 'nowrap' }}>
+      <code className="ellipsis" style={{ minWidth: 0, wordBreak: 'break-all' }}>{value || '-'}</code>
+      {value && <button className="btn sm" type="button" onClick={() => navigator.clipboard?.writeText(value).then(() => toast('Disalin'), () => toast('Gagal menyalin', 'error'))}>Salin</button>}
+    </span>
+  )
+}
+
 export function WhatsAppConnect({ accounts, billing }: { accounts: SocialAccount[]; billing: Billing | null }) {
   const toast = useToast()
-  const [f, setF] = useState({ phone_number_id: '', waba_id: '', access_token: '' })
+  const [setup, setSetup] = useState<Setup | null>(null)
+  const [mode, setMode] = useState<Mode>('own')
+  const [f, setF] = useState({ phone_number_id: '', waba_id: '', access_token: '', app_secret: '' })
   const [busy, setBusy] = useState(false)
   const numbers = accounts.filter((a) => a.type === 'whatsapp')
   const limit = billing?.accounts_limit || 1
+  useEffect(() => {
+    api<Setup>('wa.setup').then(setSetup).catch((e) => toast(e.message, 'error'))
+  }, [toast])
+  const own = mode === 'own'
+  const ready = !!f.phone_number_id && !!f.waba_id && !!f.access_token && (!own || /^[a-f0-9]{32}$/i.test(f.app_secret.trim()))
   const connect = async () => {
     setBusy(true)
     try {
-      const r = await api<{ whatsapp: WhatsAppNumber }>('wa.connect', f)
+      const r = await api<{ whatsapp: WhatsAppNumber }>('wa.connect', { ...f, app_secret: own ? f.app_secret.trim() : '' })
       toast('WhatsApp ' + (r.whatsapp.display_phone || '') + ' terhubung.')
       await switchAccount({ type: 'whatsapp', id: r.whatsapp.phone_number_id })
     } catch (e) { toast((e as Error).message, 'error'); setBusy(false) }
   }
-  const webhook = window.location.origin + '/webhook/wany-wa'
+  const webhook = setup?.webhook_url || window.location.origin + '/webhook/wany-wa'
   return (
     <>
       <div className="page-head">
@@ -332,7 +367,15 @@ export function WhatsAppConnect({ accounts, billing }: { accounts: SocialAccount
       <div className="grid two" style={{ alignItems: 'start' }}>
         <section className="card stack">
           <h2 className="card-title" style={{ margin: 0 }}>Data nomor</h2>
-          <Field label="Phone number ID" hint="Meta for Developers → app kamu → WhatsApp → API Setup.">
+          <Segmented<Mode> value={mode} onChange={setMode} options={[
+            { value: 'own', label: 'App Meta sendiri' },
+            { value: 'wanychat', label: 'App Wanychat' },
+          ]} />
+          <p className="hint" style={{ margin: 0 }}>{own
+            ? 'Untuk penjual: kamu membuat app di Meta for Developers, lalu webhook app itu diarahkan ke Wanychat.'
+            : setup && !setup.ready ? 'Mode ini belum disiapkan admin Wanychat. Pakai "App Meta sendiri".'
+            : 'Hanya untuk nomor di bisnis yang punya akses ke app Wanychat (token System User dibuat untuk app Wanychat).'}</p>
+          <Field label="Phone number ID" hint="Meta for Developers → app → WhatsApp → API Setup.">
             <input className="input" inputMode="numeric" value={f.phone_number_id} onChange={(e) => setF({ ...f, phone_number_id: e.target.value.trim() })} placeholder="1060000000000001" />
           </Field>
           <Field label="WhatsApp Business Account ID" hint="Di halaman yang sama, di bawah nomor telepon.">
@@ -341,23 +384,42 @@ export function WhatsAppConnect({ accounts, billing }: { accounts: SocialAccount
           <Field label="Access token permanen" hint="Token System User (bukan token sementara 24 jam) dengan izin whatsapp_business_messaging dan whatsapp_business_management.">
             <input className="input" type="password" autoComplete="off" value={f.access_token} onChange={(e) => setF({ ...f, access_token: e.target.value.trim() })} placeholder="EAA…" />
           </Field>
+          {own && (
+            <Field label="App Secret" hint="App settings → Basic → App secret (32 karakter). Dipakai untuk memastikan webhook benar-benar dari app kamu.">
+              <input className="input" type="password" autoComplete="off" value={f.app_secret} onChange={(e) => setF({ ...f, app_secret: e.target.value.trim() })} placeholder="32 karakter" />
+            </Field>
+          )}
           <div className="row">
-            <button className="btn wa-btn" disabled={busy || !f.phone_number_id || !f.waba_id || !f.access_token} onClick={connect}>
+            <button className="btn wa-btn" disabled={busy || !ready || (!own && setup?.ready === false)} onClick={connect}>
               {busy ? <Spinner /> : <><ChannelLogo type="whatsapp" size={20} /> Hubungkan nomor</>}
             </button>
           </div>
           <p className="hint" style={{ margin: 0 }}>
-            Token disimpan di server Wanychat dan tidak pernah ditampilkan lagi di panel. Paket {billing?.plan.name}: {limit} nomor WhatsApp ({numbers.length} terpakai).
+            Token dan App Secret disimpan di server Wanychat dan tidak pernah ditampilkan lagi di panel. Paket {billing?.plan.name}: {limit} nomor WhatsApp ({numbers.length} terpakai).
           </p>
         </section>
         <section className="card stack">
           <h2 className="card-title" style={{ margin: 0 }}>Langkah di Meta</h2>
-          <ol className="small" style={{ margin: 0, paddingLeft: 18, lineHeight: 1.7 }}>
-            <li>Buka <b>Meta Business Suite → Pengaturan bisnis → Akun WhatsApp</b>, pastikan nomor sudah terdaftar dan nama tampilan disetujui.</li>
-            <li>Di <b>Pengguna → Pengguna sistem</b>, buat System User (Admin), tambahkan aset akun WhatsApp dengan kontrol penuh, lalu <b>Buat token</b> untuk app Wanychat dengan izin <code>whatsapp_business_messaging</code> dan <code>whatsapp_business_management</code>, masa berlaku <b>Tidak pernah</b>.</li>
-            <li>Salin Phone number ID dan WABA ID dari <b>WhatsApp → API Setup</b>, lalu tempel di formulir ini.</li>
-            <li>Wanychat memverifikasi nomor dan mendaftarkan webhook secara otomatis ke <code style={{ wordBreak: 'break-all' }}>{webhook}</code>.</li>
-          </ol>
+          {own ? (
+            <ol className="small" style={{ margin: 0, paddingLeft: 18, lineHeight: 1.7 }}>
+              <li>Di <b>developers.facebook.com</b>, buat app tipe <b>Business</b> yang terhubung ke bisnis pemilik nomor, lalu tambahkan produk <b>WhatsApp</b>.</li>
+              <li><b>WhatsApp → Configuration → Webhook → Edit</b>: isi Callback URL dan Verify token di bawah, klik <b>Verify and save</b>, lalu di <b>Webhook fields</b> aktifkan <code>messages</code>.
+                <div className="stack" style={{ gap: 4, margin: '6px 0' }}>
+                  <span className="small muted">Callback URL</span><Copy value={webhook} />
+                  <span className="small muted">Verify token</span><Copy value={setup?.verify_token || ''} />
+                </div>
+              </li>
+              <li>Di <b>Meta Business Suite → Pengaturan bisnis → Pengguna sistem</b>, buat System User (Admin), tambahkan aset app ini dan akun WhatsApp (kontrol penuh), lalu <b>Buat token</b> untuk app ini dengan izin <code>whatsapp_business_messaging</code> + <code>whatsapp_business_management</code>, masa berlaku <b>Tidak pernah</b>.</li>
+              <li>Salin <b>App Secret</b> (App settings → Basic), Phone number ID, dan WABA ID ke formulir ini.</li>
+              <li>Pastikan app dalam mode <b>Live</b> (isi URL kebijakan privasi di App settings → Basic) supaya pesan dari pelanggan sungguhan ikut dikirim ke webhook.</li>
+            </ol>
+          ) : (
+            <ol className="small" style={{ margin: 0, paddingLeft: 18, lineHeight: 1.7 }}>
+              <li>Buka <b>Meta Business Suite → Pengaturan bisnis → Akun WhatsApp</b>, pastikan nomor terdaftar dan nama tampilan disetujui.</li>
+              <li>Di <b>Pengguna sistem</b>, buat System User (Admin), tambahkan aset akun WhatsApp dan app Wanychat{setup?.wanychat_app_id ? ` (${setup.wanychat_app_id})` : ''}, lalu <b>Buat token</b> untuk app Wanychat dengan izin <code>whatsapp_business_messaging</code> + <code>whatsapp_business_management</code>, masa berlaku <b>Tidak pernah</b>.</li>
+              <li>Salin Phone number ID dan WABA ID dari <b>WhatsApp → API Setup</b>, lalu tempel di formulir ini. Webhook didaftarkan otomatis ke <code style={{ wordBreak: 'break-all' }}>{webhook}</code>.</li>
+            </ol>
+          )}
           {numbers.length > 0 && (
             <div className="stack" style={{ gap: 6 }}>
               <b className="small">Nomor terhubung</b>

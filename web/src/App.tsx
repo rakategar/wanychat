@@ -269,7 +269,7 @@ function UserApp() {
           <FacebookPage key={me.facebook.page_id} view={page as 'dashboard'} page={me.facebook} accounts={accounts} billing={billing} go={go} />
         )}
         {channel === 'whatsapp' && me.whatsapp && ['dashboard', 'automations', 'activity'].includes(page) && (
-          <WhatsAppPage key={me.whatsapp.phone_number_id} view={page as 'dashboard'} wa={me.whatsapp} accounts={accounts} billing={billing} go={go} />
+          <WhatsAppPage key={me.whatsapp.phone_number_id} view={page as 'dashboard'} wa={me.whatsapp} accounts={accounts} billing={billing} go={go} reload={loadMe} />
         )}
         {page === 'whatsapp' && <WhatsAppConnect accounts={accounts} billing={billing} />}
         {channel !== 'tiktok' && channel !== 'facebook' && channel !== 'whatsapp' && <>

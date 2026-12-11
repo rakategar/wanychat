@@ -12,19 +12,37 @@ for (const it of $('Baca Settings').all()) if (it.json.key) settings[it.json.key
 
 const rawIn = $('Ambil Body Mentah').first().json;
 const given = String(rawIn.signature || '');
-const sigOk = !!rawIn.raw && waSecrets().some(secret => {
+const sigMatch = (secret) => {
   const expected = 'sha256=' + crypto.createHmac('sha256', secret).update(Buffer.from(rawIn.raw, 'utf8')).digest('hex');
   return given.length === expected.length && crypto.timingSafeEqual(Buffer.from(given), Buffer.from(expected));
-});
+};
+const waList = $('Baca WhatsApp').all().map(i => i.json).filter(a => a && a.phone_number_id);
+const waBy = {};
+for (const a of waList) if (a.access_token && a.owner_id && a.owner_id !== 'unlinked') waBy[String(a.phone_number_id)] = a;
+// Body dibaca dulu hanya untuk tahu nomor mana yang disebut; isinya baru dipercaya setelah tanda tangan cocok.
+let body = {};
+try { body = JSON.parse(rawIn.raw || '{}') || {}; } catch (e) { body = {}; }
+const named = new Set();
+for (const en of body.entry || []) for (const ch of en.changes || []) {
+  const id = ch && ch.value && ch.value.metadata && ch.value.metadata.phone_number_id;
+  if (id) named.add(String(id));
+}
+// trustAll: ditandatangani app Wanychat. Selain itu hanya nomor yang App Secret-nya cocok dengan tanda tangan yang diproses.
+let trustAll = !!rawIn.raw && waSecrets().some(sigMatch);
+const trusted = new Set();
+if (!trustAll && rawIn.raw) {
+  for (const id of named) { const sec = waOwnSecret(waBy[id]); if (sec && sigMatch(sec)) trusted.add(id); }
+}
+const sigOk = trustAll || trusted.size > 0;
 if (!sigOk) {
   const sdSig = $getWorkflowStaticData('global');
   if (Date.now() - Number(sdSig.badSigAt || 0) < 600000) return [];
   sdSig.badSigAt = Date.now();
-  return [{ json: { kind: 'log', account_id: '', type: 'security', status: 'error', rule_id: '', rule_name: '', ig_user_id: '', username: '',
-    ref_id: '', media_id: '', text: '', error: waReady() ? 'Webhook WhatsApp ditolak: tanda tangan X-Hub-Signature-256 tidak cocok (cek App Secret)' : 'Webhook WhatsApp ditolak: fb_app_secret belum disetel' } }];
+  // Dicatat di nomor yang disebut (bila terhubung) supaya penjual yang memakai app sendiri melihat App Secret-nya salah
+  const one = [...named].filter(id => waBy[id]);
+  return [{ json: { kind: 'log', account_id: one.length === 1 ? one[0] : '', type: 'security', status: 'error', rule_id: '', rule_name: '', ig_user_id: '', username: '',
+    ref_id: '', media_id: '', text: '', error: waReady() ? 'Webhook WhatsApp ditolak: tanda tangan X-Hub-Signature-256 tidak cocok (cek App Secret app Meta yang mengirim webhook)' : 'Webhook WhatsApp ditolak: fb_app_secret belum disetel' } }];
 }
-let body = {};
-try { body = JSON.parse(rawIn.raw); } catch (e) { return []; }
 if (body.object !== 'whatsapp_business_account' || settings.engine_enabled === 'false') return [];
 
 const plans = loadPlans(settings);
@@ -33,9 +51,6 @@ const billingBy = latestBy($('Baca Billing').all().map(i => i.json), 'account_id
 const usageRows = $('Baca Usage').all().map(i => i.json).filter(u => u && u.month === month);
 const usageBy = latestBy(usageRows, 'account_id');
 const creditBy = latestBy($('Baca Kredit').all().map(i => i.json), 'account_id');
-const waList = $('Baca WhatsApp').all().map(i => i.json).filter(a => a && a.phone_number_id);
-const waBy = {};
-for (const a of waList) if (a.access_token && a.owner_id && a.owner_id !== 'unlinked') waBy[String(a.phone_number_id)] = a;
 // Akun sosial lain grup: kuota DM/AI dibagi bersama
 const others = $('Baca Akun IG').all().map(i => i.json).filter(a => a && a.ig_user_id)
   .concat($('Baca Akun TikTok').all().map(i => i.json).filter(a => a && a.open_id), $('Baca Halaman FB').all().map(i => i.json).filter(a => a && a.page_id));
@@ -100,6 +115,7 @@ for (const entry of body.entry || []) {
     const pnid = String((v.metadata && v.metadata.phone_number_id) || '');
     const account = waBy[pnid];
     if (!account) continue; // nomor belum / tidak lagi terhubung ke panel
+    if (!trustAll && !trusted.has(pnid)) continue; // ditandatangani app lain: bukan untuk nomor ini
     accId = pnid;
     const token = account.access_token;
     const gid = String(account.owner_id);
@@ -120,8 +136,9 @@ for (const entry of body.entry || []) {
     }
     const u = usage[uKey];
     const wm = (text) => withWatermark(text, plan, settings);
+    const secret = waOwnSecret(account);
     const send = (message) => waCall(helpers, 'POST', '/' + pnid + '/messages', token,
-      { body: Object.assign({ messaging_product: 'whatsapp', recipient_type: 'individual' }, message) });
+      { secret, body: Object.assign({ messaging_product: 'whatsapp' }, message.status ? {} : { recipient_type: 'individual' }, message) });
     const rules = everyRule.filter(r => String(r.account_id) === pnid);
     const names = {};
     for (const c of v.contacts || []) if (c && c.wa_id) names[String(c.wa_id)] = (c.profile && c.profile.name) || '';

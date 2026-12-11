@@ -4,11 +4,22 @@
 // Token: System User access token permanen dari Meta Business Suite (izin whatsapp_business_messaging + _management).
 const waVersion = () => settings.wa_graph_version || settings.fb_graph_version || settings.graph_version || 'v23.0';
 const WAG = () => 'https://graph.facebook.com/' + waVersion();
-// Webhook WhatsApp ditandatangani App Secret app Meta (sama dengan Page Facebook)
+// Webhook WhatsApp ditandatangani App Secret app Meta. Dua mode nomor:
+//  - app Wanychat (fb_app_id): token System User dari bisnis pemilik app Wanychat, webhook ditandatangani fb_app_secret
+//  - app Meta milik penjual: penjual menyimpan App Secret app-nya (wany_wa_accounts.app_secret) dan mengarahkan webhook
+//    app-nya ke /webhook/wany-wa; tanda tangan dengan secret itu hanya dipercaya untuk nomor yang menyimpan secret tsb.
 const waSecrets = () => [settings.fb_app_secret, settings.app_secret].filter(Boolean);
 const waReady = () => waSecrets().length > 0;
 const WA_ROW = ['phone_number_id', 'waba_id', 'display_phone', 'verified_name', 'access_token', 'token_error', 'owner_id', 'connected_at',
-  'ai_enabled', 'ai_persona', 'quality'];
+  'ai_enabled', 'ai_persona', 'quality', 'app_id', 'app_secret'];
+const WA_SECRET_RE = /^[a-f0-9]{32}$/;
+// Verify token webhook untuk app Meta milik penjual (turunan verify_token, jadi verify_token asli tidak pernah ditampilkan)
+const waVerifyToken = () => settings.verify_token
+  ? 'wany-wa-' + require('crypto').createHmac('sha256', String(settings.verify_token)).update('wanychat-wa-own-app').digest('hex').slice(0, 24) : '';
+// appsecret_proof: membuktikan token milik app dengan secret tersebut (Graph menolak bila tidak cocok)
+const waProof = (token, secret) => require('crypto').createHmac('sha256', String(secret)).update(String(token)).digest('hex');
+// Secret yang dipakai untuk memanggil Graph atas nama nomor ini (app sendiri -> secret penjual)
+const waOwnSecret = (a) => (a && WA_SECRET_RE.test(String(a.app_secret || '')) ? String(a.app_secret) : '');
 function waRow(a, fields) {
   const r = {};
   for (const k of WA_ROW) r[k] = a && a[k] !== undefined && a[k] !== null ? a[k] : '';
@@ -19,12 +30,14 @@ function waRow(a, fields) {
 // Data nomor yang boleh dikirim ke browser (tanpa token)
 const waPublic = (a) => ({ phone_number_id: String(a.phone_number_id), waba_id: String(a.waba_id || ''), display_phone: a.display_phone || '',
   verified_name: a.verified_name || '', token_error: a.token_error || '', connected_at: a.connected_at || '', quality: a.quality || '',
-  ai_enabled: a.ai_enabled !== false && a.ai_enabled !== 'false', ai_persona: a.ai_persona || '' });
+  ai_enabled: a.ai_enabled !== false && a.ai_enabled !== 'false', ai_persona: a.ai_persona || '',
+  own_app: !!waOwnSecret(a), app_id: String(a.app_id || '') });
 async function waCall(helpers, method, path, token, opts) {
   opts = opts || {};
   try {
     const res = await helpers.httpRequest({
-      method, url: path.startsWith('http') ? path : WAG() + path, qs: opts.qs || {},
+      method, url: path.startsWith('http') ? path : WAG() + path,
+      qs: Object.assign({}, opts.qs || {}, opts.secret && token ? { appsecret_proof: waProof(token, opts.secret) } : {}),
       headers: token ? { Authorization: 'Bearer ' + token } : {},
       body: opts.body, json: true, ignoreHttpStatusErrors: true, returnFullResponse: true, timeout: opts.timeout || 20000,
     });

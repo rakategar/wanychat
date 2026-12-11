@@ -13,7 +13,7 @@ export default function SettingsPage({ me, channel, reload, logout }: { me: Me; 
       <div className="page-head">
         <div>
           <h1>Akun</h1>
-          <p>Profil akun Wanychat, akun Instagram, TikTok & Page Facebook yang terhubung, dan gaya balasan AI.</p>
+          <p>Profil akun Wanychat, akun Instagram, TikTok, Page Facebook & WhatsApp yang terhubung, dan gaya balasan AI.</p>
         </div>
       </div>
       <div className="grid two">

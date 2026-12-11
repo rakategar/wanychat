@@ -55,11 +55,15 @@ The landing page makes no API calls. Every call is one n8n execution, so only pa
   - Every AI reply (IG/FB comments, IG/Messenger DM, TikTok comments, WhatsApp) gets `withCatalog()`: up to 15 matching products with price and stock (or HABIS), plus payment methods only when the message asks how to pay. The prompt forbids inventing stock, prices, or payment confirmations.
   - AI DM (IG + Messenger): a `channel = 'dm'` rule with `ai_fallback` (keywords optional) answers DMs that match nothing else, with the last 10 messages as history (`ai_dm` route → `engine_ai_dm_send.js`).
 - **WhatsApp Business** (official Cloud API; `Wanychat · WhatsApp` WanyWhatsApp0001 for the webhook, connect/rules inside the Admin API):
-  - Connect (`#/whatsapp`, action `wa.connect`): the user pastes Phone number ID + WABA ID + a permanent System User token. The server reads `/{phone_number_id}`, checks the number is in `/{waba}/phone_numbers`, refuses numbers owned by another group and numbers over the plan's slots, then subscribes the WABA (`POST /{waba}/subscribed_apps`). The token never goes back to the browser.
+  - Connect (`#/whatsapp`, action `wa.connect`), two modes:
+    - **Own Meta app** (default for sellers): the seller makes their own Meta app with the WhatsApp use case, points its webhook to `/webhook/wany-wa` with the verify token from `wa.setup` (`wany-wa-` + HMAC of `verify_token`, so the admin token is never shown), and pastes their App Secret. It is stored per number (`app_secret`, never sent to the browser); webhooks signed with it are trusted **only for numbers that store that secret**.
+    - **Wanychat app**: the token was made for app 4227152544202744 (only possible for the app owner's business or its partners); webhooks are signed with `fb_app_secret`.
+    - Every Graph call sends `appsecret_proof`, so a token from another app is rejected with a clear message (pick the other mode / wrong App Secret).
+  - The user pastes Phone number ID + WABA ID + a permanent System User token. The server reads `/{phone_number_id}`, checks the number is in `/{waba}/phone_numbers`, refuses numbers owned by another group and numbers over the plan's slots, then subscribes the WABA (`POST /{waba}/subscribed_apps`). The token never goes back to the browser.
   - Rows: `wany_wa_accounts` (one per number, `owner_id = group_id`), session column `wa_phone_id`. Rules (`channel = 'dm'`, `account_id = phone_number_id`), logs and contacts reuse the shared tables; `ig_user_id` holds the customer's `wa_id`. Usage is counted on the `<group>:wa` usage row.
   - Webhook (`wa_process.js`): signature check (`fb_app_secret`/`app_secret`), dedupe by `wamid`, mark read, `RULE:` button tap → keyword rule (text or reply button) → AI (`wa_ai_send.js`, plus QRIS images when the customer asks how to pay). Images are logged for the seller and never answered; the bot never says a payment is received. Replies only go out inside the 24 h customer-service window (no templates or follow-ups yet). Failed deliveries are logged as `wa_status`.
   - Unlinking a number deletes its rules and logs and unsubscribes the WABA when the group has no other number on it.
-  - Tests: `node n8n/dev/test_wa.mjs` (fake Graph API: webhook, AI send, connect/rules/switch/unlink).
+  - Tests: `node n8n/dev/test_wa.mjs` (fake Graph API that checks `appsecret_proof`: webhook, per-number secret trust, verify token, AI send, connect in both modes, rules/switch/unlink/status).
 - New users go through onboarding (`#/onboarding`: first channel or explore → for whom → heard from → plan, free allowed) before the panel.
 - Auth security: scrypt passwords, generic login errors, per-email (8) / per-IP (40) / global (600) attempts per 15 min, 6-digit OTP (10 min, 5 tries, 60 s resend throttle), password reset revokes all sessions, Origin check on every POST.
 
@@ -149,9 +153,10 @@ DeepSeek credential: create it in the n8n cloud UI (Credentials → DeepSeek), t
 ## Meta setup (WhatsApp Business Platform, same app 4227152544202744)
 1. Add the **WhatsApp** use case to the app and connect the business portfolio that owns the WhatsApp Business Account.
 2. **WhatsApp → Configuration → Webhook**: Callback URL `https://wanychat.remot.in/webhook/wany-wa`, verify token = `verify_token` in `wany_settings`. Subscribe the `messages` field. The webhook is signed with the app secret (`fb_app_secret`).
-3. Each seller connects their own number from `#/whatsapp` with a System User token (`whatsapp_business_messaging`, `whatsapp_business_management`, never expires). Self-serve Embedded Signup (Tech Provider + App Review for both permissions) is the next step and is not built yet.
-4. Optional setting `wa_graph_version` (falls back to `fb_graph_version`, then `v23.0`).
-5. Deploy: `python3 tables.py cloud` (adds `wany_wa_accounts`, `wany_products`, `wany_pay_methods`, `sessions.wa_phone_id`), then `TARGET=cloud python3 build.py && python3 deploy_cloud.py`.
+3. Numbers of the app owner's business connect in "App Wanychat" mode with a System User token (`whatsapp_business_messaging`, `whatsapp_business_management`, never expires).
+4. Other sellers use "App Meta sendiri" mode: their own app (WhatsApp use case, **Live** mode), webhook to the same URL with the verify token shown in the panel, System User token for their app, and their App Secret. Self-serve Embedded Signup (Tech Provider + App Review for both permissions) is the next step and is not built yet.
+5. Optional setting `wa_graph_version` (falls back to `fb_graph_version`, then `v23.0`).
+6. Deploy: `python3 tables.py cloud` (adds `wany_wa_accounts` incl. `app_id`/`app_secret`, `wany_products`, `wany_pay_methods`, `sessions.wa_phone_id`), then `TARGET=cloud python3 build.py && python3 deploy_cloud.py`.
 
 ## Superadmin (`https://wanychat.remot.in/#/admin`)
 - Users (plan, active period, suspend, force logout), subscription analytics, revenue/profit, AI token usage (estimate), plans & prices, technical settings (Meta, DOKU, AI, maintenance mode, announcement), password + 2FA (TOTP), audit log.

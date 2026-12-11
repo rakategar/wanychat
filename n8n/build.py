@@ -100,7 +100,8 @@ SESSION_COLS = {"token": "string", "user_id": "string", "ig_user_id": "string", 
 # Nomor WhatsApp Business (Cloud API resmi)
 WA_COLS = {"phone_number_id": "string", "waba_id": "string", "display_phone": "string", "verified_name": "string",
            "access_token": "string", "token_error": "string", "owner_id": "string", "connected_at": "dateTime",
-           "ai_enabled": "boolean", "ai_persona": "string", "quality": "string"}
+           "ai_enabled": "boolean", "ai_persona": "string", "quality": "string",
+           "app_id": "string", "app_secret": "string"}  # app Meta milik penjual (kosong = app Wanychat)
 PRODUCT_COLS = {"owner_id": "string", "sku": "string", "name": "string", "aliases": "string", "description": "string",
                 "price": "number", "stock": "number", "unit": "string", "image": "string", "image_key": "string",
                 "active": "boolean", "low_stock": "number"}
@@ -1234,7 +1235,7 @@ def whatsapp():
     n = [
         webhook("Webhook WA Verify", [0, 0], "GET", "wany-wa", "responseNode"),
         dt_get("Baca Settings Verify", [220, 0], "settings", alwaysOutputData=True),
-        code_node("Cek Verify Token", [440, 0], "engine_verify.js"),
+        code_node("Cek Verify Token", [440, 0], "wa_verify.js"),
         node("Balas Verify", "n8n-nodes-base.respondToWebhook", 1.4, [660, 0], {
             "respondWith": "text", "responseBody": "={{ $json.body }}",
             "options": {"responseCode": "={{ $json.ok ? 200 : 403 }}"},
@@ -1280,9 +1281,6 @@ def whatsapp():
              **({"credentials": {"deepSeekApi": DEEPSEEK_CRED}} if DEEPSEEK_CRED else {})),
         code_node("Kirim Balasan WA", [1620, 800], "wa_ai_send.js"),
     ]
-    for x in n:
-        if x["name"] == "Cek Verify Token":
-            x["parameters"]["jsCode"] = x["parameters"]["jsCode"].replace("$('Webhook IG Verify')", "$('Webhook WA Verify')")
     c = {}
     chain(c, "Webhook WA Verify", "Baca Settings Verify", "Cek Verify Token", "Balas Verify")
     chain(c, "Webhook WA Event", "Ambil Body Mentah", "Baca Settings", "Baca WhatsApp", "Baca Akun IG", "Baca Akun TikTok", "Baca Halaman FB",

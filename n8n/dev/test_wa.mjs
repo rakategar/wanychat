@@ -234,5 +234,98 @@ api = fakeGraph({ ['GET /' + PN]: { statusCode: 401, body: { error: { message: '
 out = await run('api_route.js', apiFixture({ action: 'wa.status', accounts: [wa()] }), api.http)
 check('wa.status: token mati dicatat (token_error)', out[0].route === 'wa_update' && /tidak berlaku/.test(out[0].wa.token_error) && out[0].response.connected === true, out)
 
+
+console.log('Mode app Meta milik penjual (App Secret per nomor)')
+const OWN = 'c'.repeat(32)
+const proofOf = (token, secret) => crypto.createHmac('sha256', secret).update(token).digest('hex')
+// Graph tiruan yang memeriksa appsecret_proof seperti Graph asli: token -> secret app pemiliknya
+function proofGraph(owners, routes = {}) {
+  const g = fakeGraph(routes)
+  const inner = g.http
+  g.http = async (o) => {
+    const token = String((o.headers || {}).Authorization || '').replace(/^Bearer /, '')
+    const proof = (o.qs || {}).appsecret_proof
+    if (proof && owners[token] && proof !== proofOf(token, owners[token])) {
+      g.calls.push({ method: o.method, path: o.url, qs: o.qs || {}, body: o.body, rejected: true })
+      return { statusCode: 400, body: { error: { message: 'Invalid appsecret_proof provided in the API argument', code: 100 } } }
+    }
+    return inner(o)
+  }
+  return g
+}
+api = proofGraph({ EAAtok1: OWN })
+out = await run('wa_process.js', fixture({ body: waBody([textMsg('wamid.o1', 'harga')]), secret: OWN, accounts: [wa(PN, { app_secret: OWN }), wa(PN2)] }), api.http)
+s = api.sends()
+check('webhook bertanda tangan App Secret penjual diproses untuk nomornya', s.length === 1 && s[0].path === '/' + PN + '/messages', api.calls)
+check('kirim memakai appsecret_proof app penjual', s[0] && s[0].qs.appsecret_proof === proofOf('EAAtok1', OWN), s[0])
+const readCall = api.find('POST', /\/messages$/).find((c) => c.body.status === 'read')
+check('mark-read tanpa recipient_type', readCall && !('recipient_type' in readCall.body), readCall)
+check('balasan teks tetap recipient_type individual', s[0] && s[0].body.recipient_type === 'individual', s[0])
+
+api = fakeGraph()
+out = await run('wa_process.js', fixture({ body: waBody([textMsg('wamid.o2', 'harga')], { pn: PN2 }), secret: OWN,
+  accounts: [wa(PN, { app_secret: OWN }), wa(PN2)], rules: [rule(1, { account_id: PN2 })] }), api.http)
+check('secret penjual A tidak dipercaya untuk nomor B (pnid dipalsukan)', api.calls.length === 0 && logs(out, 'security').length === 1 && logs(out, 'security')[0].account_id === PN2, out)
+
+api = fakeGraph()
+const two = waBody([textMsg('wamid.o3', 'harga')])
+two.entry.push(waBody([textMsg('wamid.o4', 'harga', '6289999999999')], { pn: PN2 }).entry[0])
+out = await run('wa_process.js', fixture({ body: two, secret: OWN, accounts: [wa(PN, { app_secret: OWN }), wa(PN2)],
+  rules: [rule(1), rule(2, { account_id: PN2 })] }), api.http)
+s = api.sends()
+check('payload campuran: hanya nomor yang secret-nya cocok yang diproses', s.length === 1 && s[0].path === '/' + PN + '/messages' && !out.some((x) => x.account_id === PN2), { s, out })
+
+api = fakeGraph()
+out = await run('wa_process.js', fixture({ body: waBody([textMsg('wamid.o5', 'harga')]), secret: 'd'.repeat(32), accounts: [wa(PN, { app_secret: OWN })] }), api.http)
+check('App Secret salah -> ditolak + log security di nomor tsb', api.calls.length === 0 && logs(out, 'security')[0] && logs(out, 'security')[0].account_id === PN, out)
+
+api = fakeGraph()
+out = await run('wa_process.js', fixture({ body: waBody([textMsg('wamid.o6', 'harga')]), accounts: [wa(PN, { app_secret: OWN })] }), api.http)
+check('tanda tangan app Wanychat tetap diterima untuk nomor mode app sendiri', api.sends().length === 1, api.calls)
+
+api = fakeGraph()
+out = await run('wa_ai_send.js', { 'Baca Settings': settings, 'Baca WhatsApp': [wa(PN, { app_secret: OWN })], 'Rute WhatsApp': [aiItem] }, api.http, { input: [{ text: 'Ready kak' }] })
+check('kirim AI nomor app sendiri memakai proof app penjual', api.sends().length >= 1 && api.sends().every((c) => c.qs.appsecret_proof === proofOf('EAAtok1', OWN)), api.calls)
+
+console.log('Verifikasi webhook (GET hub.challenge)')
+const vSet = [{ key: 'verify_token', value: 'rahasia-verify' }]
+const verify = (tok) => run('wa_verify.js', { 'Webhook WA Verify': { query: { 'hub.mode': 'subscribe', 'hub.verify_token': tok, 'hub.challenge': '12345' } }, 'Baca Settings Verify': vSet }, null)
+out = await verify('rahasia-verify')
+check('verify token admin diterima', out[0].ok === true && out[0].body === '12345', out)
+const setup = await run('api_route.js', apiFixture({ action: 'wa.setup', extraSettings: vSet }), fakeGraph().http)
+const derived = setup[0].response.verify_token
+check('wa.setup: token turunan, bukan verify_token admin, tanpa secret', /^wany-wa-[a-f0-9]{24}$/.test(derived) && !JSON.stringify(setup[0].response).includes('rahasia-verify')
+  && !JSON.stringify(setup[0].response).includes(SECRET) && setup[0].response.webhook_url === 'https://wanychat.test/webhook/wany-wa', setup)
+out = await verify(derived)
+check('verify token turunan diterima', out[0].ok === true, out)
+out = await verify('salah')
+check('verify token salah ditolak', out[0].ok === false && out[0].body !== '12345', out)
+
+console.log('wa.connect mode app sendiri')
+const routesApp = (id) => Object.assign({}, connectRoutes, { 'GET /app': { statusCode: 200, body: { id, name: 'App Toko' } } })
+api = proofGraph({ [TOKEN]: OWN }, routesApp('5550001'))
+out = await run('api_route.js', apiFixture({ action: 'wa.connect', payload: { phone_number_id: PN, waba_id: '2000000000001', access_token: TOKEN, app_secret: OWN.toUpperCase() } }), api.http)
+check('connect app sendiri: tersimpan dengan app_secret + app_id', out[0].route === 'wa_update' && out[0].wa.app_secret === OWN && out[0].wa.app_id === '5550001', out)
+check('connect app sendiri: semua panggilan Graph memakai proof app penjual', api.calls.length >= 4 && api.calls.every((c) => c.qs.appsecret_proof === proofOf(TOKEN, OWN)), api.calls)
+check('connect app sendiri: secret tidak dikirim ke browser', !JSON.stringify(out[0].response).includes(OWN) && out[0].response.whatsapp.own_app === true, out[0].response)
+api = proofGraph({ [TOKEN]: 'e'.repeat(32) }, routesApp('5550001'))
+out = await run('api_route.js', apiFixture({ action: 'wa.connect', payload: { phone_number_id: PN, waba_id: '2000000000001', access_token: TOKEN, app_secret: OWN } }), api.http)
+check('connect app sendiri: App Secret salah -> pesan jelas, tidak berlangganan', out[0].response.ok === false && /App Secret tidak cocok/.test(out[0].response.error)
+  && api.find('POST', /subscribed_apps/).length === 0, out)
+api = proofGraph({ [TOKEN]: OWN }, routesApp('5550001'))
+out = await run('api_route.js', apiFixture({ action: 'wa.connect', payload: { phone_number_id: PN, waba_id: '2000000000001', access_token: TOKEN } }), api.http)
+check('connect mode Wanychat dengan token app lain -> diarahkan ke mode app sendiri', out[0].response.ok === false && /App Meta sendiri/.test(out[0].response.error), out)
+out = await run('api_route.js', apiFixture({ action: 'wa.connect', payload: { phone_number_id: PN, waba_id: '2000000000001', access_token: TOKEN, app_secret: 'xyz' } }), fakeGraph().http)
+check('connect: App Secret bukan 32 hex ditolak', out[0].response.ok === false && /32 karakter/.test(out[0].response.error), out)
+api = fakeGraph()
+out = await run('api_route.js', apiFixture({ action: 'accounts.unlink', payload: { type: 'whatsapp', id: PN }, accounts: [wa(PN, { app_secret: OWN, app_id: '5550001' })] }), api.http)
+check('unlink app sendiri: app_secret dihapus, unsubscribe pakai proof penjual', out[0].wa.app_secret === '' && out[0].wa.app_id === ''
+  && api.find('DELETE', /subscribed_apps/)[0].qs.appsecret_proof === proofOf('EAAtok1', OWN), { out, calls: api.calls })
+api = fakeGraph({ ['GET /' + PN]: { statusCode: 200, body: { id: PN, display_phone_number: '+62 811-0000-0001', verified_name: '', quality_rating: '' } },
+  'GET /2000000000001/subscribed_apps': { statusCode: 200, body: { data: [{ whatsapp_business_api_data: { id: '5550001' } }] } } })
+out = await run('api_route.js', apiFixture({ action: 'wa.status', accounts: [wa(PN, { app_secret: OWN, app_id: '5550001', display_phone: '+62 811-0000-0001' })], extraSettings: vSet }), api.http)
+check('wa.status app sendiri: langganan dicek ke app penjual + verify token turunan', out[0].response.subscribed === true && out[0].response.own_app === true
+  && out[0].response.verify_token === derived && !JSON.stringify(out[0].response).includes(OWN), out[0].response)
+
 console.log(failN ? `\n${pass} lulus, ${failN} GAGAL` : `\nOK ${pass} tes`)
 process.exit(failN ? 1 : 0)
