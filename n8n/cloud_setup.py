@@ -39,7 +39,7 @@ COLUMNS = {
                  'ai_enabled': 'boolean', 'ai_persona': 'string', 'connected_at': 'date', 'owner_id': 'string'},
     # sesi panel: user_id = akun Wanychat (email/Google); ig_user_id / tt_open_id = akun sosial yang sedang dibuka
     'sessions': {'token': 'string', 'ig_user_id': 'string', 'expires_at': 'date', 'user_id': 'string',
-                 'tt_open_id': 'string', 'fb_page_id': 'string'},
+                 'tt_open_id': 'string', 'fb_page_id': 'string', 'wa_phone_id': 'string'},
     # akun Wanychat: identitas login, terpisah dari akun sosial. group_id = kunci billing/kuota/kredit
     'users': {'uid': 'string', 'email': 'string', 'email_verified': 'boolean', 'password_hash': 'string',
               'google_sub': 'string', 'name': 'string', 'avatar': 'string', 'group_id': 'string',
@@ -87,6 +87,10 @@ COLUMNS = {
     # ledger free trial (anti-farming), satu baris per trial; email/perangkat/IP disimpan sebagai hash
     'trials': {'group_id': 'string', 'user_id': 'string', 'email_key': 'string', 'device': 'string', 'ip_key': 'string',
                'social_ids': 'string', 'plan': 'string', 'started_at': 'date', 'ends_at': 'date', 'status': 'string'},
+    # nomor WhatsApp Business (Cloud API resmi); owner_id = group_id pemilik. access_token = System User token permanen
+    'wa_accounts': {'phone_number_id': 'string', 'waba_id': 'string', 'display_phone': 'string', 'verified_name': 'string',
+                    'access_token': 'string', 'token_error': 'string', 'owner_id': 'string', 'connected_at': 'date',
+                    'ai_enabled': 'boolean', 'ai_persona': 'string', 'quality': 'string'},
     # katalog jualan per grup langganan: dipakai AI semua kanal untuk menjawab stok/harga. image = media_id, image_key = kunci objek R2
     'products': {'owner_id': 'string', 'sku': 'string', 'name': 'string', 'aliases': 'string', 'description': 'string',
                  'price': 'number', 'stock': 'number', 'unit': 'string', 'image': 'string', 'image_key': 'string',

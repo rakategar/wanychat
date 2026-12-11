@@ -92,6 +92,7 @@ function fbActiveInGroup(page, pages, plan) {
 function groupUsage(usageRows, accounts, gid) {
   const ids = new Set(accounts.filter(a => groupOf(a) === gid).map(a => String(a.ig_user_id || a.open_id || a.page_id)));
   ids.add(gid);
+  ids.add(gid + ':wa'); // nomor WhatsApp grup (lib_wa.js waUsageKey)
   const latest = latestBy(usageRows, 'account_id');
   const t = { dm: 0, ai: 0 };
   for (const id of ids) if (latest[id]) { t.dm += Number(latest[id].dm) || 0; t.ai += Number(latest[id].ai) || 0; }

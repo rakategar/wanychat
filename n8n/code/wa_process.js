@@ -1,0 +1,217 @@
+// Proses webhook WhatsApp Business Platform (Cloud API resmi, object "whatsapp_business_account").
+// Per pesan masuk: tandai dibaca -> tombol RULE: (balas konten) -> keyword automasi DM (balas teks / tombol) -> balasan AI
+// (konteks automasi AI + katalog + riwayat chat; node DeepSeek di hilir). Rule WhatsApp = wany_rules channel "dm",
+// account_id = phone_number_id. Kontak (jendela layanan 24 jam) di wany_contacts: account_id = phone_number_id, ig_user_id = wa_id.
+//#include lib_plans.js
+//#include lib_catalog.js
+const crypto = require('crypto');
+const helpers = this.helpers;
+const settings = {};
+for (const it of $('Baca Settings').all()) if (it.json.key) settings[it.json.key] = it.json.value ?? '';
+//#include lib_wa.js
+
+const rawIn = $('Ambil Body Mentah').first().json;
+const given = String(rawIn.signature || '');
+const sigOk = !!rawIn.raw && waSecrets().some(secret => {
+  const expected = 'sha256=' + crypto.createHmac('sha256', secret).update(Buffer.from(rawIn.raw, 'utf8')).digest('hex');
+  return given.length === expected.length && crypto.timingSafeEqual(Buffer.from(given), Buffer.from(expected));
+});
+if (!sigOk) {
+  const sdSig = $getWorkflowStaticData('global');
+  if (Date.now() - Number(sdSig.badSigAt || 0) < 600000) return [];
+  sdSig.badSigAt = Date.now();
+  return [{ json: { kind: 'log', account_id: '', type: 'security', status: 'error', rule_id: '', rule_name: '', ig_user_id: '', username: '',
+    ref_id: '', media_id: '', text: '', error: waReady() ? 'Webhook WhatsApp ditolak: tanda tangan X-Hub-Signature-256 tidak cocok (cek App Secret)' : 'Webhook WhatsApp ditolak: fb_app_secret belum disetel' } }];
+}
+let body = {};
+try { body = JSON.parse(rawIn.raw); } catch (e) { return []; }
+if (body.object !== 'whatsapp_business_account' || settings.engine_enabled === 'false') return [];
+
+const plans = loadPlans(settings);
+const month = monthKey();
+const billingBy = latestBy($('Baca Billing').all().map(i => i.json), 'account_id');
+const usageRows = $('Baca Usage').all().map(i => i.json).filter(u => u && u.month === month);
+const usageBy = latestBy(usageRows, 'account_id');
+const creditBy = latestBy($('Baca Kredit').all().map(i => i.json), 'account_id');
+const waList = $('Baca WhatsApp').all().map(i => i.json).filter(a => a && a.phone_number_id);
+const waBy = {};
+for (const a of waList) if (a.access_token && a.owner_id && a.owner_id !== 'unlinked') waBy[String(a.phone_number_id)] = a;
+// Akun sosial lain grup: kuota DM/AI dibagi bersama
+const others = $('Baca Akun IG').all().map(i => i.json).filter(a => a && a.ig_user_id)
+  .concat($('Baca Akun TikTok').all().map(i => i.json).filter(a => a && a.open_id), $('Baca Halaman FB').all().map(i => i.json).filter(a => a && a.page_id));
+const everyRule = $('Baca Rules').all().map(i => i.json).filter(r => r && r.id && r.channel === 'dm' && isTrue(r.active));
+const prodBy = {};
+for (const it of $('Baca Produk').all()) if (it.json && it.json.id && it.json.owner_id) (prodBy[String(it.json.owner_id)] = prodBy[String(it.json.owner_id)] || []).push(it.json);
+const payBy = {};
+for (const it of $('Baca Metode Bayar').all()) if (it.json && it.json.id && it.json.owner_id) (payBy[String(it.json.owner_id)] = payBy[String(it.json.owner_id)] || []).push(it.json);
+const hist = {};
+for (const it of $('Baca Riwayat WA').all()) {
+  const e = it.json || {};
+  if (e.ig_user_id && ['dm_in', 'dm_out'].includes(e.type) && e.status !== 'error' && e.text) (hist[e.account_id + ':' + e.ig_user_id] = hist[e.account_id + ':' + e.ig_user_id] || []).push(e);
+}
+const mediaBase = String(settings.media_public_base || '').replace(/\/$/, '');
+
+const sd = $getWorkflowStaticData('global');
+if (!Array.isArray(sd.seen)) sd.seen = [];
+const seen = (id) => {
+  if (sd.seen.includes(id)) return true;
+  sd.seen.push(id);
+  if (sd.seen.length > 2000) sd.seen = sd.seen.slice(-1500);
+  return false;
+};
+
+const out = [];
+const groups = {};
+const usage = {};
+let accId = '';
+const log = (e) => out.push({ json: {
+  kind: 'log', account_id: accId, type: e.type, status: e.status || 'ok', rule_id: e.rule ? String(e.rule.id || '') : '', rule_name: e.rule ? String(e.rule.name || '') : '',
+  ig_user_id: e.uid || '', username: e.username || '', ref_id: e.ref || '', media_id: e.media || '', text: String(e.text || '').slice(0, 1000),
+  error: e.error ? String(e.error).slice(0, 500) : '',
+} });
+
+const norm = (s) => String(s || '').toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').trim();
+const words = (s) => String(s || '').split(/[,\n]/).map(norm).filter(Boolean);
+const fill = (tpl, name) => String(tpl || '').replace(/\{username\}|\{nama\}/gi, name || 'kak');
+const NEG = new Set(['ga', 'gak', 'gk', 'g', 'nga', 'ngga', 'nggak', 'enggak', 'engga', 'ndak', 'nda', 'tidak', 'tdk', 'tak', 'kagak', 'kaga', 'ogah', 'males', 'malas', 'jangan', 'belum', 'blm', 'gamau', 'nggamau', 'no', 'not']);
+function kwHit(t, k) {
+  const re = new RegExp('(^|[^\\p{L}\\p{N}])' + k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gu');
+  let m;
+  while ((m = re.exec(t))) {
+    const before = t.slice(0, m.index + m[1].length).match(/[\p{L}\p{N}]+/gu) || [];
+    if (!NEG.has(before[before.length - 1])) return true;
+  }
+  return false;
+}
+function kwMatch(r, text) {
+  const mode = r.match_mode || 'contains';
+  if (mode === 'any') return true;
+  const t = norm(text);
+  const kws = words(r.keywords);
+  if (!kws.length) return false;
+  if (mode === 'exact') return kws.some(k => t === k);
+  return kws.some(k => kwHit(t, k));
+}
+
+for (const entry of body.entry || []) {
+  for (const ch of entry.changes || []) {
+    if (ch.field !== 'messages') continue;
+    const v = ch.value || {};
+    const pnid = String((v.metadata && v.metadata.phone_number_id) || '');
+    const account = waBy[pnid];
+    if (!account) continue; // nomor belum / tidak lagi terhubung ke panel
+    accId = pnid;
+    const token = account.access_token;
+    const gid = String(account.owner_id);
+    const bill = billingBy[gid];
+    if (bill && isTrue(bill.suspended)) continue;
+    const plan = effectivePlan(bill, plans, loadTrial(settings));
+    const active = waActiveInGroup(account, waList, plan);
+    if (!groups[gid]) {
+      const t = groupUsage(usageRows, others, gid);
+      const c = creditBy[gid] || {};
+      groups[gid] = { dm: t.dm, ai: t.ai, granted: Number(c.granted) || 0, used: Number(c.used) || 0, changed: false };
+    }
+    const g = groups[gid];
+    const uKey = waUsageKey(gid);
+    if (!usage[uKey]) {
+      const row = usageBy[uKey] || {};
+      usage[uKey] = { dm: Number(row.dm) || 0, ai: Number(row.ai) || 0, ai_tokens: Number(row.ai_tokens) || 0, comments: Number(row.comments) || 0, changed: false };
+    }
+    const u = usage[uKey];
+    const wm = (text) => withWatermark(text, plan, settings);
+    const send = (message) => waCall(helpers, 'POST', '/' + pnid + '/messages', token,
+      { body: Object.assign({ messaging_product: 'whatsapp', recipient_type: 'individual' }, message) });
+    const rules = everyRule.filter(r => String(r.account_id) === pnid);
+    const names = {};
+    for (const c of v.contacts || []) if (c && c.wa_id) names[String(c.wa_id)] = (c.profile && c.profile.name) || '';
+
+    // Status kirim gagal (mis. di luar jendela 24 jam, nomor tidak terdaftar WA) dicatat supaya terlihat di Aktivitas
+    for (const st of v.statuses || []) {
+      if (st.status !== 'failed' || !st.id || seen('s:' + st.id)) continue;
+      const er = (st.errors || [])[0] || {};
+      log({ type: 'wa_status', status: 'error', uid: String(st.recipient_id || ''), ref: st.id, error: (er.code ? er.code + ' ' : '') + (er.title || er.message || 'gagal terkirim') });
+    }
+
+    for (const m of v.messages || []) {
+      const uid = String(m.from || '');
+      const mid = String(m.id || '');
+      if (!uid || !mid || seen('w:' + mid)) continue;
+      const username = names[uid] || '';
+      let text = '';
+      let payload = '';
+      if (m.type === 'text') text = (m.text && m.text.body) || '';
+      else if (m.type === 'interactive') {
+        const r = (m.interactive && (m.interactive.button_reply || m.interactive.list_reply)) || {};
+        payload = String(r.id || ''); text = r.title || '';
+      } else if (m.type === 'button') { payload = String((m.button && m.button.payload) || ''); text = (m.button && m.button.text) || ''; }
+      else if (m.type === 'image') text = '[gambar]' + (m.image && m.image.caption ? ' ' + m.image.caption : '');
+      else text = '[' + (m.type || 'pesan') + ']';
+
+      // Pesan masuk = jendela layanan 24 jam terbuka
+      out.push({ json: { kind: 'contact', account_id: pnid, ig_user_id: uid, username, last_user_msg_at: new Date().toISOString() } });
+      const tapRule = payload.startsWith('RULE:') ? rules.find(r => String(r.id) === payload.slice(5)) || null : null;
+      log({ type: tapRule || payload ? 'button_tap' : 'dm_in', rule: tapRule, uid, username, ref: mid, media: m.type === 'image' && m.image ? String(m.image.id || '') : '', text });
+      if (!active) continue; // melebihi jumlah akun paket: pesan dicatat, tidak dibalas
+      // Centang biru (dibaca); gagal tidak menghentikan balasan
+      await send({ status: 'read', message_id: mid });
+      if (m.type !== 'text' && m.type !== 'interactive' && m.type !== 'button') continue; // gambar/suara/dll: dibiarkan untuk admin
+
+      let rule = null;
+      let reply = '';
+      let button = null;
+      if (tapRule) { rule = tapRule; reply = tapRule.dm_content || ''; }
+      else if (!payload) {
+        rule = rules.find(r => r.dm_message && kwMatch(r, text)) || null;
+        if (rule) { reply = rule.dm_message; if (rule.dm_button_title && rule.dm_content) button = { id: 'RULE:' + rule.id, title: String(rule.dm_button_title).slice(0, 20) }; }
+      }
+      if (reply) {
+        if (!(g.dm < Number(plan.dm || 0))) {
+          log({ type: 'quota', status: 'skipped', rule, uid, username, ref: mid, text: 'Kuota DM paket ' + plan.name + ' bulan ini habis (' + plan.dm + '). Upgrade di menu Langganan.' });
+          continue;
+        }
+        const msg = wm(fill(reply, username)).slice(0, button ? 1024 : 4096);
+        const r = await send(button
+          ? { to: uid, type: 'interactive', interactive: { type: 'button', body: { text: msg }, action: { buttons: [{ type: 'reply', reply: button }] } } }
+          : { to: uid, type: 'text', text: { body: msg, preview_url: true } });
+        if (r.ok) { u.dm++; g.dm++; u.changed = true; }
+        log({ type: 'dm_out', status: r.ok ? 'ok' : 'error', rule, uid, username, ref: mid, text: msg, error: r.ok ? '' : r.error });
+        continue;
+      }
+      if (payload || !text.trim()) continue;
+
+      // Tidak cocok automasi: balasan AI dari konteks automasi AI + katalog + riwayat chat
+      const aiRule = rules.find(r => isTrue(r.ai_fallback));
+      if (!aiRule || account.ai_enabled === false || account.ai_enabled === 'false' || settings.gemini_enabled === 'false') continue;
+      if (g.ai < Number(plan.ai || 0)) { u.ai++; g.ai++; }
+      else if (creditBalance(g) > 0) { g.used++; g.changed = true; }
+      else {
+        if (Number(plan.ai || 0) > 0 || g.granted > 0) log({ type: 'quota', status: 'skipped', rule: aiRule, uid, username, ref: mid,
+          text: 'Kuota balasan AI (dan kredit top-up) paket ' + plan.name + ' bulan ini habis (' + plan.ai + '). Upgrade di menu Langganan.' });
+        continue;
+      }
+      const persona = (plan.persona && account.ai_persona) || settings.gemini_persona || '';
+      const aiContext = withCatalog(aiRule.ai_context, prodBy[gid], payBy[gid], text);
+      const h = (hist[pnid + ':' + uid] || []).sort((a, b) => Number(a.id) - Number(b.id)).slice(-10);
+      u.ai_tokens += Math.ceil((persona.length + aiContext.length + h.reduce((n, e) => n + String(e.text).length, 0) + text.length + 500) / 4) + 150;
+      u.changed = true;
+      // Pelanggan menanyakan cara bayar: gambar QRIS aktif ikut dikirim setelah jawaban AI
+      const qris = payIntent(text) && mediaBase ? (payBy[gid] || []).filter(x => x.kind === 'qris' && x.image_key && x.active !== false && x.active !== 'false')
+        .slice(0, 2).map(x => ({ url: mediaBase + '/' + x.image_key, caption: x.label || 'QRIS' })) : [];
+      out.push({ json: {
+        kind: 'ai', platform: 'whatsapp', account_id: pnid, ig_user_id: uid, username, mid, text: text.slice(0, 1000),
+        rule_id: String(aiRule.id), rule_name: aiRule.name || '', ai_context: aiContext, persona,
+        history_text: h.map(e => (e.type === 'dm_in' ? 'Pelanggan: ' : 'Admin: ') + String(e.text).replace(/\s+/g, ' ').slice(0, 300)).join('\n'),
+        watermark: plan.watermark ? watermarkText(settings) : '', qris: JSON.stringify(qris),
+      } });
+    }
+  }
+}
+
+for (const [id, x] of Object.entries(usage)) {
+  if (x.changed) out.push({ json: { kind: 'usage', account_id: id, month, dm: x.dm, ai: x.ai, ai_tokens: x.ai_tokens, comments: x.comments } });
+}
+for (const [id, x] of Object.entries(groups)) {
+  if (x.changed) out.push({ json: { kind: 'credits', account_id: id, used: x.used } });
+}
+return out;
