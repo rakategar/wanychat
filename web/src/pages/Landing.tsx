@@ -500,7 +500,9 @@ const PlatformCards = memo(function PlatformCards() {
 // Teks raksasa di atas foto; scroll memperbesar huruf "O" sampai lubangnya memenuhi layar, lalu kartu platform muncul
 // Zoom masuk ke lubang huruf O kedua (indeks 2): pada skala ZS lubangnya menjadi jendela lilac
 // tempat kartu muncul, dan badan huruf O tetap terlihat sebagai bingkai foto di kiri-kanan.
-const ZK = 2, ZF = 0.5, ZY = 0.35, ZS = 16
+// Kata per bahasa + indeks huruf O yang lubangnya dimasuki zoom
+const ZWORD = { id: { w: 'OTOMATIS', k: 2, f: 0.15 }, en: { w: 'AUTOMATE', k: 3, f: 0.15 } }
+const ZF = 0.5, ZY = 0.35, ZS = 16
 
 function Zoom({ desktop, still }: { desktop: boolean; still: boolean }) {
   const ref = useRef<HTMLDivElement>(null)
@@ -516,7 +518,9 @@ function Zoom({ desktop, still }: { desktop: boolean; still: boolean }) {
     window.addEventListener('resize', f)
     return () => window.removeEventListener('resize', f)
   }, [on])
-  const fs = Math.min(box.w * 0.15, box.h * 0.4)
+  const zw = ZWORD[useLang()]
+  const ZK = zw.k
+  const fs = Math.min(box.w * zw.f, box.h * 0.4)
   const base = box.h / 2 + fs * 0.34
   useEffect(() => {
     if (!on) return
@@ -529,7 +533,7 @@ function Zoom({ desktop, still }: { desktop: boolean; still: boolean }) {
     }
     measure()
     document.fonts?.ready.then(measure)
-  }, [on, box, fs, base])
+  }, [on, box, fs, base, ZK, zw.w])
 
   // Urutan: lapisan lilac muncul -> OTOMATIS masuk dari kiri -> zoom ke celah antar huruf;
   // huruf-hurufnya sendiri tertahan sebagai topeng foto di tepi layar sementara kartu muncul,
@@ -560,14 +564,14 @@ function Zoom({ desktop, still }: { desktop: boolean; still: boolean }) {
                 <rect width={w} height={h} fill="#000" />
                 <g transform={`translate(${(slide - 1) * w} 0)`}>
                   <g transform={`translate(${cx + (w / 2 - cx) * z1} ${cy + (h / 2 - cy) * z1}) scale(${s}) translate(${-cx} ${-cy})`}>
-                    <text x={w / 2} y={base} textAnchor="middle" fontSize={fs} fill="#fff">OTOMATIS</text>
+                    <text x={w / 2} y={base} textAnchor="middle" fontSize={fs} fill="#fff">{zw.w}</text>
                   </g>
                 </g>
               </mask>
             </defs>
             <image href="/lp/hero.webp" x="0" y="0" width={w} height={h} preserveAspectRatio="xMidYMid slice" mask="url(#zm)" opacity={fadeIn * (1 - z2)} />
             {/* Salinan tak terlihat untuk mengukur posisi huruf (teks di dalam <mask> tidak diukur dengan font yang benar) */}
-            <text ref={textRef} x={w / 2} y={base} textAnchor="middle" fontSize={fs} visibility="hidden">OTOMATIS</text>
+            <text ref={textRef} x={w / 2} y={base} textAnchor="middle" fontSize={fs} visibility="hidden">{zw.w}</text>
           </svg>
           <div className="label" style={{ position: 'absolute', left: 0, right: 0, bottom: 40, textAlign: 'center', opacity: slide * (1 - range(p, 0.26, 0.34)) }}>
             {L('Tim kecil, balasan tetap secepat tim besar', 'Small team, replies as fast as a big one')}
