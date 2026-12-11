@@ -150,7 +150,8 @@ function settingsView() {
   return {
     values, plans,
     webhooks: {
-      meta: 'https://kinasih.app.n8n.cloud/webhook/wany-ig',
+      meta: (settings.public_url || '') + '/webhook/wany-ig',
+      whatsapp: (settings.public_url || '') + '/webhook/wany-wa',
       oauth_redirect: (settings.public_url || '') + '/webhook/wany-oauth',
       google_redirect: (settings.public_url || '') + '/webhook/wany-google-cb',
       tiktok_redirect: (settings.public_url || '') + '/webhook/wany-tiktok-login',

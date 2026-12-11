@@ -102,6 +102,6 @@ export interface PaymentRow {
 export interface SettingsView {
   values: Record<string, string | { set: boolean; hint?: string }>
   plans: Plan[]
-  webhooks: { meta: string; oauth_redirect: string; google_redirect: string; tiktok_redirect: string; doku: string; midtrans: string }
+  webhooks: { meta: string; whatsapp?: string; oauth_redirect: string; google_redirect: string; tiktok_redirect: string; doku: string; midtrans: string }
   totp: boolean
 }
