@@ -40,8 +40,8 @@ export default function AuthPage({ mode, error, onSignedIn }: { mode: AuthMode; 
   }
 
   const titles: Record<AuthMode, [string, string]> = {
-    login: ['Masuk ke Wanychat', 'Kelola automasi Instagram & TikTok dari satu akun.'],
-    register: ['Buat akun Wanychat', 'Gratis, tanpa kartu kredit. Hubungkan Instagram & TikTok setelah daftar.'],
+    login: ['Masuk ke Wanychat', 'Kelola automasi Instagram, Facebook & TikTok dari satu akun.'],
+    register: ['Buat akun Wanychat', 'Gratis, tanpa kartu kredit. Hubungkan Instagram, Facebook & TikTok setelah daftar.'],
     verify: ['Cek email kamu', email ? `Kami mengirim kode 6 digit ke ${email}.` : 'Masukkan email dan kode 6 digit yang kami kirim.'],
     forgot: ['Lupa password', 'Masukkan email akunmu. Kami kirim kode untuk membuat password baru.'],
     reset: ['Buat password baru', email ? `Masukkan kode yang dikirim ke ${email} dan password barumu.` : 'Masukkan email, kode, dan password barumu.'],
@@ -55,7 +55,7 @@ export default function AuthPage({ mode, error, onSignedIn }: { mode: AuthMode; 
         <div className="auth-pitch">
           <h2>Komentar masuk, balasan terkirim.</h2>
           <ul className="plan-list">
-            <li>Satu akun untuk Instagram & TikTok</li>
+            <li>Satu akun untuk Instagram, Facebook & TikTok</li>
             <li>Balas komentar & DM otomatis 24 jam</li>
             <li>Balasan AI sesuai produkmu</li>
           </ul>

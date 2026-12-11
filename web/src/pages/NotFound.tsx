@@ -18,7 +18,7 @@ export default function NotFound({ signedIn }: { signedIn: boolean }) {
     <div className="landing">
       <SiteNav signedIn={signedIn} />
       <main className="nf lp-wrap" data-nav="cream">
-        <div className="nf-404" aria-hidden><span>4</span><span className="logo-float"><img src="/brand/logo-float.webp" alt="" width={224} height={224} /></span><span>4</span></div>
+        <div className="nf-404" aria-hidden><span>4</span><span className="logo-float"><img src="/brand/maskot.webp" alt="" width={320} height={320} /></span><span>4</span></div>
         <div className="nf-copy">
           <div className="label">Error 404</div>
           <h1 className="display">{L('Halaman ini nggak ketemu.', 'We can\'t find this page.')}</h1>
