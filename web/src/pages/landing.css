@@ -114,7 +114,7 @@
 .lp-nav[data-theme=ink] { --nav-bg: rgba(48,46,44,.62); --nav-fg: #faf4e8; --nav-blur: 14px; }
 .lp-logo { display: flex; align-items: center; gap: 9px; text-decoration: none; color: inherit; flex: none; justify-self: start; }
 .lp-logo .mk { width: 34px; height: 34px; display: block; flex: none; transition: transform .45s var(--pop); }
-.lp-logo .wm { font-family: 'Nunito', sans-serif; font-weight: 800; font-size: 23px; letter-spacing: -0.01em; transition: opacity .3s, max-width .45s var(--ease); max-width: 140px; overflow: hidden; }
+.lp-logo .wm { font-family: 'Nunito', sans-serif; font-weight: 800; font-size: 21px; letter-spacing: 0; text-transform: uppercase; transition: opacity .3s, max-width .45s var(--ease); max-width: 180px; overflow: hidden; }
 .lp-nav.scrolled .lp-logo .wm { opacity: 0; max-width: 0; }
 .lp-logo:hover .mk { transform: rotate(-8deg) scale(1.06); }
 .lp-links { display: flex; gap: 26px; }
@@ -410,10 +410,10 @@ main:has(> .faq-sec:last-child) + .lp-footer { padding-top: 0; }
 .lp-footer .top { border-top: 1px solid rgba(250,244,232,.18); padding: 56px 0 40px; display: grid; grid-template-columns: 1.3fr 2fr; gap: 40px; }
 .lp-footer .wm-lock { display: flex; align-items: center; gap: 12px; }
 .lp-footer .wm-lock img { width: 64px; height: 64px; }
-.lp-footer .wm-lock span { font-family: 'Nunito', sans-serif; font-weight: 800; font-size: 52px; letter-spacing: -0.01em; line-height: 1; color: var(--lime); }
+.lp-footer .wm-lock span { font-family: 'Nunito', sans-serif; font-weight: 800; font-size: 46px; letter-spacing: 0; text-transform: uppercase; line-height: 1; color: var(--lime); }
 .contact-head { position: relative; }
 .contact-mascot { position: absolute; right: 0; top: 10px; width: 150px; height: 150px; transform: rotate(8deg); border-radius: 0; }
-@media (max-width: 860px) { .contact-mascot { width: 92px; height: 92px; top: 0; } .lp-footer .wm-lock span { font-size: 40px; } .lp-footer .wm-lock img { width: 50px; height: 50px; } }
+@media (max-width: 860px) { .contact-mascot { width: 92px; height: 92px; top: 0; } .lp-footer .wm-lock span { font-size: 34px; } .lp-footer .wm-lock img { width: 50px; height: 50px; } }
 .lp-footer .wm { font-family: var(--display); font-weight: 800; letter-spacing: -0.02em; font-size: 64px; line-height: .9; }
 .lp-footer .copy { font-size: 12px; color: rgba(250,244,232,.6); margin-top: 18px; line-height: 1.7; }
 .lp-footer .copy a { text-decoration: underline; }
