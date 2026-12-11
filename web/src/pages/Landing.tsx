@@ -2,7 +2,7 @@ import { memo, useEffect, useRef, useState, type CSSProperties, type ReactNode, 
 import { SiteFooter, SiteNav } from '../components/Site'
 import { InstallButton } from '../components/Install'
 import { Icon } from '../components/Icon'
-import { DEFAULT_PLANS, DEFAULT_TOPUPS, fmt, loadPublicCatalog, planFeatures, rupiahShort, type Plan } from '../plans'
+import { DEFAULT_PLANS, DEFAULT_TOPUPS, fmt, fmtEn, loadPublicCatalog, planFeatures, planName, rupiahShort, type Plan } from '../plans'
 import { L, useLang } from '../i18n'
 import './landing.css'
 
@@ -28,10 +28,10 @@ export const getFeatures = () => [
 ]
 
 const compare = (pro: Plan): [string, string, string][] => [
-  [L('Harga paket menengah', 'Mid-tier price'), `${rupiahShort(pro.price)} / ${L('bulan', 'month')}`, L('± Rp 520rb / bulan (Pro, $29)', '± IDR 520k / month (Pro, $29)')],
-  [L('Balasan AI', 'AI replies'), L(`Termasuk (${fmt(pro.ai)} / bulan) + top-up`, `Included (${fmt(pro.ai)} / month) + top-ups`), L('Add-on berbayar terpisah', 'Separate paid add-on')],
-  ['Instagram, Facebook & TikTok', L(`${pro.accounts || 1} IG + ${pro.accounts || 1} Page FB + ${pro.accounts || 1} TikTok (paket ${pro.name})`, `${pro.accounts || 1} IG + ${pro.accounts || 1} FB Page + ${pro.accounts || 1} TikTok (${pro.name} plan)`), L('Bayar per akun', 'Pay per account')],
-  [L('Bahasa & bantuan', 'Language & support'), 'Bahasa Indonesia', L('Bahasa Inggris', 'English')],
+  [L('Harga paket menengah', 'Mid-tier price'), L(`${rupiahShort(pro.price)} / bulan`, `${rupiahShort(pro.price, true)} / month`), L('± Rp 520rb / bulan (Pro, $29)', '± Rp 520k / month (Pro, $29)')],
+  [L('Balasan AI', 'AI replies'), L(`Termasuk (${fmt(pro.ai)} / bulan) + top-up`, `Included (${fmtEn(pro.ai)} / month) + top-ups`), L('Add-on berbayar terpisah', 'Separate paid add-on')],
+  ['Instagram, Facebook & TikTok', L(`${pro.accounts || 1} IG + ${pro.accounts || 1} Page FB + ${pro.accounts || 1} TikTok (paket ${pro.name})`, `${pro.accounts || 1} IG + ${pro.accounts || 1} FB Page${(pro.accounts || 1) > 1 ? 's' : ''} + ${pro.accounts || 1} TikTok (${planName(pro, true)} plan)`), L('Bayar per akun', 'Pay per account')],
+  [L('Bahasa & bantuan', 'Language & support'), L('Bahasa Indonesia', 'Indonesian'), L('Bahasa Inggris', 'English')],
   [L('Mata uang', 'Currency'), 'Rupiah', L('Dolar AS (USD)', 'US dollars (USD)')],
 ]
 
@@ -805,17 +805,17 @@ function Pricing({ signedIn }: { signedIn: boolean }) {
             return (
               <article key={p.id} className={'plan-c rv' + (look.tag ? ' hot' : '')}>
                 {look.tag && <span className="tag label">{look.tag}</span>}
-                <h3>{p.name}</h3>
-                <div className="price">{rupiahShort(p.price)}<span>{p.price ? L('/bulan', '/month') : ''}</span></div>
+                <h3>{planName(p, en)}</h3>
+                <div className="price">{rupiahShort(p.price, en)}<span>{p.price ? L('/bulan', '/month') : ''}</span></div>
                 {look.pitch && <p className="pitch">{look.pitch}</p>}
                 <ul>{planFeatures(p, en).map((f) => <li key={f}><Icon name="check" size={15} stroke={2.4} />{f}</li>)}</ul>
-                <a className={'pill block ' + (look.tag ? 'ink' : 'line')} href={cta(p)}>{p.price ? L('Pilih ', 'Choose ') + p.name : L('Mulai gratis', 'Start free')}</a>
+                <a className={'pill block ' + (look.tag ? 'ink' : 'line')} href={cta(p)}>{p.price ? L('Pilih ', 'Choose ') + planName(p, en) : L('Mulai gratis', 'Start free')}</a>
               </article>
             )
           })}
         </div>
         <p className="swipe-hint label" aria-hidden>{L('Geser untuk paket lain', 'Swipe for other plans')}</p>
-        {cheapest && <p className="plans-note">{L(`Top-up AI mulai ${rupiahShort(cheapest.price)} untuk ${fmt(cheapest.credits)} balasan, tidak hangus.`, `AI top-ups from ${rupiahShort(cheapest.price)} for ${fmt(cheapest.credits)} replies, never expire.`)}</p>}
+        {cheapest && <p className="plans-note">{L(`Top-up AI mulai ${rupiahShort(cheapest.price)} untuk ${fmt(cheapest.credits)} balasan, tidak hangus.`, `AI top-ups from ${rupiahShort(cheapest.price, true)} for ${fmtEn(cheapest.credits)} replies, never expire.`)}</p>}
         <div className="vs">
           <h3>Wanychat vs ManyChat</h3>
           <div style={{ overflowX: 'auto' }}>

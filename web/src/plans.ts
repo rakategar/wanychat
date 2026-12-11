@@ -34,7 +34,10 @@ export const DEFAULT_TOPUPS: Topup[] = [
 ]
 
 export const rupiah = (n: number) => (n < 0 ? '−Rp ' : 'Rp ') + Math.abs(Math.round(n)).toLocaleString('id-ID')
-export const rupiahShort = (n: number) => (n === 0 ? 'Rp 0' : n % 1000 === 0 && n < 1_000_000 ? `Rp ${n / 1000}rb` : rupiah(n))
+export const rupiahShort = (n: number, en = false) => (n === 0 ? 'Rp 0' : n % 1000 === 0 && n < 1_000_000 ? `Rp ${n / 1000}${en ? 'k' : 'rb'}` : rupiah(n))
+// Nama paket untuk landing berbahasa Inggris (nama di katalog tetap Bahasa Indonesia)
+const PLAN_EN: Record<string, string> = { gratis: 'Free', free: 'Free', kreator: 'Creator', creator: 'Creator', pro: 'Pro', bisnis: 'Business', business: 'Business' }
+export const planName = (p: Plan, en = false) => (en && PLAN_EN[p.name.toLowerCase()]) || p.name
 export const fmt = (n: number) => Math.round(n).toLocaleString('id-ID')
 export const fmtEn = (n: number) => Math.round(n).toLocaleString('en-US')
 

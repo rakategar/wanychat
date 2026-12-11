@@ -81,7 +81,7 @@ export function SiteNav({ signedIn, home }: { signedIn: boolean; home?: boolean 
     <>
       <Topbar />
       <header className={'lp-nav' + (scrolled ? ' scrolled' : ' top')} data-theme={theme}>
-        <a href="/" className="lp-logo" aria-label={L('Wanychat, beranda', 'Wanychat, home')}><img className="mk" src="/brand/wanychat.png" alt="" width="34" height="34" /><span className="wm">Wanychat</span></a>
+        <div className="lp-left"><a href="/" className="lp-logo" aria-label={L('Wanychat, beranda', 'Wanychat, home')}><img className="mk" src="/brand/wanychat.png" alt="" width="34" height="34" /><span className="wm">Wanychat</span></a></div>
         <nav className="lp-links" aria-label={L('Navigasi halaman', 'Page navigation')}>
           {links.map(([t, h]) => <a key={t} href={h}>{t}</a>)}
         </nav>
