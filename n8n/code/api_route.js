@@ -147,7 +147,7 @@ const listAccounts = () => members.map((a, i) => ({
   current: !!fb && String(a.page_id) === String(fb.page_id), active: fbActiveInGroup(a, fbRows, plan), connected_at: a.connected_at || '',
   token_refresh_error: a.token_error || '',
 }))).concat(waRows.map(a => ({
-  type: 'whatsapp', id: String(a.phone_number_id), username: a.display_phone || '', name: a.verified_name || a.display_phone || '', avatar: '',
+  type: 'whatsapp', id: String(a.phone_number_id), username: a.display_phone || '', name: a.verified_name || a.display_phone || '', avatar: '/brand/whatsapp.png',
   current: !!wa && String(a.phone_number_id) === String(wa.phone_number_id), active: waActiveInGroup(a, waRows, plan), connected_at: a.connected_at || '',
   token_refresh_error: a.token_error || '',
 })));

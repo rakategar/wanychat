@@ -95,7 +95,7 @@ export interface User {
 
 // Akun sosial (Instagram / TikTok / Page Facebook) milik user; kuota paket dipakai bersama
 export interface SocialAccount {
-  type: 'instagram' | 'tiktok' | 'facebook'
+  type: 'instagram' | 'tiktok' | 'facebook' | 'whatsapp'
   id: string
   username: string
   name: string
@@ -140,11 +140,25 @@ export interface MessengerCfg {
 // Link m.me ber-ref: membuka chat Messenger Page dan memicu automasi "Link m.me" dengan kode itu
 export const mmeLink = (pageId: string, ref: string) => `https://m.me/${pageId}?ref=${encodeURIComponent(ref)}`
 
+// Nomor WhatsApp Business (Cloud API resmi) yang sedang dibuka
+export interface WhatsAppNumber {
+  phone_number_id: string
+  waba_id: string
+  display_phone: string
+  verified_name: string
+  token_error: string
+  connected_at: string
+  quality: string
+  ai_enabled: boolean
+  ai_persona: string
+}
+
 export interface Me {
   user: User
   account: Account | null
   tiktok: TikTokAccount | null
   facebook?: FacebookPage | null
+  whatsapp?: WhatsAppNumber | null
   accounts: SocialAccount[]
   billing: Billing
   announcement: string
@@ -263,7 +277,7 @@ export const IG_CONNECT_URL = '/webhook/wany-login'
 export const TT_CONNECT_URL = '/webhook/wany-tiktok-start'
 export const FB_CONNECT_URL = '/webhook/wany-fb-start'
 export const connectUrl = (type: SocialAccount['type'], from?: 'onboarding') =>
-  (type === 'tiktok' ? TT_CONNECT_URL : type === 'facebook' ? FB_CONNECT_URL : IG_CONNECT_URL) + (from ? '?from=' + from : '')
+  type === 'whatsapp' ? '#/whatsapp' : (type === 'tiktok' ? TT_CONNECT_URL : type === 'facebook' ? FB_CONNECT_URL : IG_CONNECT_URL) + (from ? '?from=' + from : '')
 
 export class ApiError extends Error {
   data?: Record<string, unknown>
@@ -310,7 +324,7 @@ async function post<T>(url: string, headers: Record<string, string>, action: str
 // Kanal dasbor yang sedang dibuka (Instagram / TikTok / Facebook), diingat per browser
 const CHAN = 'wany_channel'
 export const channelPref = {
-  get: (): SocialAccount['type'] | '' => { try { const v = localStorage.getItem(CHAN); return v === 'instagram' || v === 'tiktok' || v === 'facebook' ? v : '' } catch { return '' } },
+  get: (): SocialAccount['type'] | '' => { try { const v = localStorage.getItem(CHAN); return v === 'instagram' || v === 'tiktok' || v === 'facebook' || v === 'whatsapp' ? v : '' } catch { return '' } },
   set: (t: SocialAccount['type']) => { try { localStorage.setItem(CHAN, t) } catch { /* mode privat */ } },
 }
 
@@ -355,7 +369,7 @@ export const emptyFbRule = (): Rule => ({
 
 // Nama tampilan akun sosial: Instagram/TikTok pakai @username, Page Facebook pakai nama Page
 export const accountLabel = (a: Pick<SocialAccount, 'type' | 'username' | 'id'>) =>
-  a.type === 'facebook' ? a.username || a.id : '@' + (a.username || a.id)
+  a.type === 'facebook' || a.type === 'whatsapp' ? a.username || a.id : '@' + (a.username || a.id)
 
 export const emptyRule = (): Rule => ({
   name: '',

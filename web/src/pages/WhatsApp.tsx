@@ -1,0 +1,372 @@
+import { useCallback, useEffect, useState } from 'react'
+import type { Page } from '../App'
+import { api, emptyRule, switchAccount, type Billing, type Rule, type SocialAccount, type WhatsAppNumber } from '../api'
+import { Confirm, Empty, Field, Loader, Spinner, Switch, timeAgo, useToast } from '../components/ui'
+import { Icon } from '../components/Icon'
+import { ChannelLogo } from '../components/Connect'
+import { ActivityLog } from './Activity'
+
+export type WaView = 'dashboard' | 'automations' | 'activity'
+
+interface Status {
+  connected: boolean
+  ready: boolean
+  whatsapp?: WhatsAppNumber
+  profile: { display_phone_number?: string; verified_name?: string; quality_rating?: string; name_status?: string; messaging_limit_tier?: string; code_verification_status?: string } | null
+  error: string
+  subscribed: boolean | null
+  active: boolean
+  rules_used: number
+  webhook_url: string
+}
+
+const QUALITY: Record<string, [string, string]> = { GREEN: ['green', 'Kualitas tinggi'], YELLOW: ['yellow', 'Kualitas sedang'], RED: ['red', 'Kualitas rendah'] }
+
+// Kanal WhatsApp Business (Cloud API resmi Meta): dasbor, automasi pesan, aktivitas
+export default function WhatsAppPage({ wa, accounts, billing, view, go }: {
+  wa: WhatsAppNumber; accounts: SocialAccount[]; billing: Billing | null; view: WaView; go: (p: Page) => void
+}) {
+  const inactive = accounts.some((a) => a.type === 'whatsapp' && a.id === wa.phone_number_id && !a.active)
+  const banner = inactive && (
+    <div className="callout pink announce" role="status">
+      Automasi nomor ini berhenti: paket {billing?.plan.name} hanya untuk {billing?.accounts_limit} nomor WhatsApp.
+      Naikkan paket atau lepas nomor lain. <a href="#/billing">Lihat paket</a>
+    </div>
+  )
+  if (view === 'automations') return <>{banner}<WaAutomations key={wa.phone_number_id} billing={billing} /></>
+  if (view === 'activity') return <>{banner}<ActivityLog key={wa.phone_number_id} type="whatsapp" /></>
+  return <>{banner}<Dashboard wa={wa} billing={billing} go={go} /></>
+}
+
+function Dashboard({ wa, billing, go }: { wa: WhatsAppNumber; billing: Billing | null; go: (p: Page) => void }) {
+  const toast = useToast()
+  const [st, setSt] = useState<Status | null>(null)
+  const [busy, setBusy] = useState(false)
+
+  useEffect(() => {
+    api<Status>('wa.status').then(setSt).catch((e) => toast(e.message, 'error'))
+  }, [toast])
+
+  const subscribe = async () => {
+    setBusy(true)
+    try { await api('wa.subscribe'); toast('Webhook WhatsApp aktif.'); setSt((s) => s && { ...s, subscribed: true }) } catch (e) { toast((e as Error).message, 'error') } finally { setBusy(false) }
+  }
+  const w = st?.whatsapp || wa
+  const broken = !!(st?.error || w.token_error)
+  const q = QUALITY[st?.profile?.quality_rating || w.quality || '']
+
+  return (
+    <>
+      <div className="page-head">
+        <div>
+          <h1>Dasbor WhatsApp</h1>
+          <p>Pesan WhatsApp Business dijawab otomatis lewat keyword, tombol, dan AI yang membaca katalog toko.</p>
+        </div>
+      </div>
+      <div className="stack" style={{ gap: 20 }}>
+        <section className="card tt-profile">
+          <div className="row" style={{ flexWrap: 'nowrap', gap: 14 }}>
+            <span className="avatar wa-avatar" style={{ width: 64, height: 64 }}><ChannelLogo type="whatsapp" size={34} /></span>
+            <div style={{ minWidth: 0 }}>
+              <div style={{ fontWeight: 700, fontSize: 22, letterSpacing: '-0.02em' }} className="ellipsis">{w.verified_name || w.display_phone}</div>
+              <div className="muted small row" style={{ gap: 6 }}><ChannelLogo type="whatsapp" size={14} /> {w.display_phone || 'WhatsApp Business'}</div>
+              {q && <div className="row small" style={{ gap: 8, marginTop: 4 }}><span className={'badge ' + q[0]}>{q[1]}</span>
+                {st?.profile?.messaging_limit_tier && <span className="muted">Batas {st.profile.messaging_limit_tier.replace('TIER_', '').toLowerCase()} percakapan/hari</span>}</div>}
+            </div>
+          </div>
+          <div className="stack" style={{ gap: 6, alignItems: 'flex-end' }}>
+            {!st ? <Spinner />
+              : broken ? <><span className="badge orange">Perlu dihubungkan ulang</span><a className="btn sm wa-btn" href="#/whatsapp">Perbarui token</a></>
+              : st.subscribed === false ? <><span className="badge orange">Webhook belum aktif</span><button className="btn sm" onClick={subscribe} disabled={busy}>{busy ? <Spinner /> : 'Aktifkan'}</button></>
+              : <span className="badge green">● Terhubung</span>}
+            {w.connected_at && <span className="small muted">Terhubung {timeAgo(w.connected_at)}</span>}
+          </div>
+        </section>
+        {broken && <div className="callout pink" role="alert" style={{ margin: 0 }}>{st?.error || w.token_error}</div>}
+
+        <div className="grid three">
+          {([['automations', 'flow', 'Automasi', `Keyword → balasan, tombol balasan cepat, dan AI yang menjawab stok & harga dari katalog.${st ? ` ${st.rules_used} automasi.` : ''}`],
+            ['catalog', 'box', 'Katalog', 'Produk, harga, dan stok yang dipakai AI untuk menjawab pelanggan.'],
+            ['activity', 'inbox', 'Aktivitas', 'Pesan masuk, balasan terkirim, dan pesan yang gagal terkirim.']] as const).map(([id, icon, title, desc]) => (
+            <button key={id} className="card stack tt-shortcut" onClick={() => go(id)}>
+              <b className="row" style={{ fontSize: 15, fontWeight: 600, gap: 8 }}><Icon name={icon} /> {title}<Icon name="right" size={16} className="push" /></b>
+              <span className="small muted">{desc}</span>
+            </button>
+          ))}
+        </div>
+
+        <AiSettings wa={w} billing={billing} />
+
+        <section className="card stack">
+          <h2 className="card-title" style={{ margin: 0 }}>Aturan WhatsApp yang perlu diketahui</h2>
+          <ul className="small" style={{ margin: 0, paddingLeft: 18, lineHeight: 1.7 }}>
+            <li>Bot hanya membalas dalam <b>24 jam</b> setelah pelanggan mengirim pesan (jendela layanan WhatsApp). Pesan di luar jendela butuh template yang disetujui Meta, belum didukung.</li>
+            <li>Foto (mis. bukti transfer) dicatat di Aktivitas dan tidak dijawab bot. Pembayaran selalu dicek manual oleh kamu.</li>
+            <li>Kalau pelanggan menanyakan cara bayar, AI menyebut rekening dari menu <a href="#/payments">Pembayaran</a> dan mengirim gambar QRIS bila ada.</li>
+          </ul>
+        </section>
+      </div>
+    </>
+  )
+}
+
+function AiSettings({ wa, billing }: { wa: WhatsAppNumber; billing: Billing | null }) {
+  const toast = useToast()
+  const [busy, setBusy] = useState(false)
+  const [ai, setAi] = useState(wa.ai_enabled)
+  const [persona, setPersona] = useState(wa.ai_persona)
+  const canPersona = !billing || billing.plan.persona
+  const save = async () => {
+    setBusy(true)
+    try {
+      await api('settings.save', canPersona ? { type: 'whatsapp', ai_enabled: ai, ai_persona: persona } : { type: 'whatsapp', ai_enabled: ai })
+      toast('Pengaturan AI tersimpan')
+    } catch (e) { toast((e as Error).message, 'error') } finally { setBusy(false) }
+  }
+  return (
+    <section className="card stack">
+      <div>
+        <h2 className="card-title">Balasan AI</h2>
+        <p className="card-sub" style={{ margin: 0 }}>Menjawab pesan yang tidak cocok keyword, bila ada automasi yang menyalakan "Balasan AI".</p>
+      </div>
+      <Switch checked={ai} onChange={setAi} label={ai ? 'AI aktif di nomor ini' : 'AI dimatikan'} />
+      <Field label="Gaya bahasa AI" hint={canPersona
+        ? "Contoh: sapa dengan 'kak', maksimal 3 kalimat, tawarkan produk lain kalau stok habis."
+        : <>Persona sendiri tersedia mulai paket Pro. Sekarang memakai gaya bawaan Wanychat. <a href="#/billing">Lihat paket</a></>}>
+        <textarea className="input" rows={4} value={persona} disabled={!canPersona} onChange={(e) => setPersona(e.target.value)} />
+      </Field>
+      <div className="row"><button className="btn primary" disabled={busy} onClick={save}>{busy ? <Spinner /> : 'Simpan'}</button></div>
+    </section>
+  )
+}
+
+// ---------- Automasi pesan WhatsApp (keyword -> balasan / tombol, atau AI) ----------
+const emptyWaRule = (): Rule => ({ ...emptyRule(), channel: 'dm', keywords: '', comment_replies: '', dm_message: '', dm_button_title: '', followup_enabled: false })
+
+function WaAutomations({ billing }: { billing: Billing | null }) {
+  const toast = useToast()
+  const [rules, setRules] = useState<Rule[] | null>(null)
+  const [editing, setEditing] = useState<Rule | null>(null)
+  const [deleting, setDeleting] = useState<Rule | null>(null)
+  const scope = { type: 'whatsapp' }
+
+  const load = useCallback(() => {
+    api<{ rules: Rule[] }>('rules.list', scope)
+      .then((r) => setRules(r.rules.sort((a, b) => (b.id || 0) - (a.id || 0))))
+      .catch((e) => { setRules([]); toast(e.message, 'error') })
+  }, [toast]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(load, [load])
+
+  const toggle = async (rule: Rule, active: boolean) => {
+    setRules((rs) => rs && rs.map((r) => (r.id === rule.id ? { ...r, active } : r)))
+    try { await api('rules.save', { ...scope, rule: { ...rule, active } }); toast(active ? `"${rule.name}" aktif` : `"${rule.name}" dimatikan`) }
+    catch (e) { toast((e as Error).message, 'error'); load() }
+  }
+  const remove = async () => {
+    if (!deleting) return
+    const r = deleting
+    setDeleting(null)
+    try { await api('rules.delete', { ...scope, id: r.id }); toast(`"${r.name}" dihapus`); load() } catch (e) { toast((e as Error).message, 'error') }
+  }
+
+  if (editing) return <WaRuleEditor initial={editing} billing={billing} onCancel={() => setEditing(null)} onSaved={() => { setEditing(null); load() }} />
+
+  const limit = billing?.plan.rules || 0
+  const full = !!limit && !!rules && rules.length >= limit
+  const create = (r?: Partial<Rule>) => (full ? toast(`Paket ${billing?.plan.name} maksimal ${limit} automasi. Upgrade di menu Langganan.`, 'error') : setEditing({ ...emptyWaRule(), ...r }))
+  const hasAi = !!rules?.some((r) => r.ai_fallback)
+
+  return (
+    <>
+      <div className="page-head">
+        <div>
+          <h1>Automasi WhatsApp</h1>
+          <p>Keyword di pesan pelanggan jadi balasan otomatis, tombol balasan cepat, atau jawaban AI dari katalog.
+            {limit > 0 && rules && <> <b>{rules.length}/{limit}</b> automasi terpakai.</>}</p>
+        </div>
+        <button className="btn primary" onClick={() => create()}><Icon name="plus" size={16} /> Automasi baru</button>
+      </div>
+      {rules && !hasAi && (
+        <div className="callout announce" role="status" style={{ marginBottom: 16 }}>
+          Belum ada automasi AI. <button className="btn sm" onClick={() => create({ name: 'Jawab pertanyaan pelanggan (AI)', ai_fallback: true, ai_context: '' })}>Buat automasi AI</button>
+          <span className="small muted"> AI menjawab stok, harga, dan cara bayar dari Katalog & Pembayaran.</span>
+        </div>
+      )}
+      {!rules ? <Loader /> : rules.length === 0 ? (
+        <Empty art="/lp/il/coba-alur.svg" title="Belum ada automasi">
+          <p>Contoh: pelanggan kirim <code>harga</code>, lalu otomatis dapat daftar harga dan tombol "Lihat katalog".</p>
+          <button className="btn primary" onClick={() => create()}>Buat automasi pertama</button>
+        </Empty>
+      ) : (
+        <div className="grid two">
+          {rules.map((r) => {
+            const kws = r.keywords.split(',').map((s) => s.trim()).filter(Boolean)
+            return (
+              <article key={r.id} className={'card rule-card' + (r.active ? '' : ' off')}>
+                <div className="row between" style={{ flexWrap: 'nowrap', alignItems: 'flex-start' }}>
+                  <div style={{ minWidth: 0 }}>
+                    <div className="row" style={{ marginBottom: 6 }}>
+                      {r.dm_message && <span className="badge blue">Balasan</span>}
+                      {r.dm_button_title && r.dm_content && <span className="badge yellow">Tombol</span>}
+                      {r.ai_fallback && <span className="badge green">AI</span>}
+                    </div>
+                    <h3>{r.name}</h3>
+                  </div>
+                  <Switch checked={r.active} onChange={(v) => toggle(r, v)} />
+                </div>
+                <div className="small">
+                  <span className="label">Pemicu: </span>
+                  {kws.length === 0 ? 'pesan yang tidak cocok automasi lain' : (
+                    <span className="row" style={{ display: 'inline-flex', gap: 6 }}>
+                      {kws.slice(0, 6).map((k) => <span key={k} className="chip" style={{ cursor: 'default', padding: '2px 8px' }}>{k}</span>)}
+                      {kws.length > 6 && <span className="muted">+{kws.length - 6}</span>}
+                      {r.match_mode === 'exact' && <span className="muted">(persis)</span>}
+                    </span>
+                  )}
+                </div>
+                <p className="small muted" style={{ margin: 0, overflow: 'hidden', textOverflow: 'ellipsis', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical' }}>
+                  {r.dm_message ? <><Icon name="mail" size={14} /> {r.dm_message}</> : <><Icon name="spark" size={14} /> Dijawab AI dari katalog{r.ai_context ? ': ' + r.ai_context : ''}</>}
+                </p>
+                <div className="row" style={{ marginTop: 'auto' }}>
+                  <button className="btn sm" onClick={() => setEditing(r)}>Edit</button>
+                  <span className="spacer" />
+                  <button className="btn sm danger" onClick={() => setDeleting(r)}>Hapus</button>
+                </div>
+              </article>
+            )
+          })}
+        </div>
+      )}
+      {deleting && (
+        <Confirm title="Hapus automasi?" body={<>Automasi <b>{deleting.name}</b> akan dihapus permanen. Log aktivitasnya tetap tersimpan.</>}
+          confirmLabel="Hapus" onConfirm={remove} onCancel={() => setDeleting(null)} />
+      )}
+    </>
+  )
+}
+
+function WaRuleEditor({ initial, billing, onCancel, onSaved }: { initial: Rule; billing: Billing | null; onCancel: () => void; onSaved: () => void }) {
+  const toast = useToast()
+  const [r, setR] = useState<Rule>(initial)
+  const [busy, setBusy] = useState(false)
+  const set = (patch: Partial<Rule>) => setR((x) => ({ ...x, ...patch }))
+  const aiOnly = r.ai_fallback && !r.dm_message.trim()
+  const aiAllowed = !billing || billing.plan.ai > 0 || (billing.credits || 0) > 0
+  const save = async () => {
+    setBusy(true)
+    try { await api('rules.save', { type: 'whatsapp', rule: r }); toast('Automasi tersimpan'); onSaved() }
+    catch (e) { toast((e as Error).message, 'error') } finally { setBusy(false) }
+  }
+  return (
+    <>
+      <div className="page-head">
+        <div>
+          <h1>{initial.id ? 'Edit automasi' : 'Automasi baru'}</h1>
+          <p>Automasi WhatsApp membalas pesan masuk dalam jendela layanan 24 jam.</p>
+        </div>
+      </div>
+      <section className="card stack" style={{ maxWidth: 720 }}>
+        <Field label="Nama automasi"><input className="input" value={r.name} maxLength={120} onChange={(e) => set({ name: e.target.value })} placeholder="Daftar harga" /></Field>
+        <Field label="Keyword" hint={aiOnly ? 'Boleh kosong untuk automasi AI: AI menjawab pesan yang tidak cocok automasi lain.' : 'Pisahkan dengan koma. Contoh: harga, pricelist, katalog'}>
+          <input className="input" value={r.keywords} maxLength={1000} onChange={(e) => set({ keywords: e.target.value })} placeholder="harga, pricelist" />
+        </Field>
+        <label className="row small" style={{ gap: 8 }}>
+          <input type="checkbox" checked={r.match_mode === 'exact'} onChange={(e) => set({ match_mode: e.target.checked ? 'exact' : 'contains' })} /> Pesan harus persis sama dengan keyword
+        </label>
+        <Field label="Balasan" hint="Kosongkan bila hanya ingin dijawab AI. {nama} diganti nama profil WhatsApp pelanggan.">
+          <textarea className="input" rows={4} maxLength={1000} value={r.dm_message} onChange={(e) => set({ dm_message: e.target.value })} placeholder="Halo {nama}, ini daftar harga kami..." />
+        </Field>
+        {!!r.dm_message.trim() && (
+          <div className="grid two">
+            <Field label="Tombol balasan cepat (opsional)" hint="Maksimal 20 karakter.">
+              <input className="input" value={r.dm_button_title} maxLength={20} onChange={(e) => set({ dm_button_title: e.target.value })} placeholder="Lihat katalog" />
+            </Field>
+            <Field label="Pesan setelah tombol ditekan">
+              <textarea className="input" rows={2} maxLength={1000} value={r.dm_content} disabled={!r.dm_button_title} onChange={(e) => set({ dm_content: e.target.value })} placeholder="https://toko.id/katalog" />
+            </Field>
+          </div>
+        )}
+        <div className="stack" style={{ gap: 8 }}>
+          <Switch checked={r.ai_fallback} disabled={!aiAllowed && !r.ai_fallback} onChange={(v) => set({ ai_fallback: v })}
+            label={<>Balasan AI untuk pesan yang tidak cocok keyword {!aiAllowed && <a href="#/billing" className="small">(butuh paket Kreator / kredit AI)</a>}</>} />
+          {r.ai_fallback && (
+            <Field label="Konteks untuk AI" hint={<>Info toko yang tidak ada di katalog: jam buka, ongkir, alamat, garansi. Stok & harga otomatis dari <a href="#/catalog">Katalog</a>, rekening dari <a href="#/payments">Pembayaran</a>.</>}>
+              <textarea className="input" rows={4} maxLength={4000} value={r.ai_context} onChange={(e) => set({ ai_context: e.target.value })} placeholder="Buka 09.00-21.00. Kirim dari Bandung, ongkir dihitung saat checkout." />
+            </Field>
+          )}
+        </div>
+        <Switch checked={r.active} onChange={(v) => set({ active: v })} label={r.active ? 'Aktif' : 'Nonaktif'} />
+        <div className="row">
+          <button className="btn primary" disabled={busy} onClick={save}>{busy ? <Spinner /> : 'Simpan'}</button>
+          <button className="btn" onClick={onCancel}>Batal</button>
+        </div>
+      </section>
+    </>
+  )
+}
+
+// ---------- Hubungkan nomor (token System User dari Meta Business Suite) ----------
+export function WhatsAppConnect({ accounts, billing }: { accounts: SocialAccount[]; billing: Billing | null }) {
+  const toast = useToast()
+  const [f, setF] = useState({ phone_number_id: '', waba_id: '', access_token: '' })
+  const [busy, setBusy] = useState(false)
+  const numbers = accounts.filter((a) => a.type === 'whatsapp')
+  const limit = billing?.accounts_limit || 1
+  const connect = async () => {
+    setBusy(true)
+    try {
+      const r = await api<{ whatsapp: WhatsAppNumber }>('wa.connect', f)
+      toast('WhatsApp ' + (r.whatsapp.display_phone || '') + ' terhubung.')
+      await switchAccount({ type: 'whatsapp', id: r.whatsapp.phone_number_id })
+    } catch (e) { toast((e as Error).message, 'error'); setBusy(false) }
+  }
+  const webhook = window.location.origin + '/webhook/wany-wa'
+  return (
+    <>
+      <div className="page-head">
+        <div>
+          <h1 className="row" style={{ gap: 10 }}><ChannelLogo type="whatsapp" size={28} /> Hubungkan WhatsApp Business</h1>
+          <p>Memakai WhatsApp Business Platform (Cloud API) resmi dari Meta. Nomor yang dipakai tidak bisa sekaligus dipakai di aplikasi WhatsApp biasa.</p>
+        </div>
+      </div>
+      <div className="grid two" style={{ alignItems: 'start' }}>
+        <section className="card stack">
+          <h2 className="card-title" style={{ margin: 0 }}>Data nomor</h2>
+          <Field label="Phone number ID" hint="Meta for Developers → app kamu → WhatsApp → API Setup.">
+            <input className="input" inputMode="numeric" value={f.phone_number_id} onChange={(e) => setF({ ...f, phone_number_id: e.target.value.trim() })} placeholder="1060000000000001" />
+          </Field>
+          <Field label="WhatsApp Business Account ID" hint="Di halaman yang sama, di bawah nomor telepon.">
+            <input className="input" inputMode="numeric" value={f.waba_id} onChange={(e) => setF({ ...f, waba_id: e.target.value.trim() })} placeholder="2000000000001" />
+          </Field>
+          <Field label="Access token permanen" hint="Token System User (bukan token sementara 24 jam) dengan izin whatsapp_business_messaging dan whatsapp_business_management.">
+            <input className="input" type="password" autoComplete="off" value={f.access_token} onChange={(e) => setF({ ...f, access_token: e.target.value.trim() })} placeholder="EAA…" />
+          </Field>
+          <div className="row">
+            <button className="btn wa-btn" disabled={busy || !f.phone_number_id || !f.waba_id || !f.access_token} onClick={connect}>
+              {busy ? <Spinner /> : <><ChannelLogo type="whatsapp" size={20} /> Hubungkan nomor</>}
+            </button>
+          </div>
+          <p className="hint" style={{ margin: 0 }}>
+            Token disimpan di server Wanychat dan tidak pernah ditampilkan lagi di panel. Paket {billing?.plan.name}: {limit} nomor WhatsApp ({numbers.length} terpakai).
+          </p>
+        </section>
+        <section className="card stack">
+          <h2 className="card-title" style={{ margin: 0 }}>Langkah di Meta</h2>
+          <ol className="small" style={{ margin: 0, paddingLeft: 18, lineHeight: 1.7 }}>
+            <li>Buka <b>Meta Business Suite → Pengaturan bisnis → Akun WhatsApp</b>, pastikan nomor sudah terdaftar dan nama tampilan disetujui.</li>
+            <li>Di <b>Pengguna → Pengguna sistem</b>, buat System User (Admin), tambahkan aset akun WhatsApp dengan kontrol penuh, lalu <b>Buat token</b> untuk app Wanychat dengan izin <code>whatsapp_business_messaging</code> dan <code>whatsapp_business_management</code>, masa berlaku <b>Tidak pernah</b>.</li>
+            <li>Salin Phone number ID dan WABA ID dari <b>WhatsApp → API Setup</b>, lalu tempel di formulir ini.</li>
+            <li>Wanychat memverifikasi nomor dan mendaftarkan webhook secara otomatis ke <code style={{ wordBreak: 'break-all' }}>{webhook}</code>.</li>
+          </ol>
+          {numbers.length > 0 && (
+            <div className="stack" style={{ gap: 6 }}>
+              <b className="small">Nomor terhubung</b>
+              {numbers.map((a) => <span key={a.id} className="small row" style={{ gap: 6 }}><ChannelLogo type="whatsapp" size={14} /> {a.name || a.username}{a.token_refresh_error ? ' · perlu token baru' : ''}</span>)}
+              <span className="hint">Untuk memperbarui token, isi ulang formulir dengan Phone number ID yang sama.</span>
+            </div>
+          )}
+        </section>
+      </div>
+    </>
+  )
+}

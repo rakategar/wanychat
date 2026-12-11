@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { accountLabel, api, pendingTemplate, RULE_TEMPLATES, type Account, type Billing, type EventRow, type Me, type Profile, type Rule } from '../api'
+import { accountLabel, api, pendingTemplate, RULE_TEMPLATES, switchAccount, type Account, type Billing, type EventRow, type Me, type Profile, type Rule } from '../api'
 import { CHANNEL, ChannelLogo, ConnectButtons } from '../components/Connect'
 import type { Page } from '../App'
 import { EVENT_META, Loader, timeAgo } from '../components/ui'
@@ -47,7 +47,7 @@ function StartDashboard({ me, go, reload }: { me: Me; go: (p: Page) => void; rel
               <div key={a.type + a.id} className="member-row">
                 {a.avatar ? <img className="avatar" src={a.avatar} alt="" /> : <span className="avatar" />}
                 <div><div className="ellipsis" style={{ fontWeight: 500 }}>{accountLabel(a)}</div><div className="small muted row" style={{ gap: 4 }}><ChannelLogo type={a.type} size={14} /> {CHANNEL[a.type].label}</div></div>
-                <button className="btn sm" onClick={() => { if (a.type === 'facebook') window.location.hash = '/facebook'; else go(a.type === 'tiktok' ? 'tiktok' : 'dashboard') }}>Buka</button>
+                <button className="btn sm" onClick={() => { if (a.type === 'facebook') window.location.hash = '/facebook'; else if (a.type === 'whatsapp') switchAccount(a).catch(() => {}); else go(a.type === 'tiktok' ? 'tiktok' : 'dashboard') }}>Buka</button>
               </div>
             ))}
           </section>

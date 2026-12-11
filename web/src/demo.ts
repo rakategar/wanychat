@@ -16,8 +16,10 @@ const me: Me = {
   account: { ig_user_id: '1784', username: 'warungsenja', name: 'Warung Senja', avatar: '/lp/av/5.webp', token_expires_at: '', token_refresh_error: '', ai_enabled: false, ai_persona: '', connected_at: ago(9000), owner_id: 'demo' },
   tiktok: null,
   facebook: { page_id: '1029', name: 'Warung Senja Official', avatar: '/lp/av/5.webp', category: 'Restoran', token_error: '', connected_at: ago(3000), ai_enabled: false, ai_persona: '' },
+  whatsapp: { phone_number_id: '1060', waba_id: '2000', display_phone: '+62 811-2233-4455', verified_name: 'Warung Senja', token_error: '', connected_at: ago(1500), quality: 'GREEN', ai_enabled: true, ai_persona: '' },
   accounts: [{ type: 'instagram', id: '1784', username: 'warungsenja', name: 'Warung Senja', avatar: '/lp/av/5.webp', current: true, active: true, connected_at: ago(9000), token_refresh_error: '' },
-    { type: 'facebook', id: '1029', username: 'Warung Senja Official', name: 'Warung Senja Official', avatar: '/lp/av/5.webp', current: true, active: true, connected_at: ago(3000), token_refresh_error: '' }],
+    { type: 'facebook', id: '1029', username: 'Warung Senja Official', name: 'Warung Senja Official', avatar: '/lp/av/5.webp', current: true, active: true, connected_at: ago(3000), token_refresh_error: '' },
+    { type: 'whatsapp', id: '1060', username: '+62 811-2233-4455', name: 'Warung Senja', avatar: '/brand/whatsapp.png', current: true, active: true, connected_at: ago(1500), token_refresh_error: '' }],
   billing, announcement: '',
 }
 const ev = (id: number, type: string, username: string, text: string, min: number, status = 'ok'): EventRow =>
@@ -56,6 +58,7 @@ export async function demo(action: string): Promise<Record<string, unknown>> {
       { id: 2, kind: 'ewallet', label: 'DANA', account_no: '081234567890', account_name: 'Rina', note: '', image: '', image_url: '', active: true },
       { id: 3, kind: 'qris', label: 'QRIS Warung Senja', account_no: '', account_name: '', note: '', image: 'q', image_url: '/brand/maskot.webp', active: true },
     ] }
+    case 'wa.status': return { ...base, connected: true, ready: true, whatsapp: me.whatsapp, profile: { display_phone_number: '+62 811-2233-4455', verified_name: 'Warung Senja', quality_rating: 'GREEN', messaging_limit_tier: 'TIER_1K' }, error: '', subscribed: true, active: true, rules_used: 1, webhook_url: '' }
     case 'trial.start': throw new Error('Akun Instagram/TikTok yang terhubung sudah pernah memakai free trial.')
     default: return base
   }

@@ -432,6 +432,8 @@ ol.steps { margin: 0; padding-left: 20px; display: flex; flex-direction: column;
 .tt-btn:hover:not(:disabled) { background: #000; color: #fff; }
 .fb-btn { background: #0866ff; border-color: #0866ff; color: #fff; }
 .fb-btn:hover:not(:disabled) { background: #0057e0; border-color: #0057e0; color: #fff; }
+.wa-btn { background: #1fa855; border-color: #1fa855; color: #fff; }
+.wa-btn:hover:not(:disabled) { background: #178a45; border-color: #178a45; color: #fff; }
 img.ch-logo { display: inline-block; vertical-align: middle; object-fit: contain; flex: none; }
 .btn img.ch-logo { background: #fff; border-radius: 5px; padding: 2px; box-sizing: content-box; }
 
@@ -783,3 +785,4 @@ img.tt-cover { width: 100%; object-fit: cover; display: block; }
   .cat-table td:nth-child(2) { flex: 1 1 auto; }
   .cat-table td:last-child { flex: 1 1 100%; text-align: left !important; margin-left: 40px; }
 }
+.avatar.wa-avatar { background: #e7f8ee; display: grid; place-items: center; flex: none; }

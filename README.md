@@ -12,13 +12,15 @@ Browser/PWA ─▶ Vercel (web/, Vite+React)          https://wanychat.remot.in
               │                                   wany-tiktok-start|tiktok-login (Wanychat · TikTok),
               │                                   wany-fb-start|fb-cb (Wanychat · Facebook), wany-unsub, wany-doku
 Meta webhook ─────────────────────────────────▶ n8n VPS (n8n.remot.in) /webhook/wany-ig      (Wanychat · Engine, HMAC-verified; object instagram + page)
+WhatsApp Cloud API webhook ───────────────────▶ n8n VPS (n8n.remot.in) /webhook/wany-wa      (Wanychat · WhatsApp, HMAC-verified; object whatsapp_business_account)
 DOKU ─────────▶ /webhook/wany-doku                                              (Wanychat · Billing)
                                                 n8n Scheduler: follow-ups every 30 min, token refresh + Facebook Page token check at 03.00
                                                 Billing: pending DOKU order check + downgrade at 04.00
 Data: n8n Data Tables wany_settings, wany_rules, wany_contacts, wany_events, wany_followups, wany_accounts, wany_sessions,
       wany_billing, wany_payments, wany_usage, wany_admin_sessions, wany_audit,
       wany_users (Wanychat accounts), wany_otp (email codes, hash only), wany_tt_accounts (TikTok),
-      wany_fb_pages (Facebook Pages),
+      wany_fb_pages (Facebook Pages), wany_wa_accounts (WhatsApp Business numbers),
+      wany_products, wany_pay_methods (catalog + payment methods, per group),
       wany_posts, wany_post_targets, wany_media (multi-platform posting)
 Media: Cloudflare R2 bucket (S3 API). The browser uploads straight to the bucket with a signed PUT URL; IG/TikTok fetch from media_public_base
 Email: n8n "Send Email" nodes with SMTP credential "Wanychat SMTP" (Hostinger contact@remot.in): OTP, invoice, promo
@@ -47,6 +49,17 @@ The landing page makes no API calls. Every call is one n8n execution, so only pa
   - Signature: accepted with `app_secret` or `fb_app_secret`. The scheduler checks each Page token daily (`sched_fb_check.js`) and fills `token_error` (panel shows "Hubungkan ulang").
   - Unlinking a Page removes the webhook subscription and deletes its rules, logs, and follow-ups.
   - Tests: `node n8n/dev/test_fb.mjs` (fake Graph API: engine, callback, follow-up, token check).
+- **Catalog & payment methods** (`#/catalog`, `#/payments`, one per Wanychat account):
+  - Tables `wany_products` (sku, name, aliases, price, stock, unit, image, low_stock) and `wany_pay_methods` (`bank` / `ewallet` / `qris`). Admin API actions `products.list|save|stock|delete`, `pay.list|save|delete` (`code/lib_catalog.js` validates: integer stock ≥ 0, bank account 6–20 digits, e-wallet `08…`/`628…`, QRIS needs an uploaded image). Plan `products` caps the catalog (10 / 50 / 300 / 2000).
+  - Images reuse the posting upload (`media.start/finish` on `/post-api`); the posting worker keeps catalog/QRIS images out of expiry cleanup.
+  - Every AI reply (IG/FB comments, IG/Messenger DM, TikTok comments, WhatsApp) gets `withCatalog()`: up to 15 matching products with price and stock (or HABIS), plus payment methods only when the message asks how to pay. The prompt forbids inventing stock, prices, or payment confirmations.
+  - AI DM (IG + Messenger): a `channel = 'dm'` rule with `ai_fallback` (keywords optional) answers DMs that match nothing else, with the last 10 messages as history (`ai_dm` route → `engine_ai_dm_send.js`).
+- **WhatsApp Business** (official Cloud API; `Wanychat · WhatsApp` WanyWhatsApp0001 for the webhook, connect/rules inside the Admin API):
+  - Connect (`#/whatsapp`, action `wa.connect`): the user pastes Phone number ID + WABA ID + a permanent System User token. The server reads `/{phone_number_id}`, checks the number is in `/{waba}/phone_numbers`, refuses numbers owned by another group and numbers over the plan's slots, then subscribes the WABA (`POST /{waba}/subscribed_apps`). The token never goes back to the browser.
+  - Rows: `wany_wa_accounts` (one per number, `owner_id = group_id`), session column `wa_phone_id`. Rules (`channel = 'dm'`, `account_id = phone_number_id`), logs and contacts reuse the shared tables; `ig_user_id` holds the customer's `wa_id`. Usage is counted on the `<group>:wa` usage row.
+  - Webhook (`wa_process.js`): signature check (`fb_app_secret`/`app_secret`), dedupe by `wamid`, mark read, `RULE:` button tap → keyword rule (text or reply button) → AI (`wa_ai_send.js`, plus QRIS images when the customer asks how to pay). Images are logged for the seller and never answered; the bot never says a payment is received. Replies only go out inside the 24 h customer-service window (no templates or follow-ups yet). Failed deliveries are logged as `wa_status`.
+  - Unlinking a number deletes its rules and logs and unsubscribes the WABA when the group has no other number on it.
+  - Tests: `node n8n/dev/test_wa.mjs` (fake Graph API: webhook, AI send, connect/rules/switch/unlink).
 - New users go through onboarding (`#/onboarding`: first channel or explore → for whom → heard from → plan, free allowed) before the panel.
 - Auth security: scrypt passwords, generic login errors, per-email (8) / per-IP (40) / global (600) attempts per 15 min, 6-digit OTP (10 min, 5 tries, 60 s resend throttle), password reset revokes all sessions, Origin check on every POST.
 
@@ -132,6 +145,13 @@ DeepSeek credential: create it in the n8n cloud UI (Credentials → DeepSeek), t
 4. App settings: Privacy policy `https://wanychat.remot.in/privacy.html`, data deletion instructions `https://wanychat.remot.in/privacy.html#hapus-data`.
 5. App Review (Advanced Access) + Business Verification for `pages_show_list`, `pages_manage_metadata`, `pages_read_engagement`, `pages_read_user_content`, `pages_manage_engagement`, `pages_messaging`, `business_management` (one screencast each). Until then only Pages of people with a role on the app can connect.
 6. Deploy: `python3 tables.py cloud` (adds `wany_fb_pages`, `sessions.fb_page_id`, `rules.like_comment`), then `TARGET=cloud python3 build.py && python3 deploy_cloud.py`.
+
+## Meta setup (WhatsApp Business Platform, same app 4227152544202744)
+1. Add the **WhatsApp** use case to the app and connect the business portfolio that owns the WhatsApp Business Account.
+2. **WhatsApp → Configuration → Webhook**: Callback URL `https://wanychat.remot.in/webhook/wany-wa`, verify token = `verify_token` in `wany_settings`. Subscribe the `messages` field. The webhook is signed with the app secret (`fb_app_secret`).
+3. Each seller connects their own number from `#/whatsapp` with a System User token (`whatsapp_business_messaging`, `whatsapp_business_management`, never expires). Self-serve Embedded Signup (Tech Provider + App Review for both permissions) is the next step and is not built yet.
+4. Optional setting `wa_graph_version` (falls back to `fb_graph_version`, then `v23.0`).
+5. Deploy: `python3 tables.py cloud` (adds `wany_wa_accounts`, `wany_products`, `wany_pay_methods`, `sessions.wa_phone_id`), then `TARGET=cloud python3 build.py && python3 deploy_cloud.py`.
 
 ## Superadmin (`https://wanychat.remot.in/#/admin`)
 - Users (plan, active period, suspend, force logout), subscription analytics, revenue/profit, AI token usage (estimate), plans & prices, technical settings (Meta, DOKU, AI, maintenance mode, announcement), password + 2FA (TOTP), audit log.

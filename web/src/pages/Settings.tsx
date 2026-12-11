@@ -232,12 +232,13 @@ function LinkedAccounts({ me, channel, reload }: { me: Me; channel: string; relo
   const freeIg = Math.max(0, limit - accounts.filter((a) => a.type === 'instagram').length)
   const freeTt = Math.max(0, limit - accounts.filter((a) => a.type === 'tiktok').length)
   const freeFb = Math.max(0, limit - accounts.filter((a) => a.type === 'facebook').length)
+  const freeWa = Math.max(0, limit - accounts.filter((a) => a.type === 'whatsapp').length)
   return (
     <section className="card stack">
       <div>
         <h2 className="card-title">Akun sosial terhubung</h2>
         <p className="card-sub" style={{ margin: 0 }}>
-          Paket {billing.plan.name}: {limit} akun Instagram + {limit} akun TikTok + {limit} Page Facebook{limit > 1 ? ', kuota DM & AI dipakai bersama' : ''}.{' '}
+          Paket {billing.plan.name}: {limit} akun Instagram + {limit} akun TikTok + {limit} Page Facebook + {limit} nomor WhatsApp{limit > 1 ? ', kuota DM & AI dipakai bersama' : ''}.{' '}
           {limit < 5 && <a href="#/billing">Butuh lebih banyak?</a>}
         </p>
       </div>
@@ -262,22 +263,25 @@ function LinkedAccounts({ me, channel, reload }: { me: Me; channel: string; relo
           </div>
         ))}
       </div>
-      {freeIg + freeTt + freeFb > 0 ? (
+      {freeIg + freeTt + freeFb + freeWa > 0 ? (
         <>
           <div className="row">
             {freeIg > 0 && <a className="btn ig-btn" href={connectUrl('instagram')}><ChannelLogo type="instagram" size={20} /> Tambah Instagram</a>}
             {freeTt > 0 && <a className="btn tt-btn" href={connectUrl('tiktok')}><ChannelLogo type="tiktok" size={20} /> Tambah TikTok</a>}
             {freeFb > 0 && <a className="btn fb-btn" href={connectUrl('facebook')}><ChannelLogo type="facebook" size={20} /> Tambah Page Facebook</a>}
+            {freeWa > 0 && <a className="btn wa-btn" href={connectUrl('whatsapp')}><ChannelLogo type="whatsapp" size={20} /> Tambah WhatsApp</a>}
           </div>
-          <p className="hint" style={{ margin: 0 }}>Slot tersisa: {freeIg} Instagram, {freeTt} TikTok, {freeFb} Page Facebook. Di Facebook kamu bisa mencentang beberapa Page sekaligus. Kamu akan diarahkan ke halaman izin resmi. Untuk menambah akun lain di aplikasi yang sama,
+          <p className="hint" style={{ margin: 0 }}>Slot tersisa: {freeIg} Instagram, {freeTt} TikTok, {freeFb} Page Facebook, {freeWa} WhatsApp. Di Facebook kamu bisa mencentang beberapa Page sekaligus. Kamu akan diarahkan ke halaman izin resmi. Untuk menambah akun lain di aplikasi yang sama,
             keluar dulu dari akun yang sedang login di instagram.com / tiktok.com.</p>
         </>
-      ) : <p className="hint" style={{ margin: 0 }}>Semua slot Instagram, TikTok & Page Facebook paket ini terpakai. <a href="#/billing">Naikkan paket</a> untuk menambah akun.</p>}
+      ) : <p className="hint" style={{ margin: 0 }}>Semua slot Instagram, TikTok, Page Facebook & WhatsApp paket ini terpakai. <a href="#/billing">Naikkan paket</a> untuk menambah akun.</p>}
       {unlink && (
         <Confirm
           title={`Lepas ${accountLabel(unlink)}?`}
           body={<p style={{ margin: 0 }}>{unlink.type === 'tiktok'
             ? 'Izin akun TikTok ini dihapus dari Wanychat, dan semua automasi serta log aktivitasnya ikut dihapus permanen.'
+            : unlink.type === 'whatsapp'
+            ? 'Token nomor ini dihapus dari Wanychat dan bot berhenti membalas. Semua automasi dan log aktivitas nomor ini ikut dihapus permanen.'
             : unlink.type === 'facebook'
             ? 'Webhook Page ini dilepas dan izinnya dihapus dari Wanychat. Semua automasi, log aktivitas, dan follow-up Page ini ikut dihapus permanen.'
             : 'Automasi akun ini berhenti dan izinnya dihapus dari Wanychat. Automasi & log tetap tersimpan dan kembali aktif kalau akun dihubungkan lagi.'}</p>}
