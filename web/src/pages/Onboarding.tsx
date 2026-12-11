@@ -14,6 +14,7 @@ const STEPS: Step[] = ['channel', 'about', 'source', 'plan']
 const SOURCES: [string, string, string][] = [
   ['search', 'search', 'Mesin pencari (Google, Bing)'],
   ['instagram', 'image', 'Instagram'],
+  ['facebook', 'chat', 'Facebook / Messenger'],
   ['tiktok', 'video', 'TikTok'],
   ['friend', 'users', 'Dari teman'],
   ['creator', 'user', 'Dari kreator yang saya ikuti'],
@@ -107,12 +108,12 @@ export default function Onboarding({ me, onUser, onDone }: { me: Me; onUser: (u:
                 onClick={() => run('instagram', async () => { await save({ channel: 'instagram', step: 'channel' }); window.location.href = connectUrl('instagram', 'onboarding') })} />
               <ChannelCard icon={<ChannelLogo type="tiktok" size={44} />} title="TikTok" desc="Kelola komentar video TikTok: balas dan sembunyikan spam dari satu tempat." busy={busy === 'tiktok'}
                 onClick={() => run('tiktok', async () => { await save({ channel: 'tiktok', step: 'channel' }); window.location.href = connectUrl('tiktok', 'onboarding') })} />
-              <ChannelCard icon={<ChannelLogo type="facebook" size={44} />} title="Page Facebook" desc="Komentar di post Page jadi balasan & DM Messenger, plus sembunyikan komentar spam otomatis." busy={busy === 'facebook'}
+              <ChannelCard icon={<ChannelLogo type="facebook" size={44} />} title="Facebook & Messenger" desc="Komentar di post Page jadi DM Messenger, balas DM ber-keyword, link m.me + QR, dan sembunyikan spam otomatis." busy={busy === 'facebook'}
                 onClick={() => run('facebook', async () => { await save({ channel: 'facebook', step: 'channel' }); window.location.href = connectUrl('facebook', 'onboarding') })} />
               <button className="btn ghost" disabled={!!busy} onClick={() => run('explore', async () => { await save({ channel: ob.channel || 'explore', step: 'about' }); goStep('about') })}>
                 {linked ? 'Lanjut' : 'Lihat-lihat dulu tanpa menghubungkan'}
               </button>
-              <p className="hint" style={{ margin: 0 }}>Instagram harus akun Profesional (Kreator/Bisnis). Kamu masuk lewat halaman resmi Instagram/TikTok/Facebook; Wanychat tidak pernah melihat password-nya.</p>
+              <p className="hint" style={{ margin: 0 }}>Instagram harus akun Profesional (Kreator/Bisnis); untuk Facebook kamu harus admin Page-nya. Kamu masuk lewat halaman resmi Instagram/TikTok/Facebook; Wanychat tidak pernah melihat password-nya.</p>
             </>
           )}
 

@@ -21,8 +21,8 @@ export const FEATURES = [
   { icon: '/lp/ic/tombol-dm.svg', title: 'Tombol di DM', desc: 'Sekali tekan, link dan katalog terkirim.' },
   { icon: '/lp/ic/balasan-ai.svg', title: 'Balasan AI', desc: 'Menjawab sesuai info produkmu.' },
   { icon: '/lp/ic/follow-up.svg', title: 'Follow-up otomatis', desc: 'Pengingat terkirim beberapa jam kemudian.' },
-  { icon: '/lp/ic/postingan.svg', title: 'Pilih postingan', desc: 'Semua post atau reels tertentu saja.' },
-  { icon: '/lp/ic/izin.svg', title: 'Izin resmi', desc: 'Tanpa password Instagram atau TikTok.' },
+  { icon: '/lp/ic/postingan.svg', title: 'Pilih postingan', desc: 'Semua post, reels, atau post Page tertentu.' },
+  { icon: '/lp/ic/izin.svg', title: 'Izin resmi', desc: 'Tanpa password Instagram, Facebook, atau TikTok.' },
   { icon: '/lp/ic/analitik.svg', title: 'Analitik lead', desc: 'Post terlaris, jam ramai, lead terpanas.' },
   { icon: '/lp/ic/banyak-akun.svg', title: 'Banyak akun', desc: 'Pro 2 akun, Bisnis 5 akun per platform.' },
 ]
@@ -30,12 +30,18 @@ export const FEATURES = [
 const compare = (pro: Plan): [string, string, string][] => [
   ['Harga paket menengah', `${rupiahShort(pro.price)} / bulan`, '± Rp 520rb / bulan (Pro, $29)'],
   ['Balasan AI', `Termasuk (${fmt(pro.ai)} / bulan) + top-up`, 'Add-on berbayar terpisah'],
-  ['Instagram & TikTok', `${pro.accounts || 1} IG + ${pro.accounts || 1} TikTok (paket ${pro.name})`, 'Bayar per akun'],
+  ['Instagram, Facebook & TikTok', `${pro.accounts || 1} IG + ${pro.accounts || 1} Page FB + ${pro.accounts || 1} TikTok (paket ${pro.name})`, 'Bayar per akun'],
   ['Bahasa & bantuan', 'Bahasa Indonesia', 'Bahasa Inggris'],
   ['Mata uang', 'Rupiah', 'Dolar AS (USD)'],
 ]
 
 export const FAQ = [
+  {
+    q: 'Bisa untuk Page Facebook dan Messenger?',
+    a: <>Bisa. Hubungkan Page yang kamu kelola (kamu harus admin Page-nya). Komentar di post Page bisa dibalas publik lalu dikirimi DM Messenger berisi tombol,
+      DM dengan keyword dijawab otomatis, dan link <b>m.me</b> (lengkap dengan QR code) bisa memicu pesan tertentu. Kamu juga bisa mengatur pesan selamat datang,
+      pertanyaan cepat (ice breaker), dan menu Messenger. Saat admin membalas manual, automasi untuk orang itu dijeda sementara.</>,
+  },
   {
     q: 'Akun Instagram pribadi bisa?',
     a: <>Instagram hanya mengizinkan balas otomatis untuk akun <b>Profesional</b> (Kreator atau Bisnis). Mengubahnya gratis dan cuma 1 menit:
@@ -45,20 +51,20 @@ export const FAQ = [
   {
     q: 'Ada free trial?',
     a: <>Ada. Akun baru bisa mencoba paket <b>Pro</b> gratis 14 hari: follow-up, balasan AI, dan persona AI, dengan kuota 1.000 DM dan 100 balasan AI selama trial.
-      Daftar, hubungkan akun Instagram atau TikTok, lalu tekan <b>Mulai free trial</b> di Beranda. Tanpa kartu dan tidak ditagih otomatis.
-      Trial berlaku sekali untuk setiap akun Instagram/TikTok, jadi akun yang sudah pernah trial tidak bisa trial lagi lewat email lain.</>,
+      Daftar, hubungkan akun Instagram, Page Facebook, atau TikTok, lalu tekan <b>Mulai free trial</b> di Beranda. Tanpa kartu dan tidak ditagih otomatis.
+      Trial berlaku sekali untuk setiap akun Instagram, Page Facebook, atau TikTok, jadi akun yang sudah pernah trial tidak bisa trial lagi lewat email lain.</>,
   },
   {
     q: 'Daftarnya pakai apa?',
-    a: <>Cukup email atau akun Google. Setelah masuk, hubungkan akun Instagram dan/atau TikTok dari dasbor.</>,
+    a: <>Cukup email atau akun Google. Setelah masuk, hubungkan akun Instagram, Page Facebook, dan/atau TikTok dari dasbor.</>,
   },
   {
-    q: 'Apakah aman? Password Instagram/TikTok saya disimpan?',
-    a: <>Tidak. Akun dihubungkan lewat halaman izin resmi Instagram (Meta) dan TikTok, yang hanya memberi izin terbatas. Izin bisa dicabut kapan saja.</>,
+    q: 'Apakah aman? Password Instagram/Facebook/TikTok saya disimpan?',
+    a: <>Tidak. Akun dihubungkan lewat halaman izin resmi Meta (Instagram dan Facebook) dan TikTok, yang hanya memberi izin terbatas. Izin bisa dicabut kapan saja.</>,
   },
   {
     q: 'Kenapa harus pakai tombol di DM?',
-    a: <>Aturan Instagram: ke orang yang belum pernah chat, kamu hanya boleh kirim 1 DM per komentar. Saat dia menekan tombol, terbuka jendela chat 24 jam, jadi link dan follow-up bisa terkirim.</>,
+    a: <>Aturan Instagram dan Messenger: ke orang yang belum pernah chat, kamu hanya boleh kirim 1 DM per komentar. Saat dia menekan tombol, terbuka jendela chat 24 jam, jadi link dan follow-up bisa terkirim.</>,
   },
   {
     q: 'Yang dihitung "DM otomatis" apa saja?',
@@ -70,7 +76,7 @@ export const FAQ = [
   },
   {
     q: 'Bisa pakai beberapa akun?',
-    a: <>Bisa. Paket <b>Pro</b> untuk 2 akun dan <b>Bisnis</b> untuk 5 akun per platform, jadi Pro bisa 2 Instagram + 2 TikTok. Paket Gratis pun bisa 1 Instagram + 1 TikTok. Tambahkan dari menu akun di dasbor.
+    a: <>Bisa. Paket <b>Pro</b> untuk 2 akun dan <b>Bisnis</b> untuk 5 akun per platform, jadi Pro bisa 2 Instagram + 2 Page Facebook + 2 TikTok. Paket Gratis pun bisa 1 Instagram + 1 Page Facebook + 1 TikTok. Tambahkan dari menu akun di dasbor.
       Tiap akun punya automasi dan dasbor sendiri, kuota paket dipakai bersama.</>,
   },
   {
@@ -182,7 +188,7 @@ const easeIO = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2
 
 /* ------------------------------------------------------------- mockup HP */
 
-type Scene = 'comment' | 'reply' | 'dm' | 'link' | 'ai' | 'tt' | 'hide'
+type Scene = 'comment' | 'reply' | 'dm' | 'link' | 'ai' | 'tt' | 'hide' | 'ms'
 
 // Ikon kecil khas aplikasi (garis tipis seperti UI Instagram/TikTok)
 const IG: Record<string, string> = {
@@ -222,6 +228,7 @@ const STORIES = [['/lp/av/5.webp', 'Kamu'], ['/lp/av/2.webp', 'nadia.r'], ['/lp/
 function PhoneScreen({ scene }: { scene: Scene }) {
   const tt = scene === 'tt' || scene === 'hide'
   const feed = scene === 'comment' || scene === 'reply'
+  const ms = scene === 'ms'
   return (
     <div className={'phone-m' + (tt ? ' dark' : '')} aria-hidden>
       <div className="phone-scr">
@@ -250,8 +257,10 @@ function PhoneScreen({ scene }: { scene: Scene }) {
           </div>
         </div>}
 
-        {!feed && !tt && <div className="ig-app dm" key={scene}>
-          <div className="ig-dmh"><G n="back" s={20} /><img src="/lp/av/2.webp" alt="" /><div><b>nadia.r</b><small>Aktif sekarang</small></div><span className="ig-ic"><G n="phone" /><G n="cam" /></span></div>
+        {!feed && !tt && <div className={'ig-app dm' + (ms ? ' ms' : '')} key={scene}>
+          {ms
+            ? <div className="ig-dmh"><G n="back" s={20} /><img src="/lp/av/1.webp" alt="" /><div><b>Salsa Putri</b><small>Messenger</small></div><span className="ig-ic"><G n="phone" /><G n="cam" /></span></div>
+            : <div className="ig-dmh"><G n="back" s={20} /><img src="/lp/av/2.webp" alt="" /><div><b>nadia.r</b><small>Aktif sekarang</small></div><span className="ig-ic"><G n="phone" /><G n="cam" /></span></div>}
           <div className="ph-body">
             {(scene === 'dm' || scene === 'link') && <>
               <div className="m sys"><G n="bubble" s={12} /> membalas komentarmu "harga kak?"</div>
@@ -262,6 +271,14 @@ function PhoneScreen({ scene }: { scene: Scene }) {
                 <div className="m out" style={{ animationDelay: '1s' }}>Ini menu + harganya kak: warungsenja.id/menu</div>
                 <div className="m sys" style={{ animationDelay: '1.4s' }}><Icon name="clock" size={12} /> follow-up terjadwal 2 jam lagi</div>
               </>}
+            </>}
+            {ms && <>
+              <div className="m sys"><Icon name="link" size={12} /> membuka link m.me dari QR di meja</div>
+              <div className="m out">Halo Salsa! Selamat datang di Warung Senja. Mau lihat apa dulu?</div>
+              <div className="m btn" style={{ animationDelay: '.3s' }}>Lihat menu</div>
+              <div className="m in" style={{ animationDelay: '.7s' }}>jadwal buka?</div>
+              <div className="m out" style={{ animationDelay: '1.1s' }}>Buka tiap hari 10.00 sampai 22.00 kak. Mau reservasi meja?</div>
+              <div className="m btn" style={{ animationDelay: '1.4s' }}>Reservasi meja</div>
             </>}
             {scene === 'ai' && <>
               <div className="m in">kak yang pedas level 3 masih ada? bisa antar ke Ketintang?</div>
@@ -302,7 +319,7 @@ const HERO_FEED: Ev[] = [
   { k: 'cm', app: 'Instagram', av: '/lp/av/2.webp', t: 'nadia.r berkomentar', s: 'harga kak?' },
   { k: 'bot', app: 'Wanychat', t: 'Dibalas otomatis · 3 detik', s: 'Katalog + daftar harga terkirim ke DM' },
   { k: 'pay', app: 'm-Banking', t: 'Uang masuk Rp 149.000', s: 'Transfer dari NADIA R' },
-  { k: 'cm', app: 'Instagram', av: '/lp/av/4.webp', t: 'dimas.k mengirim DM', s: 'size L masih ada?' },
+  { k: 'cm', app: 'Messenger', av: '/lp/av/4.webp', t: 'Dimas Kurnia mengirim pesan', s: 'size L masih ada?' },
   { k: 'bot', app: 'Wanychat', t: 'Dijawab AI · 2 detik', s: 'Masih ada, kak. Ini link checkout-nya' },
   { k: 'pay', app: 'm-Banking', t: 'Uang masuk Rp 89.000', s: 'Transfer dari DIMAS K' },
   { k: 'cm', app: 'Instagram', av: '/lp/av/3.webp', t: 'tika.w berkomentar di reels', s: 'mau 2 ya kak' },
@@ -346,14 +363,14 @@ function Hero({ signedIn }: { signedIn: boolean }) {
           <span className="ln"><span>Kamu tidur pulas,</span></span>
           <span className="ln"><span>komen tetap terbalas.</span></span>
         </h1>
-        <p className="lp-sub">Balas komentar dan DM Instagram serta komentar TikTok otomatis, 24 jam. Mulai Rp 0, bayar dalam Rupiah.</p>
+        <p className="lp-sub">Balas komentar dan DM Instagram, Facebook & Messenger, serta komentar TikTok otomatis, 24 jam. Mulai Rp 0, bayar dalam Rupiah.</p>
         <div className="hero-cta">
           <a className="pill pink" href={signedIn ? '#/dashboard' : '#/register'}>{signedIn ? 'Buka dasbor' : 'Coba gratis 14 hari'} <Icon name="arrow" size={16} /></a>
           <a className="pill white" href="#cara-kerja">Lihat cara kerja</a>
         </div>
       </div>
       <div className="hero-trust label">
-        <span><img src="/brand/instagram.png" alt="" />API resmi Meta</span>
+        <span><img src="/brand/instagram.png" alt="" /><img src="/brand/facebook.png" alt="" />API resmi Meta</span>
         <span><img src="/brand/tiktok.png" alt="" />API resmi TikTok</span>
         <span><Icon name="shield" size={16} />Tanpa password akunmu</span>
       </div>
@@ -387,9 +404,9 @@ function ExampleStrip() {
 }
 
 const STEPS = [
-  { scene: 'comment' as Scene, cap: 'Komentar masuk', h: 'Seseorang komentar "harga"', p: 'Di post, reels, atau video TikTok mana pun yang kamu pilih. Wanychat mengenali keyword-nya dalam hitungan detik.' },
+  { scene: 'comment' as Scene, cap: 'Komentar masuk', h: 'Seseorang komentar "harga"', p: 'Di post, reels, post Page Facebook, atau video TikTok mana pun yang kamu pilih. Wanychat mengenali keyword-nya dalam hitungan detik.' },
   { scene: 'reply' as Scene, cap: 'Balasan publik', h: 'Komentarnya dibalas', p: 'Balasan publik dipilih acak dari beberapa variasi, jadi kolom komentar tetap terlihat natural dan ramai.' },
-  { scene: 'dm' as Scene, cap: 'DM dengan tombol', h: 'DM berisi tombol terkirim', p: 'Pesan pertama sesuai aturan Instagram: satu DM per komentar, lengkap dengan tombol yang membuka percakapan.' },
+  { scene: 'dm' as Scene, cap: 'DM dengan tombol', h: 'DM berisi tombol terkirim', p: 'Pesan pertama sesuai aturan Instagram dan Messenger: satu DM per komentar, lengkap dengan tombol yang membuka percakapan.' },
   { scene: 'link' as Scene, cap: 'Link + follow-up', h: 'Link terkirim, follow-up dijadwalkan', p: 'Begitu tombol ditekan, katalog atau link checkout langsung masuk. Pengingat menyusul beberapa jam kemudian.' },
 ]
 
@@ -437,6 +454,7 @@ function Story({ signedIn, desktop }: { signedIn: boolean; desktop: boolean }) {
 
 const PLATFORMS = [
   { nm: 'Instagram', img: '/brand/instagram.png', p: 'Komentar jadi DM, tombol, balasan AI, follow-up, dan balas DM masuk.', k: 'Komentar · DM · AI' },
+  { nm: 'Facebook', img: '/brand/facebook.png', p: 'Komentar di post Page jadi DM Messenger, balas DM ber-keyword, link m.me + QR, dan sembunyikan spam.', k: 'Komentar · Messenger' },
   { nm: 'TikTok', img: '/brand/tiktok.png', p: 'Balas komentar video otomatis dan sembunyikan komentar spam dari satu tempat.', k: 'Komentar · Moderasi' },
   { nm: 'Posting', icon: true, p: 'Unggah satu konten ke banyak akun Instagram dan TikTok, langsung atau terjadwal.', k: 'Multi-akun · Jadwal' },
 ]
@@ -509,7 +527,7 @@ function Zoom({ desktop, still }: { desktop: boolean; still: boolean }) {
         <div className="zoom-pin">
           <img className="zoom-photo" src="/lp/hero.webp" alt="" loading="lazy" style={{ opacity: 1 - fadeIn }} />
           <div className={'zoom-reveal grid-bg' + (cards > 0.6 ? ' on' : '')} style={{ opacity: cards }}>
-            <h2 className="display" style={{ transform: `translateY(${(1 - cards) * 40}px)` }}>Satu dasbor untuk Instagram dan TikTok</h2>
+            <h2 className="display" style={{ transform: `translateY(${(1 - cards) * 40}px)` }}>Satu dasbor untuk Instagram, Facebook, dan TikTok</h2>
             <div style={{ transform: `translateY(${(1 - cards) * 70}px)` }}><PlatformCards /></div>
           </div>
           <svg className="zoom-svg" viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none" aria-hidden>
@@ -538,7 +556,7 @@ function Zoom({ desktop, still }: { desktop: boolean; still: boolean }) {
           <img src="/lp/hero.webp" alt="" loading="lazy" />
         </picture>
         <div className="lp-wrap">
-          <h2 className="display">Satu dasbor untuk Instagram dan TikTok</h2>
+          <h2 className="display">Satu dasbor untuk Instagram, Facebook, dan TikTok</h2>
           <PlatformCards />
         </div>
       </section>
@@ -599,8 +617,9 @@ const TABS: { id: Scene; t: string; k: string; cap: string }[] = [
   { id: 'dm', t: 'Komentar jadi DM', k: 'Instagram', cap: 'Pilih keyword dan postingan. Setiap komentar yang cocok dibalas publik lalu dikirimi DM berisi tombol.' },
   { id: 'link', t: 'Tombol dan follow-up', k: 'Instagram', cap: 'Tombol membuka percakapan 24 jam, jadi link, katalog, dan pengingat bisa terkirim tanpa melanggar aturan Instagram.' },
   { id: 'ai', t: 'Balasan AI', k: 'Instagram', cap: 'Tulis info produkmu sekali. Pertanyaan di luar keyword dijawab AI dengan bahasa santai, sesuai data yang kamu isi.' },
+  { id: 'ms', t: 'Messenger & link m.me', k: 'Messenger', cap: 'Pasang link m.me atau QR code-nya di meja, struk, atau bio. Yang membukanya langsung disambut pesan dan tombol, dan DM ber-keyword di Messenger dijawab otomatis.' },
   { id: 'tt', t: 'Balas komentar TikTok', k: 'TikTok', cap: 'Komentar video TikTok dibalas otomatis berdasarkan keyword, dengan beberapa variasi balasan.' },
-  { id: 'hide', t: 'Sembunyikan spam', k: 'TikTok', cap: 'Komentar berisi kata yang kamu tandai, seperti promo judi atau link aneh, langsung disembunyikan.' },
+  { id: 'hide', t: 'Sembunyikan spam', k: 'TikTok · Facebook', cap: 'Komentar di TikTok dan Page Facebook berisi kata yang kamu tandai, seperti promo judi atau link aneh, langsung disembunyikan.' },
 ]
 
 function FeatureTabs({ signedIn }: { signedIn: boolean }) {
@@ -626,7 +645,7 @@ function FeatureTabs({ signedIn }: { signedIn: boolean }) {
             {TABS.map((t, j) => (
               <button key={t.id} role="tab" aria-selected={j === i} className={'ftab' + (j === i ? ' on' : '')} onClick={() => setI(j)}>
                 <b>{t.t}</b>
-                <span className="label"><img src={t.k === 'TikTok' ? '/brand/tiktok.png' : '/brand/instagram.png'} alt="" width={12} height={12} />{t.k}</span>
+                <span className="label"><img src={t.k.startsWith('TikTok') ? '/brand/tiktok.png' : t.k === 'Messenger' ? '/brand/facebook.png' : '/brand/instagram.png'} alt="" width={12} height={12} />{t.k}</span>
                 <span className="tbar" />
               </button>
             ))}
@@ -700,13 +719,15 @@ function ThreeSteps({ signedIn }: { signedIn: boolean }) {
               <div className="chain">
                 <span className="c"><img src="/brand/instagram.png" alt="" /></span>
                 <span className="lnk"><Icon name="link" size={16} /></span>
-                <span className="c" style={{ fontFamily: 'var(--display)', fontWeight: 800, fontSize: 26 }}>W</span>
+                <span className="c" style={{ fontFamily: 'var(--display)', fontWeight: 800, fontSize: 22 }}>W</span>
+                <span className="lnk"><Icon name="link" size={16} /></span>
+                <span className="c"><img src="/brand/facebook.png" alt="" /></span>
                 <span className="lnk"><Icon name="link" size={16} /></span>
                 <span className="c"><img src="/brand/tiktok.png" alt="" /></span>
               </div>
             </div>
             <h3>1. Hubungkan akun</h3>
-            <p>Lewat halaman izin resmi Instagram dan TikTok. Password tidak pernah kami lihat.</p>
+            <p>Lewat halaman izin resmi Instagram, Facebook, dan TikTok. Password tidak pernah kami lihat.</p>
           </article>
           <article className="step3 rv">
             <div className="vis v3" style={{ borderRadius: 20 }}>
@@ -824,7 +845,7 @@ export default function Landing({ signedIn }: { signedIn: boolean }) {
           <Reveal className="lp-wrap center">
             <img className="sticker" src="/lp/ic/komentar.svg" alt="" />
             <h2 className="display lp-h2 rv" style={{ maxWidth: '13em', margin: '0 auto' }}>Setiap komentar adalah calon pembeli</h2>
-            <p className="lp-sub rv">Wanychat membalas komentar dan DM Instagram serta komentar TikTok saat kamu sibuk, tidur, atau sedang live. Kamu cukup fokus closing.</p>
+            <p className="lp-sub rv">Wanychat membalas komentar dan DM Instagram, Facebook & Messenger, serta komentar TikTok saat kamu sibuk, tidur, atau sedang live. Kamu cukup fokus closing.</p>
           </Reveal>
         </section>
         <Story signedIn={signedIn} desktop={desktop} />
