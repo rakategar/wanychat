@@ -213,7 +213,7 @@ function UserApp() {
     <div className={'shell' + (rail ? ' rail' : '')}>
       <Promo free={free} announcement={me.announcement} />
       <aside className="sidebar" aria-label="Menu utama">
-        <a className="sb-logo" href="#/dashboard" aria-label="Wanychat, beranda">
+        <a className="sb-logo" href="#/" aria-label="Wanychat, ke halaman utama">
           <img className="brand-mark" src="/brand/wanychat.png" alt="" /><span className="wordmark">Wanychat</span>
         </a>
         <WorkspaceSwitcher accounts={accounts} channel={channel} go={go} />

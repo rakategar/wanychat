@@ -100,7 +100,8 @@
 .lp-nav {
   --nav-bg: rgba(250,244,232,0); --nav-fg: var(--ink); --nav-blur: 0px;
   position: fixed; z-index: 30; left: 16px; right: 16px; top: calc(var(--banner) + 12px); height: 64px; border-radius: 16px;
-  display: flex; align-items: center; gap: 18px; padding: 0 10px 0 20px; color: var(--nav-fg);
+  /* Grid 3 kolom: kiri & kanan sama lebar, jadi menu tetap di tengah walau teks logo menyusut saat scroll */
+  display: grid; grid-template-columns: minmax(max-content, 1fr) auto minmax(max-content, 1fr); align-items: center; gap: 18px; padding: 0 12px; color: var(--nav-fg);
   background: var(--nav-bg); -webkit-backdrop-filter: blur(var(--nav-blur)); backdrop-filter: blur(var(--nav-blur));
   transition: top .45s var(--ease), background-color .15s, color .15s, box-shadow .2s;
 }
@@ -111,17 +112,16 @@
 .lp-nav[data-theme=sun] { --nav-bg: rgba(195,229,73,.66); --nav-blur: 14px; }
 .lp-nav[data-theme=lilac] { --nav-bg: rgba(207,195,255,.66); --nav-blur: 14px; }
 .lp-nav[data-theme=ink] { --nav-bg: rgba(48,46,44,.62); --nav-fg: #faf4e8; --nav-blur: 14px; }
-.lp-logo { display: flex; align-items: center; gap: 9px; text-decoration: none; color: inherit; flex: none; }
+.lp-logo { display: flex; align-items: center; gap: 9px; text-decoration: none; color: inherit; flex: none; justify-self: start; }
 .lp-logo .mk { width: 34px; height: 34px; display: block; flex: none; transition: transform .45s var(--pop); }
 .lp-logo .wm { font-family: 'Nunito', sans-serif; font-weight: 800; font-size: 23px; letter-spacing: -0.01em; transition: opacity .3s, max-width .45s var(--ease); max-width: 140px; overflow: hidden; }
 .lp-nav.scrolled .lp-logo .wm { opacity: 0; max-width: 0; }
 .lp-logo:hover .mk { transform: rotate(-8deg) scale(1.06); }
-.lp-links { display: flex; gap: 26px; margin: 0 auto; }
+.lp-links { display: flex; gap: 26px; }
 .lp-links a { text-decoration: none; font-family: var(--lmono); font-size: 13px; letter-spacing: .02em; text-transform: uppercase; position: relative; padding: 6px 0; }
 .lp-links a::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 1.5px; background: currentColor; transform: scaleX(0); transform-origin: right; transition: transform .35s var(--ease); }
 .lp-links a:hover::after { transform: scaleX(1); transform-origin: left; }
-.lp-actions { display: flex; align-items: center; gap: 14px; margin-left: auto; }
-.lp-links + .lp-actions { margin-left: 0; }
+.lp-actions { display: flex; align-items: center; gap: 14px; justify-self: end; grid-column: 3; }
 .lp-actions .login { font-family: var(--lmono); font-size: 13px; text-transform: uppercase; text-decoration: none; letter-spacing: .02em; }
 .lp-nav[data-theme=ink] .pill.ink { background: var(--cream); color: var(--ink); }
 .lp-burger { display: none; width: 42px; height: 42px; border-radius: 12px; border: 0; background: rgba(23,22,21,.08); color: inherit; cursor: pointer; place-items: center; }
@@ -404,7 +404,9 @@
 .faq-a b { color: var(--cream); font-weight: 600; }
 
 /* ----- Footer ----- */
-.lp-footer { background: var(--ink); color: var(--cream); padding: 0 0 28px; }
+.lp-footer { background: var(--ink); color: var(--cream); padding: 72px 0 28px; }
+/* Di landing footer menyambung section FAQ yang sudah gelap, jadi tidak perlu ruang tambahan */
+main:has(> .faq-sec:last-child) + .lp-footer { padding-top: 0; }
 .lp-footer .top { border-top: 1px solid rgba(250,244,232,.18); padding: 56px 0 40px; display: grid; grid-template-columns: 1.3fr 2fr; gap: 40px; }
 .lp-footer .wm-lock { display: flex; align-items: center; gap: 12px; }
 .lp-footer .wm-lock img { width: 64px; height: 64px; }
@@ -420,7 +422,7 @@
 .fcols a, .fcols button { display: block; padding: 5px 0; text-decoration: none; font-size: 15px; color: var(--cream); background: none; border: 0; font: inherit; cursor: pointer; text-align: left; }
 .fcols a:hover, .fcols button:hover { color: var(--sun); }
 .big-cta { display: flex; align-items: center; justify-content: center; gap: 14px; height: 120px; border-radius: 999px; background: var(--sun); color: var(--ink) !important; text-decoration: none; font-family: var(--lmono); font-size: 18px; text-transform: uppercase; letter-spacing: .03em; transition: transform .45s var(--ease), background-color .2s; }
-.big-cta:hover { transform: scale(1.01); background: #ffdc66; }
+.big-cta:hover { transform: scale(1.01); filter: brightness(1.04); }
 .big-cta .ico { transition: transform .35s var(--pop); }
 .big-cta:hover .ico { transform: translateX(6px); }
 .lp-footer .legal { margin-top: 22px; display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; font-size: 12px; color: rgba(250,244,232,.5); }
@@ -472,7 +474,6 @@
 @media (max-width: 860px) {
   .hero::after { display: none; }
   .lp-links, .lp-actions .login { display: none; }
-  .lp-links + .lp-actions { margin-left: auto; }
   .lp-burger { display: grid; }
   .lp-nav { left: 10px; right: 10px; height: 58px; padding: 0 8px 0 14px; gap: 10px; }
   .lp-nav .pill.sm { height: 36px; padding: 0 12px; font-size: 11.5px; }
