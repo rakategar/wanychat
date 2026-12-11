@@ -27,6 +27,7 @@ export interface Rule {
   dm_link_title?: string // rule Facebook: tombol link (button template) di pesan berisi konten
   dm_link_url?: string
   ai_reply_all?: boolean // AI membalas semua komentar non-keyword, bukan hanya yang perlu
+  ai_orders?: boolean // automasi AI DM boleh mencatat pesanan
   createdAt?: string
   updatedAt?: string
 }
@@ -164,6 +165,7 @@ export interface Me {
   accounts: SocialAccount[]
   billing: Billing
   announcement: string
+  orders_pending?: number // bukti bayar yang menunggu dicek penjual
 }
 
 export interface Media {
@@ -437,6 +439,8 @@ export interface Product {
   image_url: string
   active: boolean
   low_stock: number
+  reserved?: number // sedang ditahan pesanan yang belum lunas
+  code?: string // kode untuk pesanan (SKU, atau P<id>)
 }
 export const emptyProduct = (): Product => ({ id: 0, sku: '', name: '', aliases: '', description: '', price: 0, stock: 0, unit: 'pcs', image: '', image_url: '', active: true, low_stock: 0 })
 
@@ -454,3 +458,28 @@ export interface PayMethod {
   active: boolean
 }
 export const emptyPay = (kind: PayKind = 'bank'): PayMethod => ({ id: 0, kind, label: '', account_no: '', account_name: '', note: '', image: '', image_url: '', active: true })
+
+// Pesanan dari chat (DM Instagram, Messenger, WhatsApp) yang dicatat AI; dikonfirmasi manual oleh penjual
+export type OrderStatus = 'menunggu_bayar' | 'menunggu_verifikasi' | 'lunas' | 'batal' | 'kedaluwarsa'
+export interface OrderItem { product_id: number; code: string; name: string; qty: number; price: number; unit: string }
+export interface Order {
+  order_id: string
+  channel: 'instagram' | 'facebook' | 'whatsapp'
+  account_id: string
+  account_name: string
+  contact_id: string
+  contact_name: string
+  items: OrderItem[]
+  subtotal: number
+  unique_code: number
+  total: number
+  status: OrderStatus
+  note: string
+  created_at: string
+  expires_at: string
+  paid_at: string
+  proof_at: string
+  proof_url: string
+  proof_duplicate: boolean
+}
+export interface OrderAction { ok: true; status: OrderStatus; warning: string; notified: boolean; notify_error: string }

@@ -54,6 +54,28 @@ The landing page makes no API calls. Every call is one n8n execution, so only pa
   - Images reuse the posting upload (`media.start/finish` on `/post-api`); the posting worker keeps catalog/QRIS images out of expiry cleanup.
   - Every AI reply (IG/FB comments, IG/Messenger DM, TikTok comments, WhatsApp) gets `withCatalog()`: up to 15 matching products with price and stock (or HABIS), plus payment methods only when the message asks how to pay. The prompt forbids inventing stock, prices, or payment confirmations.
   - AI DM (IG + Messenger): a `channel = 'dm'` rule with `ai_fallback` (keywords optional) answers DMs that match nothing else, with the last 10 messages as history (`ai_dm` route → `engine_ai_dm_send.js`).
+- **Orders from chat** (`#/orders`, table `wany_orders`, `code/lib_orders.js`). Switched on per DM AI rule with `ai_orders` ("AI boleh mencatat pesanan"):
+  - The AI context shows each product's code (`sku`, or `P<id>`) and the **available** stock. Available stock = catalog stock minus the qty in open orders. Open orders are `menunggu_bayar` that has not expired, plus `menunggu_verifikasi`.
+  - When the customer clearly agrees to buy, the AI ends its reply with `[[ORDER KODE=QTY, …]]`. The send node (`engine_ai_dm_send.js` / `wa_ai_send.js`) then:
+    - strips the marker;
+    - checks the order: ≤3 open orders per customer, ≤10 lines, qty 1–99 and not above available stock; a repeat of the same order within 30 min is ignored;
+    - sends the system-written summary (unique code 1–999 added to the total, payment methods, pay-by time from `order_expiry_hours`, default 24) and then the QRIS images;
+    - stores the order only after the summary was delivered.
+  - The AI never writes totals or account numbers. It never says a payment is received.
+  - **Payment proof.** An image from a customer with an open order (WhatsApp Media API, or the IG/Messenger attachment URL) is handled like this:
+    - checked: JPEG/PNG/WebP magic bytes, ≤5 MB;
+    - hashed with SHA-256;
+    - uploaded with a signed PUT to the private key `proofs/<group>/<order>-<hash12>-<rand>.<ext>` (`s3PutObject`);
+    - the order becomes `menunggu_verifikasi` and the customer gets an "accepted, admin will check" reply.
+    - Late proofs are still matched up to 3 days after the pay-by time.
+  - **Panel actions** `orders.list/confirm/reject/cancel`:
+    - The list shows proof images through 1-hour presigned GET URLs, never public URLs, and flags the same image used on two orders.
+    - **Confirm** sets `lunas` and lowers catalog stock, never below 0; if stock is short, it returns a warning.
+    - **Reject** sets the order back to `menunggu_bayar` with a new deadline.
+    - **Cancel** releases the held stock.
+    - The customer is told in the original channel: Messenger falls back to the `POST_PURCHASE_UPDATE` tag. Instagram and WhatsApp outside 24 h return `notify_error`, so the seller messages them manually.
+  - `auth.me.orders_pending` drives the sidebar badge. The Scheduler (daily at 03.00) marks `menunggu_bayar` orders as `kedaluwarsa` 3 days after the deadline. Before then, expiry is computed when the order is read.
+  - Tests: `node n8n/dev/test_orders.mjs`.
 - **WhatsApp Business** (official Cloud API; `Wanychat · WhatsApp` WanyWhatsApp0001 for the webhook, connect/rules inside the Admin API):
   - Connect (`#/whatsapp`, action `wa.connect`), two modes:
     - **Own Meta app** (default for sellers): the seller makes their own Meta app with the WhatsApp use case, points its webhook to `/webhook/wany-wa` with the verify token from `wa.setup` (`wany-wa-` + HMAC of `verify_token`, so the admin token is never shown), and pastes their App Secret. It is stored per number (`app_secret`, never sent to the browser); webhooks signed with it are trusted **only for numbers that store that secret**.
@@ -156,7 +178,7 @@ DeepSeek credential: create it in the n8n cloud UI (Credentials → DeepSeek), t
 3. Numbers of the app owner's business connect in "App Wanychat" mode with a System User token (`whatsapp_business_messaging`, `whatsapp_business_management`, never expires).
 4. Other sellers use "App Meta sendiri" mode: their own app (WhatsApp use case, **Live** mode), webhook to the same URL with the verify token shown in the panel, System User token for their app, and their App Secret. Self-serve Embedded Signup (Tech Provider + App Review for both permissions) is the next step and is not built yet.
 5. Optional setting `wa_graph_version` (falls back to `fb_graph_version`, then `v23.0`).
-6. Deploy: `python3 tables.py cloud` (adds `wany_wa_accounts` incl. `app_id`/`app_secret`, `wany_products`, `wany_pay_methods`, `sessions.wa_phone_id`), then `TARGET=cloud python3 build.py && python3 deploy_cloud.py`.
+6. Deploy: `python3 tables.py cloud` (adds `wany_orders`, `rules.ai_orders`, `wany_wa_accounts` incl. `app_id`/`app_secret`, `wany_products`, `wany_pay_methods`, `sessions.wa_phone_id`), then `TARGET=cloud python3 build.py && python3 deploy_cloud.py`.
 
 ## Superadmin (`https://wanychat.remot.in/#/admin`)
 - Users (plan, active period, suspend, force logout), subscription analytics, revenue/profit, AI token usage (estimate), plans & prices, technical settings (Meta, DOKU, AI, maintenance mode, announcement), password + 2FA (TOTP), audit log.

@@ -13,6 +13,8 @@ const src = (f) => fs.readFileSync(path.join(CODE, f), 'utf8').replace(/^\/\/#in
 const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor
 
 async function run(file, nodes, http, { sd = {}, input = [] } = {}) {
+  // Bacaan opsional (alwaysOutputData di workflow): kosong bila fixture tidak mengisinya
+  nodes = Object.assign({ 'Baca Pesanan Terbuka': [], 'Baca Pesanan Grup': [], 'Baca Produk': [], 'Baca Metode Bayar': [] }, nodes)
   const $ = (name) => {
     if (!(name in nodes)) throw new Error('node tidak ada di fixture: ' + name)
     const items = (Array.isArray(nodes[name]) ? nodes[name] : [nodes[name]]).map((json) => ({ json }))

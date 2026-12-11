@@ -21,8 +21,9 @@ export default function SettingsPage({ me, channel, reload, logout }: { me: Me; 
         <LinkedAccounts me={me} channel={channel} reload={reload} />
         <section className="card stack" style={{ gap: 10 }}>
           <h2 style={{ margin: 0 }}>Toko</h2>
-          <p className="muted" style={{ margin: 0 }}>Produk, stok, dan cara bayar yang dipakai AI untuk menjawab pelanggan di semua kanal.</p>
+          <p className="muted" style={{ margin: 0 }}>Pesanan dari chat, produk, stok, dan cara bayar yang dipakai AI untuk menjawab pelanggan di semua kanal.</p>
           <div className="row" style={{ gap: 8 }}>
+            <a className="btn" href="#/orders"><Icon name="bag" size={16} /> Pesanan{me.orders_pending ? ' (' + me.orders_pending + ')' : ''}</a>
             <a className="btn" href="#/catalog"><Icon name="box" size={16} /> Katalog</a>
             <a className="btn" href="#/payments"><Icon name="wallet" size={16} /> Pembayaran</a>
           </div>

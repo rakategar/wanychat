@@ -20,13 +20,14 @@ import TikTokPage from './pages/TikTok'
 import FacebookPage from './pages/Facebook'
 import PostingPage from './pages/Posting'
 import CatalogPage from './pages/Catalog'
+import OrdersPage from './pages/Orders'
 import WhatsAppPage, { WhatsAppConnect } from './pages/WhatsApp'
 
 // Dasbor superadmin dimuat terpisah: tidak ikut terunduh oleh pengguna biasa
 const AdminApp = lazy(() => import('./admin/AdminApp'))
 
 // 'tiktok' = alamat lama (redirect OAuth TikTok): membuka dasbor kanal TikTok
-export type Page = 'dashboard' | 'automations' | 'comments' | 'activity' | 'analytics' | 'billing' | 'settings' | 'tiktok' | 'posting' | 'messenger' | 'catalog' | 'payments' | 'whatsapp'
+export type Page = 'dashboard' | 'automations' | 'comments' | 'activity' | 'analytics' | 'billing' | 'settings' | 'tiktok' | 'posting' | 'messenger' | 'catalog' | 'payments' | 'whatsapp' | 'orders'
 type Channel = SocialAccount['type'] | 'none'
 type NavItem = { id: Page; label: string; icon: IconName }
 
@@ -62,6 +63,7 @@ const CHANNEL_NAV: Record<Channel, NavItem[]> = {
 }
 // Toko: satu katalog & daftar pembayaran per akun Wanychat, dipakai AI di semua kanal
 const SHOP_NAV: NavItem[] = [
+  { id: 'orders', label: 'Pesanan', icon: 'bag' },
   { id: 'catalog', label: 'Katalog', icon: 'box' },
   { id: 'payments', label: 'Pembayaran', icon: 'wallet' },
 ]
@@ -70,7 +72,7 @@ const ACCOUNT_NAV: NavItem[] = [
   { id: 'billing', label: 'Langganan', icon: 'card' },
   { id: 'settings', label: 'Pengaturan', icon: 'gear' },
 ]
-const PAGES: Page[] = ['dashboard', 'automations', 'comments', 'activity', 'analytics', 'billing', 'settings', 'tiktok', 'posting', 'messenger', 'catalog', 'payments', 'whatsapp']
+const PAGES: Page[] = ['dashboard', 'automations', 'comments', 'activity', 'analytics', 'billing', 'settings', 'tiktok', 'posting', 'messenger', 'catalog', 'payments', 'whatsapp', 'orders']
 const AUTH_MODES: AuthMode[] = ['login', 'register', 'verify', 'forgot', 'reset']
 
 // Hash route: "" / "#/" = landing (tanpa panggilan API), "#/login" dst = halaman akun, "#/onboarding" = user baru,
@@ -233,7 +235,7 @@ function UserApp() {
         </a>
         <WorkspaceSwitcher accounts={accounts} channel={channel} go={go} />
         <nav className="nav">
-          {[...nav, ...ACCOUNT_NAV].map((n) => <NavButton key={n.id} item={n} on={page === n.id} go={go} />)}
+          {[...nav, ...ACCOUNT_NAV].map((n) => <NavButton key={n.id} item={n} on={page === n.id} go={go} count={n.id === 'orders' ? me.orders_pending || 0 : 0} />)}
         </nav>
         <div className="sb-gap" />
         <button className="sb-collapse" onClick={() => setRail(!rail)} aria-label={rail ? 'Lebarkan menu' : 'Ciutkan menu'} title={rail ? 'Lebarkan menu' : 'Ciutkan menu'}>
@@ -256,6 +258,11 @@ function UserApp() {
       </header>
 
       <main className="main" id="main">
+        {!!me.orders_pending && page === 'dashboard' && (
+          <div className="callout green announce" role="status">
+            {me.orders_pending} bukti bayar menunggu dicek. <a href="#/orders">Buka Pesanan</a>
+          </div>
+        )}
         {billing?.group_inactive && channel === 'instagram' && (
           <div className="callout pink announce" role="status">
             Akun ini tidak aktif: paket {billing.plan.name} hanya untuk {billing.accounts_limit} akun Instagram. Automasi akun ini berhenti sampai paket dinaikkan
@@ -280,6 +287,7 @@ function UserApp() {
         </>}
         {page === 'posting' && <PostingPage me={me} params={params} reload={loadMe} />}
         {(page === 'catalog' || page === 'payments') && <CatalogPage tab={page} go={go} />}
+        {page === 'orders' && <OrdersPage onChanged={loadMe} />}
         {page === 'billing' && <BillingPage billing={billing} reload={loadMe} />}
         {page === 'settings' && <SettingsPage me={me} channel={channel} reload={loadMe} logout={logout} />}
       </main>
@@ -295,10 +303,11 @@ function UserApp() {
   )
 }
 
-function NavButton({ item, on, go }: { item: NavItem; on: boolean; go: (p: Page) => void }) {
+function NavButton({ item, on, go, count = 0 }: { item: NavItem; on: boolean; go: (p: Page) => void; count?: number }) {
   return (
     <button className={'nav-item' + (on ? ' active' : '')} onClick={() => go(item.id)} aria-current={on ? 'page' : undefined}>
       <Icon name={item.icon} /><span>{item.label}</span><span className="tip" aria-hidden>{item.label}</span>
+      {count > 0 && <span className="nav-count" aria-label={count + ' perlu dicek'}>{count > 99 ? '99+' : count}</span>}
     </button>
   )
 }

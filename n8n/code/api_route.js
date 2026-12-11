@@ -17,6 +17,8 @@ const base = String(settings.public_url || '').replace(/\/$/, '');
 //#include lib_tiktok.js
 //#include lib_fb.js
 //#include lib_wa.js
+//#include lib_s3.js
+//#include lib_orders.js
 
 const session = $('Cari Sesi').first().json;
 const sessionValid = !!(session && session.token && session.user_id && (!session.expires_at || new Date(session.expires_at) > new Date()));
@@ -61,6 +63,8 @@ const prodRows = user ? $('Baca Produk').all().map(i => i.json).filter(r => r &&
 const payRows = user ? $('Baca Metode Bayar').all().map(i => i.json).filter(r => r && r.id && String(r.owner_id) === gid) : [];
 const mediaRows = user ? $('Baca Media Grup').all().map(i => i.json).filter(r => r && r.media_id && String(r.owner_id) === gid) : [];
 const mediaBase = String(settings.media_public_base || '').replace(/\/$/, '');
+// Pesanan grup (300 terbaru) untuk halaman Pesanan, stok yang sedang dipesan, dan badge "perlu dicek"
+const orderRows = user ? $('Baca Pesanan Grup').all().map(i => i.json).filter(o => o && o.order_id && String(o.owner_id) === gid) : [];
 const isTt = p.type === 'tiktok';
 const isFb = p.type === 'facebook';
 const isWa = p.type === 'whatsapp';
@@ -99,6 +103,36 @@ const groupSocial = () => members.map(a => socialKey('ig', a.ig_user_id)).concat
 //#include lib_doku.js
 //#include lib_midtrans.js
 const fmtNum = (n) => Math.round(n).toLocaleString('id-ID');
+
+// Kabari pelanggan lewat kanal asal pesanan. Di luar jendela 24 jam Instagram / WhatsApp menolak pesan bebas;
+// Messenger memakai tag POST_PURCHASE_UPDATE (update pembelian) bila balasan biasa ditolak.
+async function notifyCustomer(o, text) {
+  try {
+    if (o.channel === 'whatsapp') {
+      const w = waRows.find(x => String(x.phone_number_id) === String(o.account_id));
+      if (!w) return { ok: false, error: 'nomor WhatsApp sudah dilepas' };
+      const r = await waCall(helpers, 'POST', '/' + w.phone_number_id + '/messages', w.access_token,
+        { secret: waOwnSecret(w), body: { messaging_product: 'whatsapp', recipient_type: 'individual', to: String(o.contact_id), type: 'text', text: { body: text, preview_url: false } } });
+      return r.ok ? { ok: true } : { ok: false, error: r.error };
+    }
+    const isFbO = o.channel === 'facebook';
+    const a = isFbO ? fbRows.find(x => String(x.page_id) === String(o.account_id)) : igRows.find(x => String(x.ig_user_id) === String(o.account_id));
+    if (!a) return { ok: false, error: 'akun sudah dilepas' };
+    const url = (isFbO ? 'https://graph.facebook.com/' + (settings.fb_graph_version || settings.graph_version || 'v23.0') : G) + '/' + o.account_id + '/messages';
+    const post = async (extra) => {
+      const res = await helpers.httpRequest({ method: 'POST', url, qs: { access_token: a.access_token },
+        body: Object.assign({ recipient: { id: String(o.contact_id) }, message: { text: text.slice(0, 1000) } }, extra),
+        json: true, ignoreHttpStatusErrors: true, returnFullResponse: true, timeout: 20000 });
+      const b = res.body || {};
+      return res.statusCode < 400 && !b.error ? { ok: true } : { ok: false, error: (b.error && b.error.message) || ('HTTP ' + res.statusCode) };
+    };
+    if (!isFbO) return await post({});
+    const r = await post({ messaging_type: 'RESPONSE' });
+    return r.ok ? r : await post({ messaging_type: 'MESSAGE_TAG', tag: 'POST_PURCHASE_UPDATE' });
+  } catch (err) {
+    return { ok: false, error: err.message };
+  }
+}
 
 const reply = (route, response, extra) => [{ json: Object.assign({ route, response, account_id: acc ? String(acc.ig_user_id) : '', group_id: gid }, extra || {}) }];
 const fail = (error, status) => reply('direct', { ok: false, error }, { status: status || 400 });
@@ -211,7 +245,7 @@ function saveTtRule(r) {
     comment_replies: hide ? '' : replies.join('\n'), dm_message: '', dm_button_title: '', dm_content: '',
     followup_enabled: false, followup_delay_min: 60, followup_message: '',
     ai_fallback: ai, ai_context: ai ? String(r.ai_context || '').trim().slice(0, 4000) : '', ai_reply_all: ai && !!r.ai_reply_all, hide_comment: hide,
-    like_comment: false, dm_link_title: '', dm_link_url: '',
+    like_comment: false, dm_link_title: '', dm_link_url: '', ai_orders: false,
   } }];
 }
 
@@ -273,6 +307,7 @@ function saveFbRule(r) {
     followup_message: hide ? '' : String(r.followup_message || '').trim().slice(0, 1000),
     ai_fallback: ai, ai_context: ai ? String(r.ai_context || '').trim().slice(0, 4000) : '', ai_reply_all: ai && !!r.ai_reply_all,
     hide_comment: hide, like_comment: like, dm_link_title: linkTitle, dm_link_url: linkUrl,
+    ai_orders: channel === 'dm' && ai && !!r.ai_orders,
   } }];
 }
 
@@ -300,7 +335,7 @@ function saveWaRule(r) {
     keywords, match_mode: match, comment_replies: '', dm_message: dm, dm_button_title: buttonTitle, dm_content: buttonTitle ? content : '',
     followup_enabled: false, followup_delay_min: 60, followup_message: '',
     ai_fallback: ai, ai_context: ai ? String(r.ai_context || '').trim().slice(0, 4000) : '', ai_reply_all: false,
-    hide_comment: false, like_comment: false, dm_link_title: '', dm_link_url: '',
+    hide_comment: false, like_comment: false, dm_link_title: '', dm_link_url: '', ai_orders: ai && !!r.ai_orders,
   } }];
 }
 
@@ -336,7 +371,8 @@ if (billing && isTrue(billing.suspended)) return reply('deny', { ok: false, erro
 switch (action) {
   case 'auth.me': {
     const res = { ok: true, user: publicUser(user), account: acc ? publicAccount() : null, tiktok: tt ? ttPublic(tt) : null, facebook: fb ? fbPublic(fb) : null,
-      whatsapp: wa ? waPublic(wa) : null, accounts: listAccounts(), billing: billingView(), announcement: settings.announcement || '' };
+      whatsapp: wa ? waPublic(wa) : null, accounts: listAccounts(), billing: billingView(), announcement: settings.announcement || '',
+      orders_pending: orderRows.filter(o => o.status === 'menunggu_verifikasi').length };
     if (sessionStale()) return switchSession(res);
     // Akun yang ditautkan selama trial ikut dicatat di ledger, jadi tidak bisa dipakai untuk trial berikutnya
     if (trialRow && billing && billing.status === 'trial') {
@@ -549,6 +585,7 @@ switch (action) {
       ai_context: String(r.ai_context || '').trim().slice(0, 4000),
       ai_reply_all: !!r.ai_fallback && !!r.ai_reply_all,
       hide_comment: false, like_comment: false, dm_link_title: '', dm_link_url: '',
+      ai_orders: channel === 'dm' && !!r.ai_fallback && !!r.ai_orders,
     } }];
   }
 
@@ -847,9 +884,12 @@ switch (action) {
     return reply('followups_list', null);
 
   // ---------- Katalog produk (dipakai AI semua kanal untuk menjawab stok & harga) ----------
-  case 'products.list':
-    return reply('direct', { ok: true, products: prodRows.sort((a, b) => Number(a.id) - Number(b.id)).map(r => productView(r, mediaBase)),
+  case 'products.list': {
+    const held = reservedBy(orderRows, gid);
+    return reply('direct', { ok: true, products: prodRows.sort((a, b) => Number(a.id) - Number(b.id))
+      .map(r => Object.assign(productView(r, mediaBase), { reserved: held[String(r.id)] || 0, code: productCode(r) })),
       limit: Number(plan.products) || 0, plan: plan.name });
+  }
 
   case 'products.save': {
     const c = cleanProduct(p.product, mediaRows);
@@ -901,6 +941,67 @@ switch (action) {
   case 'pay.delete':
     if (!payRows.some(x => Number(x.id) === Number(p.id))) return fail('Metode pembayaran tidak ditemukan', 404);
     return reply('pay_delete', null, { row_id: Number(p.id), owner_id: gid });
+
+  // ---------- Pesanan dari chat: konfirmasi lunas / tolak bukti / batalkan ----------
+  case 'orders.list': {
+    const now = Date.now();
+    const hashes = {};
+    for (const o of orderRows) if (o.proof_hash) hashes[o.proof_hash] = (hashes[o.proof_hash] || 0) + 1;
+    const accName = (o) => {
+      if (o.channel === 'whatsapp') { const w = waRows.find(x => String(x.phone_number_id) === String(o.account_id)); return w ? w.display_phone || w.verified_name || '' : ''; }
+      if (o.channel === 'facebook') { const f = fbRows.find(x => String(x.page_id) === String(o.account_id)); return f ? f.name || '' : ''; }
+      const a = igRows.find(x => String(x.ig_user_id) === String(o.account_id)); return a ? '@' + (a.username || '') : '';
+    };
+    return reply('direct', { ok: true, storage: s3CanWrite(), orders: orderRows.slice().sort((a, b) => orderTime(b.created_at) - orderTime(a.created_at)).map(o => ({
+      order_id: o.order_id, channel: o.channel, account_id: o.account_id, account_name: accName(o), contact_id: o.contact_id, contact_name: o.contact_name || '',
+      items: orderItems(o), subtotal: Number(o.subtotal) || 0, unique_code: Number(o.unique_code) || 0, total: Number(o.total) || 0,
+      status: orderStatus(o, now), note: o.note || '', created_at: o.created_at || o.createdAt || '', expires_at: o.expires_at || '', paid_at: o.paid_at || '',
+      proof_at: o.proof_at || '', proof_url: o.proof_key && s3CanWrite() ? s3PresignGet(o.proof_key, 3600) : '',
+      proof_duplicate: !!(o.proof_hash && hashes[o.proof_hash] > 1),
+    })) });
+  }
+
+  case 'orders.confirm':
+  case 'orders.reject':
+  case 'orders.cancel': {
+    const o = orderRows.find(x => String(x.order_id) === String(p.order_id || ''));
+    if (!o) return fail('Pesanan tidak ditemukan', 404);
+    const note = cleanText(p.note, 300);
+    const now = new Date().toISOString();
+    let row;
+    let stock = [];
+    let warning = '';
+    let msg = '';
+    if (action === 'orders.confirm') {
+      if (!ORDER_OPEN.includes(o.status)) return fail('Pesanan ini sudah ' + (ORDER_LABEL[orderStatus(o)] || o.status) + '.', 409);
+      // Stok katalog dikurangi sekarang (selama menunggu, stok hanya "ditahan"). Tidak pernah di bawah 0.
+      const short = [];
+      for (const it of orderItems(o)) {
+        const pr = prodRows.find(x => Number(x.id) === Number(it.product_id));
+        if (!pr) { short.push(it.name + ' (produk sudah dihapus)'); continue; }
+        const have = (stock.find(x => x.id === Number(pr.id)) || { stock: Number(pr.stock) || 0 }).stock;
+        if (have < it.qty) short.push(it.name + ' (stok ' + have + ', dipesan ' + it.qty + ')');
+        stock = stock.filter(x => x.id !== Number(pr.id)).concat({ id: Number(pr.id), owner_id: gid, stock: Math.max(0, have - it.qty) });
+      }
+      if (short.length) warning = 'Stok tidak cukup, dijadikan 0: ' + short.join(', ') + '. Cek katalog.';
+      row = orderRow(Object.assign({}, o, { status: 'lunas', paid_at: now, note: note || o.note || '' }));
+      msg = 'Pembayaran pesanan #' + o.order_id + ' sudah dikonfirmasi ✅ Terima kasih kak, pesanan segera kami proses.';
+    } else if (action === 'orders.reject') {
+      if (o.status !== 'menunggu_verifikasi') return fail('Hanya bukti yang sedang menunggu dicek yang bisa ditolak.', 409);
+      // Kembali menunggu pembayaran dengan batas waktu baru supaya pelanggan bisa mengirim bukti yang benar
+      row = orderRow(Object.assign({}, o, { status: 'menunggu_bayar', note,
+        expires_at: new Date(Date.now() + orderHours(settings) * 3600000).toISOString() }));
+      msg = 'Maaf kak, bukti pembayaran pesanan #' + o.order_id + ' belum bisa kami terima' + (note ? ': ' + note : '.') +
+        ' Total yang perlu dibayar ' + catRp(o.total) + '. Silakan kirim ulang bukti transfer yang benar di chat ini ya.';
+    } else {
+      if (!ORDER_OPEN.includes(o.status)) return fail('Pesanan ini sudah ' + (ORDER_LABEL[orderStatus(o)] || o.status) + '.', 409);
+      row = orderRow(Object.assign({}, o, { status: 'batal', note }));
+      msg = 'Pesanan #' + o.order_id + ' dibatalkan' + (note ? ': ' + note : '.') + ' Hubungi kami di chat ini kalau ada pertanyaan ya.';
+    }
+    const n = p.notify === false ? { ok: false, skipped: true } : await notifyCustomer(o, msg);
+    return reply('order_save', { ok: true, status: row.status, warning, notified: !!n.ok,
+      notify_error: n.ok || n.skipped ? '' : 'Pelanggan tidak bisa dikabari otomatis (' + n.error + '). Kabari manual lewat aplikasi chat.' }, { order: row, stock });
+  }
 
   case 'logs.clear':
     if (isWa) return wa ? reply('logs_clear', null, { account_id: String(wa.phone_number_id) }) : reply('direct', { ok: true });

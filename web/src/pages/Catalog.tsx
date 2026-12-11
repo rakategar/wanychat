@@ -43,7 +43,7 @@ export default function CatalogPage({ tab, go }: { tab: 'catalog' | 'payments'; 
         <div>
           <h1>{tab === 'catalog' ? 'Katalog' : 'Pembayaran'}</h1>
           <p>{tab === 'catalog'
-            ? 'Produk dan stok yang dipakai AI untuk menjawab pertanyaan pelanggan di Instagram, Facebook, dan TikTok.'
+            ? 'Produk dan stok yang dipakai AI untuk menjawab pertanyaan pelanggan di Instagram, Facebook, TikTok, dan WhatsApp.'
             : 'Rekening bank, e-wallet, dan QRIS yang dibagikan AI saat pelanggan bertanya cara bayar.'}</p>
         </div>
         <Segmented<'catalog' | 'payments'> value={tab} onChange={go} options={[{ value: 'catalog', label: 'Produk' }, { value: 'payments', label: 'Pembayaran' }]} />
@@ -122,7 +122,7 @@ function Products() {
                         <span className="cat-thumb">{p.image_url ? <img src={p.image_url} alt="" loading="lazy" /> : <Icon name="box" size={18} />}</span>
                         <div style={{ minWidth: 0 }}>
                           <div style={{ fontWeight: 600 }}>{p.name}</div>
-                          <div className="small muted">{[p.sku, p.active ? '' : 'nonaktif'].filter(Boolean).join(' · ') || ' '}</div>
+                          <div className="small muted">{[p.code || p.sku, p.active ? '' : 'nonaktif'].filter(Boolean).join(' · ') || ' '}</div>
                         </div>
                       </div>
                     </td>
@@ -134,6 +134,7 @@ function Products() {
                         <button className="btn sm ghost" aria-label={'Tambah stok ' + p.name} disabled={busyId === p.id} onClick={() => stock(p, { delta: 1 })}>+</button>
                         {p.stock <= 0 ? <span className="badge red">Habis</span> : p.low_stock > 0 && p.stock <= p.low_stock ? <span className="badge orange">Menipis</span> : null}
                       </div>
+                      {!!p.reserved && <a className="small muted" href="#/orders" title="Stok ditahan pesanan yang belum lunas; berkurang saat kamu konfirmasi lunas">{p.reserved} dipesan, belum lunas</a>}
                     </td>
                     <td style={{ textAlign: 'right' }}>
                       <button className="btn sm ghost" onClick={() => setEdit(p)} aria-label={'Ubah ' + p.name}><Icon name="edit" size={15} /></button>

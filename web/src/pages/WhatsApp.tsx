@@ -5,6 +5,7 @@ import { Confirm, Empty, Field, Loader, Segmented, Spinner, Switch, timeAgo, use
 import { Icon } from '../components/Icon'
 import { ChannelLogo } from '../components/Connect'
 import { ActivityLog } from './Activity'
+import { OrdersCheck } from './RuleEditor'
 
 export type WaView = 'dashboard' | 'automations' | 'activity'
 
@@ -309,6 +310,7 @@ function WaRuleEditor({ initial, billing, onCancel, onSaved }: { initial: Rule; 
               <textarea className="input" rows={4} maxLength={4000} value={r.ai_context} onChange={(e) => set({ ai_context: e.target.value })} placeholder="Buka 09.00-21.00. Kirim dari Bandung, ongkir dihitung saat checkout." />
             </Field>
           )}
+          {r.ai_fallback && <OrdersCheck checked={!!r.ai_orders} onChange={(v) => set({ ai_orders: v })} />}
         </div>
         <Switch checked={r.active} onChange={(v) => set({ active: v })} label={r.active ? 'Aktif' : 'Nonaktif'} />
         <div className="row">

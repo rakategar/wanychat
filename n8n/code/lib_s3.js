@@ -81,4 +81,39 @@ async function s3Request(method, objKey, extraHeaders) {
   }
 }
 const s3PublicUrl = (objKey) => s3Cfg().publicBase + '/' + s3Enc(objKey, true);
+// Cukup untuk menulis/membaca objek privat (bukti bayar): tidak butuh media_public_base
+const s3CanWrite = () => { const c = s3Cfg(); return !!(c.endpoint && c.bucket && c.key && c.secret); };
+
+// Unggah isi file langsung dari n8n (bukti bayar pelanggan). Payload ikut ditandatangani (sha256 isi file).
+async function s3PutObject(objKey, buf, contentType) {
+  const { c, host, path, origin } = s3Target(objKey);
+  const date = new Date();
+  const payloadHash = s3Crypto.createHash('sha256').update(buf).digest('hex');
+  const headers = { host, 'content-type': contentType, 'x-amz-content-sha256': payloadHash, 'x-amz-date': s3Stamp(date) };
+  const s = s3Sign({ method: 'PUT', host, path, query: {}, headers, payloadHash, date, region: c.region, key: c.key, secret: c.secret });
+  const send = Object.assign({}, headers, {
+    authorization: 'AWS4-HMAC-SHA256 Credential=' + c.key + '/' + s.scope + ', SignedHeaders=' + s.signedHeaders + ', Signature=' + s.signature,
+  });
+  delete send.host;
+  try {
+    const res = await helpers.httpRequest({ method: 'PUT', url: origin + s3Enc(path, true), headers: send, body: buf,
+      ignoreHttpStatusErrors: true, returnFullResponse: true, timeout: 30000 });
+    return { ok: res.statusCode < 300, status: res.statusCode, error: res.statusCode < 300 ? '' : 'HTTP ' + res.statusCode };
+  } catch (err) {
+    return { ok: false, status: -1, error: err.message };
+  }
+}
+
+// URL GET bertanda tangan untuk objek privat (bukti bayar hanya bisa dibuka penjual lewat panel, berlaku singkat)
+function s3PresignGet(objKey, expires, now) {
+  const { c, host, path, origin } = s3Target(objKey);
+  const date = now || new Date();
+  const day = s3Stamp(date).slice(0, 8);
+  const query = {
+    'X-Amz-Algorithm': 'AWS4-HMAC-SHA256', 'X-Amz-Credential': c.key + '/' + day + '/' + c.region + '/s3/aws4_request',
+    'X-Amz-Date': s3Stamp(date), 'X-Amz-Expires': String(expires || 3600), 'X-Amz-SignedHeaders': 'host',
+  };
+  const s = s3Sign({ method: 'GET', host, path, query, headers: { host }, payloadHash: 'UNSIGNED-PAYLOAD', date, region: c.region, key: c.key, secret: c.secret });
+  return origin + s3Enc(path, true) + '?' + s.canonQuery + '&X-Amz-Signature=' + s.signature;
+}
 // ---- akhir lib_s3.js ----

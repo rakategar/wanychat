@@ -267,6 +267,7 @@ export default function RuleEditor({ initial, media, mediaError, username, plan,
                     <span>Balas semua komentar, termasuk "gamau", candaan, emoji, atau tag teman. Spam dan komentar kasar tetap dilewati.</span>
                   </label>
                 )}
+                {r.channel === 'dm' && <OrdersCheck checked={!!r.ai_orders} onChange={(v) => set('ai_orders', v)} />}
                 <p className="hint" style={{ marginTop: 8 }}>Stok dan harga diambil dari menu <a href="#/catalog">Katalog</a>; nomor rekening & QRIS dari menu <a href="#/payments">Pembayaran</a>.</p>
                 </>
               ) : <p className="hint">{r.channel === 'dm'
@@ -367,5 +368,16 @@ export function KeywordInput({ value, onChange }: { value: string; onChange: (v:
       )}
       <input className="input" value={draft} onChange={(e) => setDraft(e.target.value)} onKeyDown={onKey} onBlur={() => draft.trim() && add(draft)} placeholder="info, harga, link…" />
     </div>
+  )
+}
+
+// Pencatatan pesanan oleh AI (DM Instagram / Messenger / WhatsApp): dipakai juga oleh editor automasi WhatsApp
+export function OrdersCheck({ checked, onChange }: { checked: boolean; onChange: (v: boolean) => void }) {
+  return (
+    <label className="check" style={{ display: 'flex', gap: 8, alignItems: 'flex-start', marginTop: 10 }}>
+      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} style={{ marginTop: 3 }} />
+      <span>AI boleh mencatat pesanan. Saat pelanggan jelas setuju membeli, sistem mengirim total (dengan kode unik) dan cara bayar, lalu menahan stok.
+        Bukti transfer dari pelanggan masuk ke menu <a href="#/orders">Pesanan</a> untuk kamu konfirmasi.</span>
+    </label>
   )
 }

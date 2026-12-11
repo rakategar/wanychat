@@ -20,7 +20,7 @@ const me: Me = {
   accounts: [{ type: 'instagram', id: '1784', username: 'warungsenja', name: 'Warung Senja', avatar: '/lp/av/5.webp', current: true, active: true, connected_at: ago(9000), token_refresh_error: '' },
     { type: 'facebook', id: '1029', username: 'Warung Senja Official', name: 'Warung Senja Official', avatar: '/lp/av/5.webp', current: true, active: true, connected_at: ago(3000), token_refresh_error: '' },
     { type: 'whatsapp', id: '1060', username: '+62 811-2233-4455', name: 'Warung Senja', avatar: '/brand/whatsapp.png', current: true, active: true, connected_at: ago(1500), token_refresh_error: '' }],
-  billing, announcement: '',
+  billing, announcement: '', orders_pending: 1,
 }
 const ev = (id: number, type: string, username: string, text: string, min: number, status = 'ok'): EventRow =>
   ({ id, type, status, rule_id: 'r1', rule_name: 'Kirim katalog', ig_user_id: 'u' + id, username, ref_id: '', media_id: 'm1', text, error: '', createdAt: ago(min) }) as EventRow
@@ -49,7 +49,7 @@ export async function demo(action: string): Promise<Record<string, unknown>> {
     case 'billing.get': return { ...base, billing, plans: DEFAULT_PLANS, topups: [], payments_enabled: false, methods: [] }
     case 'billing.payments': return { ...base, payments: [] }
     case 'products.list': return { ...base, limit: 10, plan: 'Gratis', products: [
-      { id: 1, sku: 'NG-01', name: 'Nasi Goreng Senja', aliases: 'nasgor', description: 'Pedas level 1-5', price: 25000, stock: 18, unit: 'porsi', image: 'x', image_url: '/lp/kuliner.webp', active: true, low_stock: 5 },
+      { id: 1, sku: 'NG-01', name: 'Nasi Goreng Senja', aliases: 'nasgor', description: 'Pedas level 1-5', price: 25000, stock: 18, unit: 'porsi', image: 'x', image_url: '/lp/kuliner.webp', active: true, low_stock: 5, reserved: 2, code: 'NG-01' },
       { id: 2, sku: 'ES-02', name: 'Es Kopi Susu Aren', aliases: '', description: '', price: 18000, stock: 3, unit: 'gelas', image: '', image_url: '', active: true, low_stock: 5 },
       { id: 3, sku: '', name: 'Paket Hampers Lebaran', aliases: '', description: '', price: 150000, stock: 0, unit: 'paket', image: '', image_url: '', active: true, low_stock: 0 },
     ] }
@@ -59,6 +59,21 @@ export async function demo(action: string): Promise<Record<string, unknown>> {
       { id: 3, kind: 'qris', label: 'QRIS Warung Senja', account_no: '', account_name: '', note: '', image: 'q', image_url: '/brand/maskot.webp', active: true },
     ] }
     case 'wa.status': return { ...base, connected: true, ready: true, whatsapp: me.whatsapp, profile: { display_phone_number: '+62 811-2233-4455', verified_name: 'Warung Senja', quality_rating: 'GREEN', messaging_limit_tier: 'TIER_1K' }, error: '', subscribed: true, active: true, rules_used: 1, webhook_url: '' }
+    case 'orders.list': return { ...base, storage: true, orders: [
+      { order_id: 'W261211-K7QD', channel: 'whatsapp', account_id: '1060', account_name: '+62 811-2233-4455', contact_id: '6281', contact_name: 'Budi Santoso',
+        items: [{ product_id: 1, code: 'NG-01', name: 'Nasi Goreng Senja', qty: 2, price: 25000, unit: 'porsi' }, { product_id: 2, code: 'ES-02', name: 'Es Kopi Susu Aren', qty: 1, price: 18000, unit: 'gelas' }],
+        subtotal: 68000, unique_code: 217, total: 68217, status: 'menunggu_verifikasi', note: '', created_at: ago(95), expires_at: '', paid_at: '', proof_at: ago(20),
+        proof_url: '/lp/kuliner.webp', proof_duplicate: false },
+      { order_id: 'W261211-3HZP', channel: 'instagram', account_id: '1784', account_name: '@warungsenja', contact_id: 'i1', contact_name: 'sinta.k',
+        items: [{ product_id: 3, code: 'P3', name: 'Paket Hampers Lebaran', qty: 1, price: 150000, unit: 'paket' }],
+        subtotal: 150000, unique_code: 48, total: 150048, status: 'menunggu_bayar', note: '', created_at: ago(40), expires_at: new Date(Date.now() + 20 * 3600000).toISOString(), paid_at: '', proof_at: '',
+        proof_url: '', proof_duplicate: false },
+      { order_id: 'W261210-9MAT', channel: 'facebook', account_id: '1029', account_name: 'Warung Senja Official', contact_id: 'f1', contact_name: 'Rina Wulandari',
+        items: [{ product_id: 1, code: 'NG-01', name: 'Nasi Goreng Senja', qty: 4, price: 25000, unit: 'porsi' }],
+        subtotal: 100000, unique_code: 731, total: 100731, status: 'lunas', note: '', created_at: ago(1600), expires_at: '', paid_at: ago(1500), proof_at: ago(1550),
+        proof_url: '/lp/kuliner.webp', proof_duplicate: false },
+    ] }
+    case 'orders.confirm': case 'orders.reject': case 'orders.cancel': return { ...base, status: 'lunas', warning: '', notified: true, notify_error: '' }
     case 'wa.setup': return { ...base, ready: true, webhook_url: 'https://wanychat.remot.in/webhook/wany-wa', verify_token: 'wany-wa-3f9a1c0d7b2e4a6f8c1d0e9b', wanychat_app_id: '4227152544202744' }
     case 'trial.start': throw new Error('Akun Instagram/TikTok yang terhubung sudah pernah memakai free trial.')
     default: return base

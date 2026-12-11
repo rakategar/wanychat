@@ -67,8 +67,10 @@ const CATALOG_RULES = 'Aturan katalog: jawab stok, harga, dan varian HANYA dari 
   'Jika produk tidak ada di katalog, katakan belum ada datanya dan sarankan menunggu penjual; jangan mengarang. ' +
   'Jangan menjanjikan stok di luar angka yang tertulis, jangan memberi diskon atau harga lain, dan jangan menyebut nomor rekening yang tidak tertulis di daftar pembayaran.';
 
-// Teks konteks lengkap untuk satu pertanyaan pelanggan; '' bila penjual belum punya katalog maupun metode bayar
-function catalogContext(products, methods, question) {
+// Teks konteks lengkap untuk satu pertanyaan pelanggan; '' bila penjual belum punya katalog maupun metode bayar.
+// opts.codes: tampilkan [kode: ...] tiap produk (dipakai penanda pesanan AI di DM)
+function catalogContext(products, methods, question, opts) {
+  const codes = !!(opts && opts.codes);
   const m = catalogMatch(products, question, CAT_MAX_CONTEXT);
   const wantsPay = payIntent(question);
   const hasPay = (methods || []).some(x => x && isTrueCat(x.active !== undefined ? x.active : true));
@@ -76,7 +78,7 @@ function catalogContext(products, methods, question) {
   const parts = [CATALOG_RULES];
   if (m.total) {
     parts.push((m.matched ? 'Produk yang relevan' : 'Contoh produk di katalog') + ' (' + m.items.length + ' dari ' + m.total + '):\n' +
-      m.items.map(p => '- ' + p.name + (p.sku ? ' [' + p.sku + ']' : '') + ': ' + catRp(p.price) + (p.unit ? '/' + p.unit : '') + ', ' + stockText(p) +
+      m.items.map(p => '- ' + p.name + (codes ? ' [kode: ' + (String(p.sku || '').trim() || 'P' + p.id) + ']' : p.sku ? ' [' + p.sku + ']' : '') + ': ' + catRp(p.price) + (p.unit ? '/' + p.unit : '') + ', ' + stockText(p) +
         (p.description ? ' — ' + String(p.description).slice(0, 160).replace(/\s+/g, ' ') : '')).join('\n'));
   } else {
     parts.push('Katalog penjual masih kosong.');
@@ -85,8 +87,8 @@ function catalogContext(products, methods, question) {
   return parts.join('\n\n');
 }
 // Gabungkan konteks katalog ke ai_context rule (rule boleh kosong)
-const withCatalog = (aiContext, products, methods, question) => {
-  const c = catalogContext(products, methods, question);
+const withCatalog = (aiContext, products, methods, question, opts) => {
+  const c = catalogContext(products, methods, question, opts);
   return c ? (String(aiContext || '').trim() ? String(aiContext).trim() + '\n\n' : '') + c : String(aiContext || '');
 };
 

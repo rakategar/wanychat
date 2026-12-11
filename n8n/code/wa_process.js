@@ -9,6 +9,8 @@ const helpers = this.helpers;
 const settings = {};
 for (const it of $('Baca Settings').all()) if (it.json.key) settings[it.json.key] = it.json.value ?? '';
 //#include lib_wa.js
+//#include lib_s3.js
+//#include lib_orders.js
 
 const rawIn = $('Ambil Body Mentah').first().json;
 const given = String(rawIn.signature || '');
@@ -65,6 +67,8 @@ for (const it of $('Baca Riwayat WA').all()) {
   if (e.ig_user_id && ['dm_in', 'dm_out'].includes(e.type) && e.status !== 'error' && e.text) (hist[e.account_id + ':' + e.ig_user_id] = hist[e.account_id + ':' + e.ig_user_id] || []).push(e);
 }
 const mediaBase = String(settings.media_public_base || '').replace(/\/$/, '');
+// Pesanan terbuka (menunggu bayar / verifikasi): stok tersedia untuk AI + pencocokan bukti bayar
+const openOrders = $('Baca Pesanan Terbuka').all().map(i => i.json).filter(o => o && o.order_id && o.owner_id);
 
 const sd = $getWorkflowStaticData('global');
 if (!Array.isArray(sd.seen)) sd.seen = [];
@@ -172,6 +176,35 @@ for (const entry of body.entry || []) {
       if (!active) continue; // melebihi jumlah akun paket: pesan dicatat, tidak dibalas
       // Centang biru (dibaca); gagal tidak menghentikan balasan
       await send({ status: 'read', message_id: mid });
+      // Gambar dari pelanggan yang punya pesanan terbuka = bukti bayar: diunduh lewat Media API, disimpan privat
+      const po = m.type === 'image' && m.image && m.image.id ? proofOrder(openOrders, gid, pnid, uid) : null;
+      if (po) {
+        let buf = null;
+        let err = '';
+        const meta = await waCall(helpers, 'GET', '/' + String(m.image.id).replace(/[^\w.-]/g, ''), token, { secret });
+        if (!meta.ok || !/^https:\/\//.test(String((meta.body || {}).url || ''))) err = meta.error || 'URL media kosong';
+        else if (Number(meta.body.file_size) > ORDER_PROOF_MAX) err = 'gambar lebih dari 5 MB';
+        else {
+          try {
+            const res = await helpers.httpRequest({ method: 'GET', url: meta.body.url, headers: { Authorization: 'Bearer ' + token }, encoding: 'arraybuffer',
+              returnFullResponse: true, ignoreHttpStatusErrors: true, timeout: 30000 });
+            if (res.statusCode < 300 && res.body) buf = Buffer.from(res.body); else err = 'HTTP ' + res.statusCode;
+          } catch (e) { err = e.message; }
+        }
+        const st = buf ? await storeProof(buf, po) : { ok: false, error: /5 MB/.test(err) ? err : 'unduh gambar gagal: ' + err };
+        if (st.ok) {
+          const row = withProof(po, st);
+          Object.assign(po, row);
+          out.push({ json: { kind: 'order', order: row } });
+          const r = await send({ to: uid, type: 'text', text: { body: proofAck(po), preview_url: false } });
+          log({ type: 'order_proof', status: 'ok', uid, username, ref: po.order_id, text: 'Bukti bayar pesanan #' + po.order_id + ' diterima, menunggu dicek', error: r.ok ? '' : 'Balasan: ' + r.error });
+        } else {
+          const retry = proofRetry(st.error);
+          if (retry) await send({ to: uid, type: 'text', text: { body: retry, preview_url: false } });
+          log({ type: 'order_proof', status: 'error', uid, username, ref: po.order_id, text: 'Bukti bayar pesanan #' + po.order_id, error: st.error });
+        }
+        continue;
+      }
       if (m.type !== 'text' && m.type !== 'interactive' && m.type !== 'button') continue; // gambar/suara/dll: dibiarkan untuk admin
 
       let rule = null;
@@ -208,8 +241,12 @@ for (const entry of body.entry || []) {
         continue;
       }
       const persona = (plan.persona && account.ai_persona) || settings.gemini_persona || '';
-      const aiContext = withCatalog(aiRule.ai_context, prodBy[gid], payBy[gid], text);
       const h = (hist[pnid + ':' + uid] || []).sort((a, b) => Number(a.id) - Number(b.id)).slice(-10);
+      // Pencatatan pesanan: kode produk + stok tersedia di konteks; produk dicocokkan juga dari chat terakhir pelanggan ("jadi 2 ya")
+      const ordersOn = isTrue(aiRule.ai_orders);
+      const q = ordersOn ? h.filter(e => e.type === 'dm_in').slice(-3).map(e => e.text).concat(text).join(' ') : text;
+      const aiContext = withCatalog(aiRule.ai_context, withAvailable(prodBy[gid], openOrders, gid), payBy[gid], q, { codes: ordersOn }) +
+        (ordersOn ? ('\n\n' + openOrdersText(openOrders, pnid, uid)).trimEnd() : '');
       u.ai_tokens += Math.ceil((persona.length + aiContext.length + h.reduce((n, e) => n + String(e.text).length, 0) + text.length + 500) / 4) + 150;
       u.changed = true;
       // Pelanggan menanyakan cara bayar: gambar QRIS aktif ikut dikirim setelah jawaban AI
@@ -220,6 +257,7 @@ for (const entry of body.entry || []) {
         rule_id: String(aiRule.id), rule_name: aiRule.name || '', ai_context: aiContext, persona,
         history_text: h.map(e => (e.type === 'dm_in' ? 'Pelanggan: ' : 'Admin: ') + String(e.text).replace(/\s+/g, ' ').slice(0, 300)).join('\n'),
         watermark: plan.watermark ? watermarkText(settings) : '', qris: JSON.stringify(qris),
+        owner_id: gid, orders_on: ordersOn, order_rules: ordersOn ? ORDER_RULES : '',
       } });
     }
   }

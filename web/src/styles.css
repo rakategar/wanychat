@@ -769,6 +769,22 @@ img.tt-cover { width: 100%; object-fit: cover; display: block; }
 @media (prefers-reduced-motion: reduce) { .logo-float img, .logo-float::after { animation: none; } }
 
 /* Katalog & pembayaran */
+.nav-count { margin-left: auto; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; background: var(--success); color: #fff; font-size: 12px; font-weight: 600; line-height: 20px; text-align: center; }
+.shell.rail .nav-item > span.nav-count { display: block; position: absolute; top: 4px; right: 2px; min-width: 16px; height: 16px; padding: 0 4px; font-size: 10px; line-height: 16px; }
+.order-card { display: flex; flex-direction: column; gap: 14px; }
+.order-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.order-id { font-weight: 600; font-size: 15px; font-variant-numeric: tabular-nums; }
+.order-body { display: grid; grid-template-columns: minmax(0, 1fr) 160px; gap: 16px; align-items: start; }
+.order-items { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.order-total { border-top: 1px solid var(--n200); padding-top: 8px; margin-top: 2px; font-size: 15px; }
+.order-proof { display: flex; flex-direction: column; gap: 6px; text-decoration: none; }
+.order-proof img { width: 160px; height: 200px; object-fit: cover; border-radius: 8px; border: 1px solid var(--n200); background: var(--n100); }
+.order-proof.empty { height: 120px; border: 1px dashed var(--line); border-radius: 8px; display: grid; place-items: center; text-align: center; padding: 8px; }
+@media (max-width: 640px) {
+  .order-body { grid-template-columns: 1fr; }
+  .order-proof img { width: 100%; height: auto; max-height: 320px; object-fit: contain; }
+  .order-proof.empty { height: auto; }
+}
 .cat-img { width: 72px; height: 72px; flex: none; border-radius: var(--r); border: 1px dashed var(--line); background: var(--n100); display: grid; place-items: center; color: var(--muted); cursor: pointer; overflow: hidden; padding: 0; }
 .cat-img img { width: 100%; height: 100%; object-fit: cover; }
 .cat-thumb { width: 40px; height: 40px; flex: none; border-radius: 6px; background: var(--n200); display: grid; place-items: center; color: var(--muted); overflow: hidden; }

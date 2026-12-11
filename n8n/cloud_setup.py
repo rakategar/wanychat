@@ -25,7 +25,8 @@ COLUMNS = {
               'dm_message': 'string', 'dm_button_title': 'string', 'dm_content': 'string',
               'followup_enabled': 'boolean', 'followup_delay_min': 'number', 'followup_message': 'string',
               'ai_fallback': 'boolean', 'ai_context': 'string', 'hide_comment': 'boolean', 'ai_reply_all': 'boolean',
-              'like_comment': 'boolean', 'dm_link_title': 'string', 'dm_link_url': 'string'},
+              'like_comment': 'boolean', 'dm_link_title': 'string', 'dm_link_url': 'string',
+              'ai_orders': 'boolean'},
     # paused_until: automasi Messenger dijeda untuk kontak ini karena admin Page membalas manual
     'contacts': {'account_id': 'string', 'ig_user_id': 'string', 'username': 'string', 'last_user_msg_at': 'date',
                  'paused_until': 'date'},
@@ -99,6 +100,11 @@ COLUMNS = {
     # metode pembayaran milik penjual: bank, e-wallet, atau gambar QRIS (image = media_id, image_key = kunci objek R2)
     'pay_methods': {'owner_id': 'string', 'kind': 'string', 'label': 'string', 'account_no': 'string',
                     'account_name': 'string', 'image': 'string', 'image_key': 'string', 'note': 'string', 'active': 'boolean'},
+    # pesanan dari chat (DM IG / Messenger / WhatsApp); stok baru berkurang saat penjual konfirmasi lunas
+    'orders': {'order_id': 'string', 'owner_id': 'string', 'channel': 'string', 'account_id': 'string', 'contact_id': 'string',
+               'contact_name': 'string', 'items': 'string', 'subtotal': 'number', 'unique_code': 'number', 'total': 'number',
+               'status': 'string', 'proof_key': 'string', 'proof_hash': 'string', 'proof_at': 'date', 'note': 'string',
+               'expires_at': 'date', 'paid_at': 'date', 'created_at': 'date'},
     # antrean event webhook Instagram: diputar ulang Scheduler jika eksekusi Engine terputus
     'inbox': {'key': 'string', 'raw': 'string', 'signature': 'string', 'status': 'string', 'tries': 'number',
               'error': 'string'},
