@@ -382,8 +382,8 @@ function Hero({ signedIn }: { signedIn: boolean }) {
       </div>
       <div className="hero-copy">
         <h1 className="display">
-          <span className="ln"><span>{L('Kamu tidur pulas,', 'You sleep soundly,')}</span></span>
-          <span className="ln"><span>{L('komen tetap terbalas.', 'comments still get replies.')}</span></span>
+          <span className="ln"><span>{L('Kamu tidur pulas,', 'Dream away,')}</span></span>
+          <span className="ln"><span>{L('komen tetap terbalas.', 'we reply all day.')}</span></span>
         </h1>
         <p className="lp-sub">{L('Balas komentar dan DM Instagram, Facebook & Messenger, serta komentar TikTok otomatis, 24 jam. Mulai Rp 0, bayar dalam Rupiah.', 'Auto-reply to Instagram, Facebook & Messenger comments and DMs, plus TikTok comments, 24/7. Start at IDR 0, pay in Rupiah.')}</p>
         <div className="hero-cta">
