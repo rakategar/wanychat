@@ -81,7 +81,7 @@ export function SiteNav({ signedIn, home }: { signedIn: boolean; home?: boolean 
     <>
       <Topbar />
       <header className={'lp-nav' + (scrolled ? ' scrolled' : ' top')} data-theme={theme}>
-        <div className="lp-left"><a href="/" className="lp-logo" aria-label={L('Wanychat, beranda', 'Wanychat, home')}><img className="mk" src="/brand/wanychat.png" alt="" width="34" height="34" /><span className="wm">Wanychat</span></a></div>
+        <div className="lp-left"><a href="/" className="lp-logo" aria-label={L('Wanychat, beranda', 'Wanychat, home')}><img className="mk" src="/brand/logo-icon.png" alt="" width="34" height="34" /><span className="wm">Wanychat</span></a></div>
         <nav className="lp-links" aria-label={L('Navigasi halaman', 'Page navigation')}>
           {links.map(([t, h]) => <a key={t} href={h}>{t}</a>)}
         </nav>
@@ -114,7 +114,7 @@ export function SiteFooter({ signedIn = false }: { signedIn?: boolean }) {
         </a>
         <div className="top" style={{ marginTop: 48 }}>
           <div>
-            <div className="wm-lock"><img src="/brand/wanychat.png" alt="" width={64} height={64} /><span>Wanychat</span></div>
+            <div className="wm-lock"><img src="/brand/logo-icon.png" alt="" width={64} height={64} /><span>Wanychat</span></div>
             <p className="copy">
               © {new Date().getFullYear()} {COMPANY}. {L('Wanychat adalah produk', 'Wanychat is a product of')} <a href={WEB_URL} target="_blank" rel="noopener">remot.in</a>.
               <br />{L('Tidak berafiliasi dengan Instagram, Facebook, Meta, TikTok, atau ManyChat.', 'Not affiliated with Instagram, Facebook, Meta, TikTok, or ManyChat.')}

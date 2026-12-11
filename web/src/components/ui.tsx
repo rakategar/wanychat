@@ -164,7 +164,7 @@ export const EVENT_META: Record<string, { label: string; color: string; icon: st
 export function Brand({ size = 20 }: { size?: number }) {
   return (
     <div className="brand" style={{ fontSize: size }}>
-      <img className="brand-mark" src="/brand/wanychat.png" alt="" /> Wanychat
+      <img className="brand-mark" src="/brand/logo-icon.png" alt="" /> Wanychat
     </div>
   )
 }

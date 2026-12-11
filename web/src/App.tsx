@@ -214,7 +214,7 @@ function UserApp() {
       <Promo free={free} announcement={me.announcement} />
       <aside className="sidebar" aria-label="Menu utama">
         <a className="sb-logo" href="#/" aria-label="Wanychat, ke halaman utama">
-          <img className="brand-mark" src="/brand/wanychat.png" alt="" /><span className="wordmark">Wanychat</span>
+          <img className="brand-mark" src="/brand/logo-icon.png" alt="" /><span className="wordmark">Wanychat</span>
         </a>
         <WorkspaceSwitcher accounts={accounts} channel={channel} go={go} />
         <nav className="nav">

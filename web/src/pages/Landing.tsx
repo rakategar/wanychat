@@ -371,7 +371,7 @@ function Hero({ signedIn }: { signedIn: boolean }) {
             const sl = SLOT[n - idx]
             return (
               <div key={idx} className={'nt ' + e.k + ' s' + (n - idx)} style={{ '--y': sl.y + 'px', '--s': sl.s, '--o': sl.o } as CSSProperties}>
-                <span className="ic">{e.k === 'pay' ? 'Rp' : <img src={e.k === 'cm' ? e.av : '/brand/wanychat.png'} alt="" />}</span>
+                <span className="ic">{e.k === 'pay' ? 'Rp' : <img src={e.k === 'cm' ? e.av : '/brand/logo-icon.png'} alt="" />}</span>
                 <span className="bd"><span className="hd"><span>{e.app}</span><span>{L('sekarang', 'now')}</span></span><b>{e.t}</b><span className="tx">{e.s}</span></span>
               </div>
             )
@@ -747,7 +747,7 @@ function ThreeSteps({ signedIn }: { signedIn: boolean }) {
               <div className="chain">
                 <span className="c"><img src="/brand/instagram.png" alt="" /></span>
                 <span className="lnk"><Icon name="link" size={16} /></span>
-                <span className="c wany"><img src="/brand/wanychat.png" alt="" /></span>
+                <span className="c wany"><img src="/brand/logo-icon.png" alt="" /></span>
                 <span className="lnk"><Icon name="link" size={16} /></span>
                 <span className="c"><img src="/brand/facebook.png" alt="" /></span>
                 <span className="lnk"><Icon name="link" size={16} /></span>

@@ -66,7 +66,7 @@ export default function AuthPage({ mode, error, onSignedIn }: { mode: AuthMode; 
       <main className="auth-main">
         <div className="card auth-card stack">
           <div>
-            <img className="auth-mascot" src="/brand/wanychat.png" alt="" width={56} height={56} />
+            <img className="auth-mascot" src="/brand/logo-icon.png" alt="" width={56} height={56} />
             <h1 className="auth-title">{title}</h1>
             <p className="muted" style={{ margin: '6px 0 0' }}>{sub}</p>
           </div>
