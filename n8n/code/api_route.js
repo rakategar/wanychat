@@ -3,6 +3,7 @@
 //#include lib_plans.js
 //#include lib_user.js
 //#include lib_trial.js
+//#include lib_catalog.js
 const helpers = this.helpers;
 const req = $('Webhook API').first().json;
 const body = req.body || {};
@@ -51,10 +52,15 @@ const ruleRows = $('Baca Rules Akun').all().map(i => i.json).filter(r => r && r.
 const myRules = ruleRows.filter(r => acc && String(r.account_id) === String(acc.ig_user_id) && r.channel !== 'tiktok');
 const ttRules = ruleRows.filter(r => tt && String(r.account_id) === String(tt.open_id) && r.channel === 'tiktok');
 const fbRules = ruleRows.filter(r => fb && String(r.account_id) === String(fb.page_id) && r.channel !== 'tiktok');
+// Katalog & metode bayar grup (milik grup saja), gambar yang diunggah lewat /post-api (media.start/finish)
+const prodRows = user ? $('Baca Produk').all().map(i => i.json).filter(r => r && r.id && String(r.owner_id) === gid) : [];
+const payRows = user ? $('Baca Metode Bayar').all().map(i => i.json).filter(r => r && r.id && String(r.owner_id) === gid) : [];
+const mediaRows = user ? $('Baca Media Grup').all().map(i => i.json).filter(r => r && r.media_id && String(r.owner_id) === gid) : [];
+const mediaBase = String(settings.media_public_base || '').replace(/\/$/, '');
 const isTt = p.type === 'tiktok';
 const isFb = p.type === 'facebook';
 const publicPlan = (x) => ({ id: x.id, name: x.name, price: Number(x.price) || 0, dm: Number(x.dm) || 0, ai: Number(x.ai) || 0, rules: Number(x.rules) || 0,
-  followup: !!x.followup, persona: !!x.persona, accounts: Number(x.accounts) || 1, analytics: !!x.analytics, watermark: !!x.watermark, posts: Number(x.posts ?? 10) });
+  followup: !!x.followup, persona: !!x.persona, accounts: Number(x.accounts) || 1, analytics: !!x.analytics, watermark: !!x.watermark, posts: Number(x.posts ?? 10), products: Number(x.products ?? 10) });
 const accountsLimit = Math.max(1, Number(plan.accounts) || 1);
 const billingView = () => ({
   plan: publicPlan(plan),
@@ -222,14 +228,16 @@ function saveFbRule(r) {
     // DM: "Semua" tidak diizinkan supaya bot tidak membalas setiap pesan (termasuk obrolan dengan admin)
     if (channel === 'dm' && match === 'any') return fail('Automasi DM wajib memakai keyword.');
     if (hide && match === 'any') return fail('Automasi sembunyikan komentar wajib memakai keyword (supaya tidak menyembunyikan semua komentar).');
-    if (match !== 'any' && !keywords) return fail('Isi minimal satu keyword, atau pilih "Semua"');
+    // Automasi DM khusus AI (tanpa pesan tetap) tidak butuh keyword: AI menjawab DM yang tidak cocok automasi lain
+    const aiOnlyDm = channel === 'dm' && !!r.ai_fallback && !String(r.dm_message || '').trim();
+    if (match !== 'any' && !keywords && !aiOnlyDm) return fail('Isi minimal satu keyword, atau pilih "Semua"');
   }
   const like = isComment && !hide && !!r.like_comment;
   const replies = isComment && !hide ? String(r.comment_replies || '').trim().slice(0, 3000) : '';
   const dm = hide ? '' : String(r.dm_message || '').trim().slice(0, 1000);
-  const ai = isComment && !hide && !!r.ai_fallback;
+  const ai = ((isComment && !hide) || channel === 'dm') && !!r.ai_fallback;
   if (isComment && !hide && !replies && !dm && !ai && !like) return fail('Isi balasan komentar atau DM, nyalakan balasan AI / sukai komentar, atau pilih "Sembunyikan komentar".');
-  if (!isComment && !dm) return fail('Isi pesan balasan.');
+  if (!isComment && !dm && !(channel === 'dm' && ai)) return fail('Isi pesan balasan, atau nyalakan balasan AI.');
   if (!hide && r.followup_enabled && !plan.followup) return fail('Follow-up tersedia mulai paket Kreator. Matikan follow-up atau upgrade.');
   if (ai && !(Number(plan.ai) > 0) && !(credits > 0)) return fail('Balasan AI butuh paket Kreator ke atas atau kredit AI. Beli top-up di menu Langganan.');
   const buttonTitle = hide ? '' : String(r.dm_button_title || '').trim().slice(0, 20);
@@ -459,7 +467,9 @@ switch (action) {
     if (!String(r.name || '').trim()) return fail('Nama automasi wajib diisi');
     const channel = r.channel === 'dm' ? 'dm' : 'comment';
     const match = ['contains', 'exact', 'any'].includes(r.match_mode) ? r.match_mode : 'contains';
-    if (match !== 'any' && !String(r.keywords || '').trim()) return fail('Isi minimal satu keyword, atau pilih "Semua"');
+    const aiOnlyDm = channel === 'dm' && !!r.ai_fallback && !String(r.dm_message || '').trim();
+    if (match !== 'any' && !String(r.keywords || '').trim() && !aiOnlyDm) return fail('Isi minimal satu keyword, atau pilih "Semua"');
+    if (channel === 'dm' && !r.ai_fallback && !String(r.dm_message || '').trim()) return fail('Isi pesan balasan, atau nyalakan balasan AI.');
     const rowId = Number(r.id) > 0 ? Number(r.id) : -1;
     if (rowId > 0 && !myRules.some(x => Number(x.id) === rowId)) return fail('Automasi tidak ditemukan', 404);
     if (rowId < 0 && Number(plan.rules) > 0 && myRules.length >= Number(plan.rules)) return fail('Paket ' + plan.name + ' maksimal ' + plan.rules + ' automasi. Upgrade di menu Langganan.');
@@ -683,6 +693,62 @@ switch (action) {
     if (isFb) return fb ? reply('followups_list', null, { account_id: String(fb.page_id) }) : reply('direct', { ok: true, followups: [] });
     if (!acc) return reply('direct', { ok: true, followups: [] });
     return reply('followups_list', null);
+
+  // ---------- Katalog produk (dipakai AI semua kanal untuk menjawab stok & harga) ----------
+  case 'products.list':
+    return reply('direct', { ok: true, products: prodRows.sort((a, b) => Number(a.id) - Number(b.id)).map(r => productView(r, mediaBase)),
+      limit: Number(plan.products) || 0, plan: plan.name });
+
+  case 'products.save': {
+    const c = cleanProduct(p.product, mediaRows);
+    if (c.error) return fail(c.error);
+    const rowId = Number((p.product || {}).id) > 0 ? Number(p.product.id) : -1;
+    const old = rowId > 0 ? prodRows.find(x => Number(x.id) === rowId) : null;
+    if (rowId > 0 && !old) return fail('Produk tidak ditemukan', 404);
+    if (rowId < 0) {
+      const lim = Number(plan.products) || 0;
+      if (lim > 0 && prodRows.length >= lim) return fail('Paket ' + plan.name + ' maksimal ' + lim + ' produk. Hapus produk lama atau upgrade di menu Langganan.');
+      if (prodRows.length >= CAT_MAX_ACTIVE) return fail('Jumlah produk sudah mencapai batas.');
+    }
+    // SKU unik per grup (kosong boleh)
+    if (c.row.sku && prodRows.some(x => Number(x.id) !== rowId && String(x.sku || '').toLowerCase() === c.row.sku.toLowerCase())) return fail('SKU "' + c.row.sku + '" sudah dipakai produk lain.');
+    return [{ json: { route: 'product_save', row_id: rowId, owner_id: gid, product: Object.assign({ owner_id: gid }, c.row) } }];
+  }
+
+  // Ubah stok cepat: delta (+/-) atau nilai pasti. Tidak boleh di bawah 0.
+  case 'products.stock': {
+    const old = prodRows.find(x => Number(x.id) === Number(p.id));
+    if (!old) return fail('Produk tidak ditemukan', 404);
+    let next;
+    if (p.set !== undefined && p.set !== null && p.set !== '') next = Number(p.set);
+    else next = (Number(old.stock) || 0) + Number(p.delta);
+    if (!Number.isInteger(next) || next < 0 || next > 1e7) return fail('Stok harus bilangan bulat 0 atau lebih.');
+    const row = Object.assign({}, old, { stock: next });
+    return [{ json: { route: 'product_save', row_id: Number(old.id), owner_id: gid, product: {
+      owner_id: gid, sku: row.sku || '', name: row.name, aliases: row.aliases || '', description: row.description || '', price: Number(row.price) || 0, stock: next,
+      unit: row.unit || '', image: row.image || '', image_key: row.image_key || '', active: row.active !== false && row.active !== 'false', low_stock: Number(row.low_stock) || 0 } } }];
+  }
+
+  case 'products.delete':
+    if (!prodRows.some(x => Number(x.id) === Number(p.id))) return fail('Produk tidak ditemukan', 404);
+    return reply('product_delete', null, { row_id: Number(p.id), owner_id: gid });
+
+  // ---------- Metode pembayaran penjual: bank / e-wallet / QRIS ----------
+  case 'pay.list':
+    return reply('direct', { ok: true, methods: payRows.sort((a, b) => Number(a.id) - Number(b.id)).map(r => payView(r, mediaBase)) });
+
+  case 'pay.save': {
+    const c = cleanPay(p.method, mediaRows);
+    if (c.error) return fail(c.error);
+    const rowId = Number((p.method || {}).id) > 0 ? Number(p.method.id) : -1;
+    if (rowId > 0 && !payRows.some(x => Number(x.id) === rowId)) return fail('Metode pembayaran tidak ditemukan', 404);
+    if (rowId < 0 && payRows.length >= 12) return fail('Maksimal 12 metode pembayaran.');
+    return [{ json: { route: 'pay_save', row_id: rowId, owner_id: gid, method: Object.assign({ owner_id: gid }, c.row) } }];
+  }
+
+  case 'pay.delete':
+    if (!payRows.some(x => Number(x.id) === Number(p.id))) return fail('Metode pembayaran tidak ditemukan', 404);
+    return reply('pay_delete', null, { row_id: Number(p.id), owner_id: gid });
 
   case 'logs.clear':
     if (isFb) return fb ? reply('logs_clear', null, { account_id: String(fb.page_id) }) : reply('direct', { ok: true });

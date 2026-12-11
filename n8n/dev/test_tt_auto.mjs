@@ -53,10 +53,10 @@ const rule = (id, extra = {}) => ({ id, account_id: OID, channel: 'tiktok', acti
 const comment = (id, vid, text, ago = 0, extra = {}) => ({ comment_id: id, video_id: vid, text, username: 'pembeli' + id, user_id: 'u' + id, create_time: NOW_S() - ago, owner: false, status: 'PUBLIC', ...extra })
 const kreator = [{ id: 1, account_id: GID, plan: 'kreator', period_end: future }]
 
-function fixture({ rules = [rule(1)], accounts = [ttAcc()], ig = [], billing = [], usage = [], credits = [], logs = [], extraSettings = [] } = {}) {
+function fixture({ rules = [rule(1)], accounts = [ttAcc()], ig = [], billing = [], usage = [], credits = [], logs = [], extraSettings = [], products = [], methods = [] } = {}) {
   return {
     'Baca Settings': settings.concat(extraSettings), 'Baca Rules TikTok': rules, 'Baca Akun TikTok': accounts, 'Baca Akun IG': ig,
-    'Baca Billing': billing, 'Baca Usage': usage, 'Baca Kredit': credits, 'Baca Log TikTok': logs, 'Baca Halaman FB': [],
+    'Baca Billing': billing, 'Baca Usage': usage, 'Baca Kredit': credits, 'Baca Log TikTok': logs, 'Baca Halaman FB': [], 'Baca Produk': products, 'Baca Metode Bayar': methods,
   }
 }
 
@@ -139,6 +139,17 @@ out = await run('tt_auto.js', fixture({ rules: [aiRule], billing: kreator }), ap
 const ai = kinds(out, 'ai')[0]
 check('Kreator: komentar tidak cocok -> antre balasan AI', ai && ai.comment_id === 'a1' && ai.video_id === '7001' && ai.account_id === OID && ai.ai_context === 'Kaos 50rb', out)
 check('Kreator: pemakaian AI dicatat', kinds(out, 'usage')[0]?.ai === 1, kinds(out, 'usage'))
+
+// Katalog grup masuk ke konteks AI (stok & harga), katalog grup lain tidak
+api = fakeTikTok(); sd = { tt: { [OID]: { since: NOW_S() - 600, last: 0, videos: {}, seen: [] } } }
+api.videos = [{ item_id: '7001', comments: 1 }]
+api.comments['7001'] = [comment('k1', '7001', 'kaos hitam ready?')]
+out = await run('tt_auto.js', fixture({ rules: [aiRule], billing: kreator,
+  products: [{ id: 1, owner_id: GID, name: 'Kaos Hitam', price: 65000, stock: 4, unit: 'pcs', active: true }, { id: 2, owner_id: 'lain', name: 'Kaos Rahasia', price: 1, stock: 1, active: true }],
+  methods: [{ id: 1, owner_id: GID, kind: 'bank', label: 'BCA', account_no: '123456', account_name: 'Toko', active: true }] }), api.http, sd)
+const aiCat = kinds(out, 'ai')[0]
+check('AI TikTok: konteks memuat stok & harga katalog grup + konteks rule', aiCat && /Kaos Hitam.*Rp65\.000.*stok 4 pcs/.test(aiCat.ai_context) && aiCat.ai_context.startsWith('Kaos 50rb'), aiCat)
+check('AI TikTok: katalog grup lain tidak bocor, rekening hanya bila ditanya', aiCat && !/Rahasia/.test(aiCat.ai_context) && !/BCA/.test(aiCat.ai_context), aiCat)
 
 api = fakeTikTok(); sd = { tt: { [OID]: { since: NOW_S() - 600, last: 0, videos: {}, seen: [] } } }
 api.videos = [{ item_id: '7001', comments: 1 }]

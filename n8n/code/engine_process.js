@@ -3,6 +3,7 @@
 // perbedaan endpoint Graph API ada di adapter `api` per entry. Panggilan dilakukan di sini (this.helpers.httpRequest)
 // supaya urutan & fallback mudah diatur.
 //#include lib_plans.js
+//#include lib_catalog.js
 const crypto = require('crypto');
 const helpers = this.helpers;
 const body = $('Webhook IG Event').first().json.body || {};
@@ -67,6 +68,17 @@ function sysItem(c, payload) {
   const [, kind, id] = String(payload).split(':');
   const list = kind === 'ib' ? c.ice : kind === 'mn' ? c.menu : null;
   return Array.isArray(list) ? list.find(x => x && String(x.id) === String(id)) || null : null;
+}
+// Katalog & metode bayar per grup langganan (AI menjawab stok/harga dari sini, di semua kanal)
+const prodBy = {};
+for (const it of $('Baca Produk').all()) if (it.json && it.json.id && it.json.owner_id) (prodBy[String(it.json.owner_id)] = prodBy[String(it.json.owner_id)] || []).push(it.json);
+const payBy = {};
+for (const it of $('Baca Metode Bayar').all()) if (it.json && it.json.id && it.json.owner_id) (payBy[String(it.json.owner_id)] = payBy[String(it.json.owner_id)] || []).push(it.json);
+// Riwayat DM per pengirim (dibaca Engine untuk pengirim pertama di webhook) -> konteks AI DM
+const dmHist = {};
+for (const it of $('Baca Riwayat DM').all()) {
+  const e = it.json || {};
+  if (e.ig_user_id && ['dm_in', 'dm_out'].includes(e.type) && e.status !== 'error' && e.text) (dmHist[String(e.account_id) + ':' + String(e.ig_user_id)] = dmHist[String(e.account_id) + ':' + String(e.ig_user_id)] || []).push(e);
 }
 const isPage = body.object === 'page';
 const G = isPage
@@ -322,13 +334,15 @@ for (const entry of body.entry || []) {
       }
       await like(aiRule);
       const persona = (plan.persona && account.ai_persona) || settings.gemini_persona || '';
+      // Konteks rule + katalog produk yang relevan dengan komentar (stok, harga, cara bayar)
+      const aiContext = withCatalog(aiRule.ai_context, prodBy[gid], payBy[gid], text);
       // Estimasi token (±4 karakter/token): prompt + jawaban maks ~150 token
-      u.ai_tokens += Math.ceil((persona.length + String(aiRule.ai_context || '').length + text.length + 400) / 4) + 150;
+      u.ai_tokens += Math.ceil((persona.length + aiContext.length + text.length + 400) / 4) + 150;
       u.changed = true;
       out.push({ json: {
         kind: 'ai', platform: isPage ? 'facebook' : 'instagram', account_id: accId, comment_id: cid, ig_user_id: uid, username,
         media_id: media, comment_text: text,
-        rule_id: String(aiRule.id), rule_name: aiRule.name || '', ai_context: aiRule.ai_context || '',
+        rule_id: String(aiRule.id), rule_name: aiRule.name || '', ai_context: aiContext,
         ai_reply_all: aiRule.ai_reply_all === true || aiRule.ai_reply_all === 'true',
         persona,
       } });
@@ -403,10 +417,35 @@ for (const entry of body.entry || []) {
       reply = item ? String(item.reply || '') : '';
       label = item ? (item.q ? 'Ice breaker: ' + item.q : 'Menu: ' + (item.title || '')) : '';
     } else {
-      rule = rules.find(r => r.channel === 'dm' && kwMatch(r, text)) || null;
+      rule = rules.find(r => r.channel === 'dm' && r.dm_message && kwMatch(r, text)) || null;
       reply = rule ? rule.dm_message : '';
       quick = rule ? buttonFor(rule) : undefined;
       linkRule = rule && !quick ? rule : null;
+    }
+    // Tidak ada rule/menu yang menjawab: AI menjawab dari konteks rule DM + katalog (stok, harga, cara bayar)
+    if (!reply && !rule && !sys && !payload && !refCode && text.trim()) {
+      const aiRule = rules.find(r => r.channel === 'dm' && isTrue(r.ai_fallback));
+      if (aiRule && account.ai_enabled !== false && account.ai_enabled !== 'false' && settings.gemini_enabled !== 'false') {
+        // Kuota AI paket dulu, lalu kredit top-up (sama seperti balasan komentar)
+        if (g.ai < Number(plan.ai || 0)) { u.ai++; g.ai++; }
+        else if (creditBalance(g) > 0) { g.used++; g.changed = true; }
+        else {
+          if (Number(plan.ai || 0) > 0 || g.granted > 0) quotaLog({ what: 'balasan AI (dan kredit top-up)', limit: plan.ai, rule: aiRule, uid, username, ref: mid });
+          continue;
+        }
+        const persona = (plan.persona && account.ai_persona) || settings.gemini_persona || '';
+        const aiContext = withCatalog(aiRule.ai_context, prodBy[gid], payBy[gid], text);
+        const hist = (dmHist[accId + ':' + uid] || []).sort((a, b) => Number(a.id) - Number(b.id)).slice(-10);
+        u.ai_tokens += Math.ceil((persona.length + aiContext.length + hist.reduce((n, e) => n + String(e.text).length, 0) + text.length + 500) / 4) + 150;
+        u.changed = true;
+        out.push({ json: {
+          kind: 'ai_dm', platform: isPage ? 'facebook' : 'instagram', account_id: accId, ig_user_id: uid, username, mid, text: text.slice(0, 1000),
+          rule_id: String(aiRule.id), rule_name: aiRule.name || '', ai_context: aiContext, persona,
+          history_text: hist.map(e => (e.type === 'dm_in' ? 'Pelanggan: ' : 'Admin: ') + String(e.text).replace(/\s+/g, ' ').slice(0, 300)).join('\n'),
+          watermark: plan.watermark ? watermarkText(settings) : '',
+        } });
+        continue;
+      }
     }
     if (!reply) continue;
     const logRule = rule || { id: '', name: label };

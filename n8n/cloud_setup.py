@@ -87,6 +87,13 @@ COLUMNS = {
     # ledger free trial (anti-farming), satu baris per trial; email/perangkat/IP disimpan sebagai hash
     'trials': {'group_id': 'string', 'user_id': 'string', 'email_key': 'string', 'device': 'string', 'ip_key': 'string',
                'social_ids': 'string', 'plan': 'string', 'started_at': 'date', 'ends_at': 'date', 'status': 'string'},
+    # katalog jualan per grup langganan: dipakai AI semua kanal untuk menjawab stok/harga. image = media_id, image_key = kunci objek R2
+    'products': {'owner_id': 'string', 'sku': 'string', 'name': 'string', 'aliases': 'string', 'description': 'string',
+                 'price': 'number', 'stock': 'number', 'unit': 'string', 'image': 'string', 'image_key': 'string',
+                 'active': 'boolean', 'low_stock': 'number'},
+    # metode pembayaran milik penjual: bank, e-wallet, atau gambar QRIS (image = media_id, image_key = kunci objek R2)
+    'pay_methods': {'owner_id': 'string', 'kind': 'string', 'label': 'string', 'account_no': 'string',
+                    'account_name': 'string', 'image': 'string', 'image_key': 'string', 'note': 'string', 'active': 'boolean'},
     # antrean event webhook Instagram: diputar ulang Scheduler jika eksekusi Engine terputus
     'inbox': {'key': 'string', 'raw': 'string', 'signature': 'string', 'status': 'string', 'tries': 'number',
               'error': 'string'},

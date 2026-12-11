@@ -152,7 +152,7 @@ export default function RuleEditor({ initial, media, mediaError, username, plan,
               />
             </Field>
             {r.match_mode !== 'any' && (
-              <Field label="Keyword" hint="Tekan Enter atau koma untuk menambah.">
+              <Field label="Keyword" hint={r.channel === 'dm' && r.ai_fallback ? 'Tekan Enter atau koma untuk menambah. Boleh kosong (beserta pesan balasan) jika automasi ini hanya untuk balasan AI.' : 'Tekan Enter atau koma untuk menambah.'}>
                 <KeywordInput value={r.keywords} onChange={(v) => set('keywords', v)} />
               </Field>
             )}
@@ -251,19 +251,27 @@ export default function RuleEditor({ initial, media, mediaError, username, plan,
             ) : <p className="hint">Matikan jika tidak perlu pesan susulan.</p>}
           </Section>
 
-          {r.channel === 'comment' && (
-            <Section n={6} title="Balasan AI" right={<Switch checked={r.ai_fallback} disabled={!canAi && !r.ai_fallback} onChange={(v) => set('ai_fallback', v)} />}>
+          {(r.channel === 'comment' || r.channel === 'dm') && (
+            <Section n={r.channel === 'comment' ? 6 : 4} title="Balasan AI" right={<Switch checked={r.ai_fallback} disabled={!canAi && !r.ai_fallback} onChange={(v) => set('ai_fallback', v)} />}>
               {!canAi ? <p className="hint"><span className="badge orange">Kreator+</span> Balasan AI tersedia mulai paket Kreator, atau beli top-up kredit AI. <a href="#/billing">Lihat paket</a></p> : r.ai_fallback ? (
                 <>
-                <Field label="Konteks produk untuk AI" hint="Komentar di post ini yang TIDAK cocok keyword akan dijawab AI di kolom komentar berdasarkan konteks ini.">
-                  <textarea className="input" rows={4} value={r.ai_context} onChange={(e) => set('ai_context', e.target.value)} placeholder="Nama produk, harga, cara order, jadwal, FAQ…" />
+                <Field label={r.channel === 'dm' ? 'Konteks toko untuk AI' : 'Konteks produk untuk AI'}
+                  hint={r.channel === 'dm'
+                    ? 'DM yang TIDAK cocok automasi lain dijawab AI memakai konteks ini, riwayat chat terakhir, dan data Katalog (stok, harga, cara bayar).'
+                    : 'Komentar di post ini yang TIDAK cocok keyword akan dijawab AI di kolom komentar berdasarkan konteks ini dan data Katalog (stok & harga).'}>
+                  <textarea className="input" rows={4} value={r.ai_context} onChange={(e) => set('ai_context', e.target.value)} placeholder="Nama toko, jam buka, ongkir, cara order, FAQ…" />
                 </Field>
-                <label className="check" style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 10 }}>
-                  <input type="checkbox" checked={!!r.ai_reply_all} onChange={(e) => set('ai_reply_all', e.target.checked)} />
-                  <span>Balas semua komentar, termasuk "gamau", candaan, emoji, atau tag teman. Spam dan komentar kasar tetap dilewati.</span>
-                </label>
+                {r.channel === 'comment' && (
+                  <label className="check" style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 10 }}>
+                    <input type="checkbox" checked={!!r.ai_reply_all} onChange={(e) => set('ai_reply_all', e.target.checked)} />
+                    <span>Balas semua komentar, termasuk "gamau", candaan, emoji, atau tag teman. Spam dan komentar kasar tetap dilewati.</span>
+                  </label>
+                )}
+                <p className="hint" style={{ marginTop: 8 }}>Stok dan harga diambil dari menu <a href="#/catalog">Katalog</a>; nomor rekening & QRIS dari menu <a href="#/payments">Pembayaran</a>.</p>
                 </>
-              ) : <p className="hint">Nyalakan supaya pertanyaan lain di post ini dijawab otomatis oleh AI.</p>}
+              ) : <p className="hint">{r.channel === 'dm'
+                ? 'Nyalakan supaya DM lain (mis. "stok kaos hitam ada?") dijawab otomatis oleh AI dari data Katalog.'
+                : 'Nyalakan supaya pertanyaan lain di post ini dijawab otomatis oleh AI.'}</p>}
             </Section>
           )}
           </>}

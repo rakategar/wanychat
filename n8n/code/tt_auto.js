@@ -4,6 +4,7 @@
 // Urutan per komentar: rule "sembunyikan" yang cocok -> sembunyikan; rule balasan yang cocok -> balas publik;
 // tidak cocok & ada rule AI -> balasan AI (node DeepSeek di hilir). Komentar akun sendiri & balasan (anak komentar) dilewati.
 //#include lib_plans.js
+//#include lib_catalog.js
 const helpers = this.helpers;
 const settings = {};
 for (const it of $('Baca Settings').all()) if (it.json.key) settings[it.json.key] = it.json.value ?? '';
@@ -31,6 +32,11 @@ const billingBy = latestBy($('Baca Billing').all().map(i => i.json), 'account_id
 const usageRows = $('Baca Usage').all().map(i => i.json).filter(u => u && u.month === month);
 const usageBy = latestBy(usageRows, 'account_id');
 const creditBy = latestBy($('Baca Kredit').all().map(i => i.json), 'account_id');
+// Katalog & metode bayar per grup: AI menjawab stok/harga dari sini
+const prodBy = {};
+for (const it of $('Baca Produk').all()) if (it.json && it.json.id && it.json.owner_id) (prodBy[String(it.json.owner_id)] = prodBy[String(it.json.owner_id)] || []).push(it.json);
+const payBy = {};
+for (const it of $('Baca Metode Bayar').all()) if (it.json && it.json.id && it.json.owner_id) (payBy[String(it.json.owner_id)] = payBy[String(it.json.owner_id)] || []).push(it.json);
 const everyRule = $('Baca Rules TikTok').all().map(i => i.json).filter(r => r && r.id && r.channel === 'tiktok' && isTrue(r.active));
 // Lapis kedua anti-dobel: komentar yang sudah pernah dibalas/disembunyikan menurut log (static data bisa hilang bila eksekusi gagal)
 const acted = new Set($('Baca Log TikTok').all().map(i => i.json).filter(e => e && e.ref_id).map(e => String(e.account_id) + ':' + String(e.ref_id)));
@@ -238,9 +244,10 @@ for (const { a } of queue) {
       }
       aiCount++;
       const persona = (plan.persona && a.ai_persona) || settings.gemini_persona || '';
-      u.ai_tokens += Math.ceil((persona.length + String(aiRule.ai_context || '').length + text.length + 400) / 4) + 80;
+      const aiContext = withCatalog(aiRule.ai_context, prodBy[gid], payBy[gid], text);
+      u.ai_tokens += Math.ceil((persona.length + aiContext.length + text.length + 400) / 4) + 80;
       out.push({ json: { kind: 'ai', account_id: oid, comment_id: cid, video_id: vid, ig_user_id: who.ig_user_id, username,
-        comment_text: text.slice(0, 500), rule_id: String(aiRule.id), rule_name: aiRule.name || '', ai_context: aiRule.ai_context || '', ai_reply_all: isTrue(aiRule.ai_reply_all), persona } });
+        comment_text: text.slice(0, 500), rule_id: String(aiRule.id), rule_name: aiRule.name || '', ai_context: aiContext, ai_reply_all: isTrue(aiRule.ai_reply_all), persona } });
     }
     // Jumlah komentar baru dicatat setelah semua komentar baru selesai; bila terpotong, video dibaca ulang putaran berikut
     if (done && Number.isFinite(count)) st.videos[vid] = count;
