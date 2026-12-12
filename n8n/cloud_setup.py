@@ -92,7 +92,7 @@ COLUMNS = {
     'wa_accounts': {'phone_number_id': 'string', 'waba_id': 'string', 'display_phone': 'string', 'verified_name': 'string',
                     'access_token': 'string', 'token_error': 'string', 'owner_id': 'string', 'connected_at': 'date',
                     'ai_enabled': 'boolean', 'ai_persona': 'string', 'quality': 'string',
-                    'app_id': 'string', 'app_secret': 'string'},
+                    'app_id': 'string', 'app_secret': 'string', 'pin': 'string'},
     # katalog jualan per grup langganan: dipakai AI semua kanal untuk menjawab stok/harga. image = media_id, image_key = kunci objek R2
     'products': {'owner_id': 'string', 'sku': 'string', 'name': 'string', 'aliases': 'string', 'description': 'string',
                  'price': 'number', 'stock': 'number', 'unit': 'string', 'image': 'string', 'image_key': 'string',
@@ -104,7 +104,7 @@ COLUMNS = {
     'orders': {'order_id': 'string', 'owner_id': 'string', 'channel': 'string', 'account_id': 'string', 'contact_id': 'string',
                'contact_name': 'string', 'items': 'string', 'subtotal': 'number', 'unique_code': 'number', 'total': 'number',
                'status': 'string', 'proof_key': 'string', 'proof_hash': 'string', 'proof_at': 'date', 'note': 'string',
-               'expires_at': 'date', 'paid_at': 'date', 'created_at': 'date'},
+               'expires_at': 'date', 'paid_at': 'date', 'created_at': 'date', 'proof_prev': 'string'},
     # antrean event webhook Instagram: diputar ulang Scheduler jika eksekusi Engine terputus
     'inbox': {'key': 'string', 'raw': 'string', 'signature': 'string', 'status': 'string', 'tries': 'number',
               'error': 'string'},

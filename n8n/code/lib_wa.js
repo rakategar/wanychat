@@ -11,11 +11,16 @@ const WAG = () => 'https://graph.facebook.com/' + waVersion();
 const waSecrets = () => [settings.fb_app_secret, settings.app_secret].filter(Boolean);
 const waReady = () => waSecrets().length > 0;
 const WA_ROW = ['phone_number_id', 'waba_id', 'display_phone', 'verified_name', 'access_token', 'token_error', 'owner_id', 'connected_at',
-  'ai_enabled', 'ai_persona', 'quality', 'app_id', 'app_secret'];
+  'ai_enabled', 'ai_persona', 'quality', 'app_id', 'app_secret', 'pin'];
 const WA_SECRET_RE = /^[a-f0-9]{32}$/;
 // Verify token webhook untuk app Meta milik penjual (turunan verify_token, jadi verify_token asli tidak pernah ditampilkan)
 const waVerifyToken = () => settings.verify_token
   ? 'wany-wa-' + require('crypto').createHmac('sha256', String(settings.verify_token)).update('wanychat-wa-own-app').digest('hex').slice(0, 24) : '';
+// Embedded Signup (popup Facebook, penjual tidak perlu membuka Meta for Developers): butuh app Wanychat + configuration ID
+// Facebook Login for Business varian "WhatsApp Embedded Signup" (setelan wa_config_id)
+const waSignupReady = () => !!(settings.fb_app_id && settings.fb_app_secret && /^\d{5,25}$/.test(String(settings.wa_config_id || '')));
+// PIN verifikasi dua langkah 6 digit untuk mendaftarkan nomor ke Cloud API (disimpan supaya daftar ulang memakai PIN yang sama)
+const waPin = (a) => (/^\d{6}$/.test(String((a && a.pin) || '')) ? String(a.pin) : String(100000 + (require('crypto').randomBytes(4).readUInt32BE(0) % 900000)));
 // appsecret_proof: membuktikan token milik app dengan secret tersebut (Graph menolak bila tidak cocok)
 const waProof = (token, secret) => require('crypto').createHmac('sha256', String(secret)).update(String(token)).digest('hex');
 // Secret yang dipakai untuk memanggil Graph atas nama nomor ini (app sendiri -> secret penjual)

@@ -53,7 +53,8 @@
       "WanyTikTok000001": "lMAXW7RYjo547imP",
       "WanyTikTokAuto01": "BogXCStl1JM4J0JN",
       "WanyPosting00001": "LNn6n0bmw1PwW54b",
-      "WanyFacebook0001": "7jvBw2sHFgBtxYyj"
+      "WanyFacebook0001": "7jvBw2sHFgBtxYyj",
+      "WanyWhatsApp0001": "ieothVstDgZbokJm"
     },
     "tables": {
       "settings": "YMGfBdIgw7eOTcUb",
@@ -77,7 +78,11 @@
       "post_targets": "2NpueH1Mo8jE48Fd",
       "media": "2tnvbXTDfIbID2F9",
       "trials": "oROfMgJR3N9uKINw",
-      "fb_pages": "SuaUk7HAJCan1QYL"
+      "fb_pages": "SuaUk7HAJCan1QYL",
+      "wa_accounts": "ul03pQk35nYdRoHF",
+      "products": "u23XItmJrzCQVu4a",
+      "pay_methods": "qIJUgElUbzj0hi6a",
+      "orders": "PaQ9Zkz6vSdlm4aR"
     },
     "smtp": {
       "id": "toHrI2BzMojBewnm",

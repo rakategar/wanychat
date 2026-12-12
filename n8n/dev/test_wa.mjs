@@ -329,5 +329,42 @@ out = await run('api_route.js', apiFixture({ action: 'wa.status', accounts: [wa(
 check('wa.status app sendiri: langganan dicek ke app penjual + verify token turunan', out[0].response.subscribed === true && out[0].response.own_app === true
   && out[0].response.verify_token === derived && !JSON.stringify(out[0].response).includes(OWN), out[0].response)
 
+
+console.log('wa.signup (Embedded Signup)')
+const BTOKEN = 'EAAB' + 'z'.repeat(60)
+const esSet = [{ key: 'wa_config_id', value: '1234567890' }]
+const esRoutes = Object.assign({}, connectRoutes, { 'GET /oauth/access_token': { statusCode: 200, body: { access_token: BTOKEN, token_type: 'bearer' } } })
+const ES_CODE = 'AQ' + 'c'.repeat(40)
+out = await run('api_route.js', apiFixture({ action: 'wa.signup', payload: { phone_number_id: PN, waba_id: '2000000000001', code: ES_CODE } }), fakeGraph(esRoutes).http)
+check('signup: tanpa wa_config_id ditolak', out[0].response.ok === false && /belum disiapkan/.test(out[0].response.error), out)
+out = await run('api_route.js', apiFixture({ action: 'wa.setup', extraSettings: esSet }), fakeGraph().http)
+check('wa.setup: data popup (app_id, config_id) tanpa secret', out[0].response.signup && out[0].response.signup.config_id === '1234567890' && out[0].response.signup.app_id === '4227'
+  && !JSON.stringify(out[0].response).includes(SECRET), out[0].response)
+api = fakeGraph(esRoutes)
+out = await run('api_route.js', apiFixture({ action: 'wa.signup', payload: { phone_number_id: PN, waba_id: '2000000000001', code: ES_CODE }, extraSettings: esSet }), api.http)
+const ex = api.find('GET', /oauth\/access_token/)[0]
+check('signup: kode ditukar server-ke-server dengan app id + secret', ex && ex.qs.code === ES_CODE && ex.qs.client_id === '4227' && ex.qs.client_secret === SECRET, api.calls)
+check('signup: webhook WABA dilanggan + nomor didaftarkan dengan PIN 6 digit', api.find('POST', /^\/2000000000001\/subscribed_apps$/).length === 1
+  && /^\d{6}$/.test((api.find('POST', new RegExp('^/' + PN + '/register$'))[0] || { body: {} }).body.pin), api.calls)
+check('signup: tersimpan dengan token bisnis + PIN, app Wanychat', out[0].route === 'wa_update' && out[0].wa.access_token === BTOKEN && out[0].wa.app_id === '4227'
+  && out[0].wa.app_secret === '' && /^\d{6}$/.test(out[0].wa.pin) && out[0].wa.owner_id === GID, out[0].wa)
+check('signup: token & PIN tidak dikirim ke browser', !JSON.stringify(out[0].response).includes(BTOKEN) && !JSON.stringify(out[0].response).includes(out[0].wa.pin) && out[0].response.warning === '', out[0].response)
+api = fakeGraph(esRoutes)
+out = await run('api_route.js', apiFixture({ action: 'wa.signup', payload: { phone_number_id: PN, waba_id: '2000000000001', code: ES_CODE }, extraSettings: esSet,
+  accounts: [wa(PN, { pin: '424242' })] }), api.http)
+check('signup ulang: PIN lama dipakai', api.find('POST', new RegExp('^/' + PN + '/register$'))[0].body.pin === '424242' && out[0].wa.pin === '424242', api.calls)
+api = fakeGraph(Object.assign({}, esRoutes, { 'GET /oauth/access_token': { statusCode: 400, body: { error: { message: 'code expired' } } } }))
+out = await run('api_route.js', apiFixture({ action: 'wa.signup', payload: { phone_number_id: PN, waba_id: '2000000000001', code: ES_CODE }, extraSettings: esSet }), api.http)
+check('signup: kode kedaluwarsa -> gagal, tidak berlangganan', out[0].response.ok === false && api.find('POST', /subscribed_apps/).length === 0, out)
+api = fakeGraph(Object.assign({}, esRoutes, { ['POST /' + PN + '/register']: { statusCode: 400, body: { error: { message: 'Two step verification PIN mismatch' } } } }))
+out = await run('api_route.js', apiFixture({ action: 'wa.signup', payload: { phone_number_id: PN, waba_id: '2000000000001', code: ES_CODE }, extraSettings: esSet }), api.http)
+check('signup: daftar nomor gagal -> tetap tersimpan + peringatan', out[0].route === 'wa_update' && /Daftarkan nomor/.test(out[0].response.warning), out[0].response)
+out = await run('api_route.js', apiFixture({ action: 'wa.signup', payload: { phone_number_id: PN, waba_id: '2000000000001', code: ES_CODE }, extraSettings: esSet,
+  found: [wa(PN, { owner_id: 'grup-lain' })] }), fakeGraph(esRoutes).http)
+check('signup: nomor milik grup lain ditolak', out[0].response.ok === false && /akun Wanychat lain/.test(out[0].response.error), out)
+api = fakeGraph()
+out = await run('api_route.js', apiFixture({ action: 'wa.register', accounts: [wa(PN, { pin: '135790' })] }), api.http)
+check('wa.register: daftar ulang memakai PIN tersimpan', api.find('POST', new RegExp('^/' + PN + '/register$'))[0].body.pin === '135790' && out[0].response.ok === true, { out, calls: api.calls })
+
 console.log(failN ? `\n${pass} lulus, ${failN} GAGAL` : `\nOK ${pass} tes`)
 process.exit(failN ? 1 : 0)

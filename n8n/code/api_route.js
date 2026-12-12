@@ -695,7 +695,59 @@ switch (action) {
   case 'wa.setup':
     // Data untuk formulir hubungkan: URL webhook + verify token (mode app Meta milik penjual)
     return reply('direct', { ok: true, ready: waReady(), webhook_url: base ? base + '/webhook/wany-wa' : '', verify_token: waVerifyToken(),
-      wanychat_app_id: String(settings.fb_app_id || '') });
+      wanychat_app_id: String(settings.fb_app_id || ''),
+      // Embedded Signup: popup Facebook memakai app Wanychat (penjual tidak membuka Meta for Developers)
+      signup: waSignupReady() ? { app_id: String(settings.fb_app_id), config_id: String(settings.wa_config_id), version: waVersion() } : null });
+
+  case 'wa.signup': {
+    // Hasil Embedded Signup dari browser: kode OAuth (berlaku 5 menit) + phone_number_id & waba_id dari event WA_EMBEDDED_SIGNUP.
+    // Kode ditukar server-ke-server menjadi token bisnis pelanggan untuk app Wanychat, lalu: cek nomor milik WABA,
+    // langganan webhook WABA, dan daftarkan nomor ke Cloud API (PIN dua langkah dibuat & disimpan Wanychat).
+    if (!waSignupReady()) return fail('Hubungkan otomatis belum disiapkan admin Wanychat. Pakai cara manual.', 503);
+    const pnid = String(p.phone_number_id || '').replace(/\D/g, '');
+    const waba = String(p.waba_id || '').replace(/\D/g, '');
+    const code = String(p.code || '').trim();
+    if (!/^\d{8,25}$/.test(pnid) || !/^\d{8,25}$/.test(waba)) return fail('Data nomor dari Facebook tidak lengkap. Ulangi dan pilih nomor WhatsApp sampai selesai.');
+    if (!/^[\w.#=-]{20,2000}$/.test(code)) return fail('Kode dari Facebook tidak valid. Ulangi hubungkan.');
+    const existing = $('Cari WhatsApp').all().map(i => i.json).filter(a => a && String(a.phone_number_id) === pnid);
+    const ownedElsewhere = existing.find(a => a.owner_id && a.owner_id !== 'unlinked' && a.access_token && String(a.owner_id) !== gid);
+    if (ownedElsewhere) return fail('Nomor ini sudah terhubung ke akun Wanychat lain. Lepas dulu dari akun tersebut.', 409);
+    const already = waRows.find(a => String(a.phone_number_id) === pnid);
+    if (!already && waRows.length >= accountsLimit) return fail('Paket ' + plan.name + ' maksimal ' + accountsLimit + ' nomor WhatsApp. Upgrade di menu Langganan.');
+    const ex = await waCall(helpers, 'GET', '/oauth/access_token', '', { qs: { client_id: String(settings.fb_app_id), client_secret: String(settings.fb_app_secret), code } });
+    const token = ex.ok ? String(ex.body.access_token || '') : '';
+    if (!token) return fail('Kode dari Facebook tidak bisa ditukar (berlaku 5 menit). Ulangi hubungkan. ' + (ex.error ? '(' + ex.error + ')' : ''));
+    const secret = String(settings.fb_app_secret);
+    const call = (method, path, opts) => waCall(helpers, method, path, token, Object.assign({ secret }, opts || {}));
+    const list = await call('GET', '/' + waba + '/phone_numbers', { qs: { fields: 'id', limit: 100 } });
+    if (!list.ok) return fail('Akun WhatsApp Business tidak bisa dibaca: ' + list.error);
+    if (!(list.body.data || []).some(x => String(x.id) === pnid)) return fail('Nomor yang dipilih bukan milik akun WhatsApp Business tersebut. Ulangi hubungkan.');
+    const sub = await call('POST', '/' + waba + '/subscribed_apps');
+    if (!sub.ok) return fail('Gagal berlangganan webhook WhatsApp: ' + sub.error);
+    const pin = waPin(already || existing[0]);
+    const reg = await call('POST', '/' + pnid + '/register', { body: { messaging_product: 'whatsapp', pin } });
+    const info = await call('GET', '/' + pnid, { qs: { fields: 'display_phone_number,verified_name,quality_rating,status' } });
+    const pi = info.ok ? info.body : {};
+    const row = waRow(already || {}, {
+      phone_number_id: pnid, waba_id: waba, access_token: token, token_error: '', owner_id: gid,
+      display_phone: pi.display_phone_number || '', verified_name: pi.verified_name || '', quality: pi.quality_rating || '',
+      connected_at: (already && already.connected_at) || new Date().toISOString(),
+      app_id: String(settings.fb_app_id), app_secret: '', pin,
+    });
+    return reply('wa_update', { ok: true, whatsapp: waPublic(row),
+      warning: reg.ok ? '' : 'Nomor tersambung, tapi pendaftaran ke WhatsApp Cloud API belum berhasil (' + reg.error + '). Buka dasbor WhatsApp lalu klik "Daftarkan nomor".' }, { wa: row });
+  }
+
+  case 'wa.register': {
+    // Daftarkan (ulang) nomor ke Cloud API dengan PIN dua langkah milik Wanychat (nomor Embedded Signup / status belum CONNECTED)
+    if (!wa) return needWa();
+    const pin = waPin(wa);
+    const r = await waApi('POST', '/' + wa.phone_number_id + '/register', { body: { messaging_product: 'whatsapp', pin } });
+    if (!r.ok) return waRespondErr(r);
+    if (String(wa.pin || '') === pin) return reply('direct', { ok: true });
+    const row = waRow(wa, { pin });
+    return reply('wa_update', { ok: true, whatsapp: waPublic(row) }, { wa: row });
+  }
 
   case 'wa.connect': {
     // Tautkan nomor lewat token System User permanen. Dua mode:
@@ -744,7 +796,7 @@ switch (action) {
 
   case 'wa.status': {
     if (!wa) return reply('direct', { ok: true, connected: false, ready: waReady() });
-    const info = await waApi('GET', '/' + wa.phone_number_id, { qs: { fields: 'display_phone_number,verified_name,quality_rating,code_verification_status,name_status,messaging_limit_tier' } });
+    const info = await waApi('GET', '/' + wa.phone_number_id, { qs: { fields: 'display_phone_number,verified_name,quality_rating,code_verification_status,name_status,messaging_limit_tier,status' } });
     const subs = info.ok ? await waApi('GET', '/' + wa.waba_id + '/subscribed_apps') : null;
     const appId = String(wa.app_id || (waOwnSecret(wa) ? '' : settings.fb_app_id) || '');
     const res = { ok: true, connected: true, ready: waReady(), own_app: !!waOwnSecret(wa), verify_token: waOwnSecret(wa) ? waVerifyToken() : '', whatsapp: waPublic(wa), profile: info.ok ? info.body : null,
@@ -945,8 +997,9 @@ switch (action) {
   // ---------- Pesanan dari chat: konfirmasi lunas / tolak bukti / batalkan ----------
   case 'orders.list': {
     const now = Date.now();
+    // Bukti duplikat: hash sama dengan bukti pesanan lain, atau dengan bukti pesanan ini yang pernah ditolak
     const hashes = {};
-    for (const o of orderRows) if (o.proof_hash) hashes[o.proof_hash] = (hashes[o.proof_hash] || 0) + 1;
+    for (const o of orderRows) for (const h of new Set([o.proof_hash].concat(proofPrev(o)).filter(Boolean))) hashes[h] = (hashes[h] || 0) + 1;
     const accName = (o) => {
       if (o.channel === 'whatsapp') { const w = waRows.find(x => String(x.phone_number_id) === String(o.account_id)); return w ? w.display_phone || w.verified_name || '' : ''; }
       if (o.channel === 'facebook') { const f = fbRows.find(x => String(x.page_id) === String(o.account_id)); return f ? f.name || '' : ''; }
@@ -957,7 +1010,7 @@ switch (action) {
       items: orderItems(o), subtotal: Number(o.subtotal) || 0, unique_code: Number(o.unique_code) || 0, total: Number(o.total) || 0,
       status: orderStatus(o, now), note: o.note || '', created_at: o.created_at || o.createdAt || '', expires_at: o.expires_at || '', paid_at: o.paid_at || '',
       proof_at: o.proof_at || '', proof_url: o.proof_key && s3CanWrite() ? s3PresignGet(o.proof_key, 3600) : '',
-      proof_duplicate: !!(o.proof_hash && hashes[o.proof_hash] > 1),
+      proof_duplicate: !!(o.proof_hash && (hashes[o.proof_hash] > 1 || proofPrev(o).includes(o.proof_hash))),
     })) });
   }
 
@@ -989,7 +1042,9 @@ switch (action) {
     } else if (action === 'orders.reject') {
       if (o.status !== 'menunggu_verifikasi') return fail('Hanya bukti yang sedang menunggu dicek yang bisa ditolak.', 409);
       // Kembali menunggu pembayaran dengan batas waktu baru supaya pelanggan bisa mengirim bukti yang benar
-      row = orderRow(Object.assign({}, o, { status: 'menunggu_bayar', note,
+      // Bukti lama dilepas dari pesanan (hash-nya disimpan di proof_prev untuk deteksi duplikat)
+      row = orderRow(Object.assign({}, o, { status: 'menunggu_bayar', note, proof_key: '', proof_hash: '', proof_at: null,
+        proof_prev: proofPrev(o).concat(o.proof_hash ? [o.proof_hash] : []).slice(-10).join(','),
         expires_at: new Date(Date.now() + orderHours(settings) * 3600000).toISOString() }));
       msg = 'Maaf kak, bukti pembayaran pesanan #' + o.order_id + ' belum bisa kami terima' + (note ? ': ' + note : '.') +
         ' Total yang perlu dibayar ' + catRp(o.total) + '. Silakan kirim ulang bukti transfer yang benar di chat ini ya.';

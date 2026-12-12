@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Page } from '../App'
 import { api, emptyRule, switchAccount, type Billing, type Rule, type SocialAccount, type WhatsAppNumber } from '../api'
 import { Confirm, Empty, Field, Loader, Segmented, Spinner, Switch, timeAgo, useToast } from '../components/ui'
@@ -13,7 +13,7 @@ interface Status {
   connected: boolean
   ready: boolean
   whatsapp?: WhatsAppNumber
-  profile: { display_phone_number?: string; verified_name?: string; quality_rating?: string; name_status?: string; messaging_limit_tier?: string; code_verification_status?: string } | null
+  profile: { display_phone_number?: string; verified_name?: string; quality_rating?: string; name_status?: string; messaging_limit_tier?: string; code_verification_status?: string; status?: string } | null
   error: string
   subscribed: boolean | null
   active: boolean
@@ -54,8 +54,14 @@ function Dashboard({ wa, billing, go, reload }: { wa: WhatsAppNumber; billing: B
     setBusy(true)
     try { await api('wa.subscribe'); toast('Webhook WhatsApp aktif.'); setSt((s) => s && { ...s, subscribed: true }) } catch (e) { toast((e as Error).message, 'error') } finally { setBusy(false) }
   }
+  const register = async () => {
+    setBusy(true)
+    try { await api('wa.register'); toast('Nomor terdaftar di WhatsApp Cloud API.'); setSt((s) => s && { ...s, profile: s.profile && { ...s.profile, status: 'CONNECTED' } }) } catch (e) { toast((e as Error).message, 'error') } finally { setBusy(false) }
+  }
   const w = st?.whatsapp || wa
   const broken = !!(st?.error || w.token_error)
+  // Nomor hasil Embedded Signup harus didaftarkan ke Cloud API (status CONNECTED) sebelum bisa mengirim/menerima pesan
+  const unregistered = !!st?.profile?.status && !['CONNECTED', 'FLAGGED', 'RESTRICTED'].includes(st.profile.status)
   const q = QUALITY[st?.profile?.quality_rating || w.quality || '']
 
   return (
@@ -80,6 +86,7 @@ function Dashboard({ wa, billing, go, reload }: { wa: WhatsAppNumber; billing: B
           <div className="stack" style={{ gap: 6, alignItems: 'flex-end' }}>
             {!st ? <Spinner />
               : broken ? <><span className="badge orange">Perlu dihubungkan ulang</span><a className="btn sm wa-btn" href="#/whatsapp">Perbarui token</a></>
+              : unregistered ? <><span className="badge orange">Nomor belum terdaftar</span><button className="btn sm" onClick={register} disabled={busy}>{busy ? <Spinner /> : 'Daftarkan nomor'}</button></>
               : st.subscribed === false ? <><span className="badge orange">Webhook belum aktif</span><button className="btn sm" onClick={subscribe} disabled={busy}>{busy ? <Spinner /> : 'Aktifkan'}</button></>
               : <span className="badge green">● Terhubung</span>}
             {w.connected_at && <span className="small muted">Terhubung {timeAgo(w.connected_at)}</span>}
@@ -116,7 +123,8 @@ function Dashboard({ wa, billing, go, reload }: { wa: WhatsAppNumber; billing: B
           <h2 className="card-title" style={{ margin: 0 }}>Aturan WhatsApp yang perlu diketahui</h2>
           <ul className="small" style={{ margin: 0, paddingLeft: 18, lineHeight: 1.7 }}>
             <li>Bot hanya membalas dalam <b>24 jam</b> setelah pelanggan mengirim pesan (jendela layanan WhatsApp). Pesan di luar jendela butuh template yang disetujui Meta, belum didukung.</li>
-            <li>Foto (mis. bukti transfer) dicatat di Aktivitas dan tidak dijawab bot. Pembayaran selalu dicek manual oleh kamu.</li>
+            <li>Foto dari pelanggan yang punya pesanan belum lunas dianggap bukti bayar dan masuk ke menu <a href="#/orders">Pesanan</a>. Bot tidak pernah menyatakan lunas: pembayaran selalu kamu cek manual.</li>
+            <li>Biaya: percakapan yang dimulai pelanggan gratis. Untuk pesan template (di luar 24 jam) Meta meminta metode pembayaran di WhatsApp Manager.</li>
             <li>Kalau pelanggan menanyakan cara bayar, AI menyebut rekening dari menu <a href="#/payments">Pembayaran</a> dan mengirim gambar QRIS bila ada.</li>
           </ul>
         </section>
@@ -323,7 +331,96 @@ function WaRuleEditor({ initial, billing, onCancel, onSaved }: { initial: Rule; 
 }
 
 // ---------- Hubungkan nomor (token System User dari Meta Business Suite) ----------
-interface Setup { ready: boolean; webhook_url: string; verify_token: string; wanychat_app_id: string }
+interface Setup { ready: boolean; webhook_url: string; verify_token: string; wanychat_app_id: string; signup: { app_id: string; config_id: string; version: string } | null }
+
+// ---------- Embedded Signup: popup Facebook resmi (penjual memilih / membuat akun WhatsApp Business & nomor tanpa Meta for Developers) ----------
+interface FbSdk {
+  init: (o: Record<string, unknown>) => void
+  login: (cb: (r: { authResponse?: { code?: string } | null; status?: string }) => void, o: Record<string, unknown>) => void
+}
+declare global { interface Window { FB?: FbSdk; fbAsyncInit?: () => void } }
+let sdkPromise: Promise<FbSdk> | null = null
+function loadFbSdk(appId: string, version: string): Promise<FbSdk> {
+  if (sdkPromise) return sdkPromise
+  sdkPromise = new Promise<FbSdk>((resolve, reject) => {
+    window.fbAsyncInit = () => {
+      window.FB!.init({ appId, autoLogAppEvents: false, xfbml: false, version })
+      resolve(window.FB!)
+    }
+    const el = document.createElement('script')
+    el.src = 'https://connect.facebook.net/en_US/sdk.js'
+    el.async = true
+    el.crossOrigin = 'anonymous'
+    el.onerror = () => { sdkPromise = null; reject(new Error('SDK Facebook gagal dimuat. Matikan pemblokir iklan lalu coba lagi.')) }
+    document.body.appendChild(el)
+  })
+  return sdkPromise
+}
+type Session = { phone_number_id?: string; waba_id?: string }
+
+function WaSignup({ setup, disabled, onDone }: { setup: NonNullable<Setup['signup']>; disabled: boolean; onDone: (n: WhatsAppNumber) => void }) {
+  const toast = useToast()
+  const [fb, setFb] = useState<FbSdk | null>(null)
+  const [busy, setBusy] = useState(false)
+  const session = useRef<Session | null>(null)
+  const code = useRef('')
+  const sent = useRef(false)
+  useEffect(() => { loadFbSdk(setup.app_id, setup.version).then(setFb).catch((e) => toast(e.message, 'error')) }, [setup.app_id, setup.version, toast])
+
+  const finish = useCallback(async () => {
+    if (sent.current || !code.current || !session.current?.phone_number_id || !session.current?.waba_id) return
+    sent.current = true
+    try {
+      const r = await api<{ whatsapp: WhatsAppNumber; warning?: string }>('wa.signup', { code: code.current, ...session.current })
+      if (r.warning) toast(r.warning, 'error')
+      else toast('WhatsApp ' + (r.whatsapp.display_phone || '') + ' terhubung.')
+      onDone(r.whatsapp)
+    } catch (e) { toast((e as Error).message, 'error'); setBusy(false) }
+  }, [onDone, toast])
+
+  // Data sesi (nomor & WABA terpilih) dikirim popup Facebook lewat postMessage
+  useEffect(() => {
+    const onMsg = (ev: MessageEvent) => {
+      let host = ''
+      try { host = new URL(ev.origin).hostname } catch { return }
+      if (host !== 'facebook.com' && !host.endsWith('.facebook.com')) return
+      let d: { type?: string; event?: string; data?: Record<string, string> }
+      try { d = typeof ev.data === 'string' ? JSON.parse(ev.data) : ev.data } catch { return }
+      if (!d || d.type !== 'WA_EMBEDDED_SIGNUP') return
+      if (d.event === 'FINISH' || d.event === 'FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING') {
+        session.current = { phone_number_id: d.data?.phone_number_id, waba_id: d.data?.waba_id }
+        finish()
+      } else if (d.event === 'CANCEL') {
+        setBusy(false)
+        toast('Pendaftaran WhatsApp dibatalkan' + (d.data?.current_step ? ' di langkah ' + d.data.current_step.toLowerCase().replace(/_/g, ' ') : '') + '.', 'error')
+      } else if (d.event === 'ERROR') {
+        setBusy(false)
+        toast('Facebook: ' + (d.data?.error_message || 'pendaftaran gagal'), 'error')
+      }
+    }
+    window.addEventListener('message', onMsg)
+    return () => window.removeEventListener('message', onMsg)
+  }, [finish, toast])
+
+  // FB.login dipanggil langsung dari klik supaya popup tidak diblokir browser
+  const start = () => {
+    if (!fb) return
+    session.current = null; code.current = ''; sent.current = false
+    setBusy(true)
+    fb.login((r) => {
+      if (!r.authResponse?.code) { setBusy(false); if (!session.current) toast('Popup Facebook ditutup sebelum selesai.', 'error'); return }
+      code.current = r.authResponse.code
+      if (session.current) finish()
+      else setTimeout(() => { if (!sent.current) { setBusy(false); toast('Facebook tidak mengirim data nomor. Ulangi dan pilih nomor WhatsApp sampai langkah terakhir.', 'error') } }, 4000)
+    }, { config_id: setup.config_id, response_type: 'code', override_default_response_type: true, extras: { setup: {} } })
+  }
+
+  return (
+    <button className="btn wa-btn" style={{ alignSelf: 'flex-start' }} disabled={disabled || busy || !fb} onClick={start}>
+      {busy || !fb ? <Spinner /> : <ChannelLogo type="whatsapp" size={20} />} Hubungkan dengan Facebook
+    </button>
+  )
+}
 type Mode = 'own' | 'wanychat'
 
 function Copy({ value }: { value: string }) {
@@ -339,14 +436,64 @@ function Copy({ value }: { value: string }) {
 export function WhatsAppConnect({ accounts, billing }: { accounts: SocialAccount[]; billing: Billing | null }) {
   const toast = useToast()
   const [setup, setSetup] = useState<Setup | null>(null)
+  const [manual, setManual] = useState(false)
+  const numbers = accounts.filter((a) => a.type === 'whatsapp')
+  const limit = billing?.accounts_limit || 1
+  const full = numbers.length >= limit
+  useEffect(() => {
+    api<Setup>('wa.setup').then((s) => { setSetup(s); if (!s.signup) setManual(true) }).catch((e) => toast(e.message, 'error'))
+  }, [toast])
+  const done = (n: WhatsAppNumber) => { switchAccount({ type: 'whatsapp', id: n.phone_number_id }) }
+  return (
+    <>
+      <div className="page-head">
+        <div>
+          <h1 className="row" style={{ gap: 10 }}><ChannelLogo type="whatsapp" size={28} /> Hubungkan WhatsApp Business</h1>
+          <p>Memakai WhatsApp Business Platform resmi dari Meta. Pelanggan chat ke nomor tokomu, Wanychat yang membalas.</p>
+        </div>
+      </div>
+      {!setup ? <Loader /> : (
+        <div className="stack" style={{ gap: 20 }}>
+          {setup.signup && (
+            <section className="card stack">
+              <h2 className="card-title" style={{ margin: 0 }}>Hubungkan dalam 2 menit</h2>
+              <ol className="small" style={{ margin: 0, paddingLeft: 18, lineHeight: 1.8 }}>
+                <li>Klik tombol di bawah, lalu masuk dengan akun Facebook pemilik bisnis.</li>
+                <li>Pilih atau buat <b>portofolio bisnis</b> dan <b>akun WhatsApp Business</b>.</li>
+                <li>Masukkan <b>nomor HP toko</b> dan nama tampilan, lalu ketik kode verifikasi yang dikirim lewat SMS/telepon.</li>
+                <li>Klik <b>Selesai</b>. Wanychat otomatis mengaktifkan webhook dan mendaftarkan nomormu.</li>
+              </ol>
+              <div className="callout" style={{ margin: 0 }}>
+                <b>Penting:</b> nomor yang dipakai tidak bisa sekaligus dipakai di aplikasi WhatsApp/WA Business di HP.
+                Kalau nomor itu masih aktif di aplikasi, hapus dulu akun WhatsApp-nya di HP (Setelan → Akun → Hapus akun), atau pakai nomor baru.
+              </div>
+              <WaSignup setup={setup.signup} disabled={full} onDone={done} />
+              <p className="hint" style={{ margin: 0 }}>
+                {full ? <>Paket {billing?.plan.name} maksimal {limit} nomor WhatsApp. <a href="#/billing">Naikkan paket</a> atau lepas nomor lain.</>
+                  : <>Paket {billing?.plan.name}: {limit} nomor WhatsApp ({numbers.length} terpakai). Percakapan yang dimulai pelanggan gratis dari Meta.</>}
+              </p>
+            </section>
+          )}
+          {setup.signup && (
+            <button className="btn ghost sm" style={{ alignSelf: 'flex-start' }} onClick={() => setManual(!manual)}>
+              {manual ? 'Sembunyikan cara manual' : 'Sudah punya app Meta sendiri? Hubungkan manual'}
+            </button>
+          )}
+          {manual && <WaManual setup={setup} accounts={accounts} billing={billing} />}
+        </div>
+      )}
+    </>
+  )
+}
+
+// Cara manual (developer): token System User + Phone number ID + WABA ID (app Meta sendiri, atau app Wanychat untuk bisnis pemilik app)
+function WaManual({ setup, accounts, billing }: { setup: Setup; accounts: SocialAccount[]; billing: Billing | null }) {
+  const toast = useToast()
   const [mode, setMode] = useState<Mode>('own')
   const [f, setF] = useState({ phone_number_id: '', waba_id: '', access_token: '', app_secret: '' })
   const [busy, setBusy] = useState(false)
   const numbers = accounts.filter((a) => a.type === 'whatsapp')
   const limit = billing?.accounts_limit || 1
-  useEffect(() => {
-    api<Setup>('wa.setup').then(setSetup).catch((e) => toast(e.message, 'error'))
-  }, [toast])
   const own = mode === 'own'
   const ready = !!f.phone_number_id && !!f.waba_id && !!f.access_token && (!own || /^[a-f0-9]{32}$/i.test(f.app_secret.trim()))
   const connect = async () => {
@@ -357,15 +504,9 @@ export function WhatsAppConnect({ accounts, billing }: { accounts: SocialAccount
       await switchAccount({ type: 'whatsapp', id: r.whatsapp.phone_number_id })
     } catch (e) { toast((e as Error).message, 'error'); setBusy(false) }
   }
-  const webhook = setup?.webhook_url || window.location.origin + '/webhook/wany-wa'
+  const webhook = setup.webhook_url || window.location.origin + '/webhook/wany-wa'
   return (
     <>
-      <div className="page-head">
-        <div>
-          <h1 className="row" style={{ gap: 10 }}><ChannelLogo type="whatsapp" size={28} /> Hubungkan WhatsApp Business</h1>
-          <p>Memakai WhatsApp Business Platform (Cloud API) resmi dari Meta. Nomor yang dipakai tidak bisa sekaligus dipakai di aplikasi WhatsApp biasa.</p>
-        </div>
-      </div>
       <div className="grid two" style={{ alignItems: 'start' }}>
         <section className="card stack">
           <h2 className="card-title" style={{ margin: 0 }}>Data nomor</h2>
@@ -375,7 +516,7 @@ export function WhatsAppConnect({ accounts, billing }: { accounts: SocialAccount
           ]} />
           <p className="hint" style={{ margin: 0 }}>{own
             ? 'Untuk penjual: kamu membuat app di Meta for Developers, lalu webhook app itu diarahkan ke Wanychat.'
-            : setup && !setup.ready ? 'Mode ini belum disiapkan admin Wanychat. Pakai "App Meta sendiri".'
+            : !setup.ready ? 'Mode ini belum disiapkan admin Wanychat. Pakai "App Meta sendiri".'
             : 'Hanya untuk nomor di bisnis yang punya akses ke app Wanychat (token System User dibuat untuk app Wanychat).'}</p>
           <Field label="Phone number ID" hint="Meta for Developers → app → WhatsApp → API Setup.">
             <input className="input" inputMode="numeric" value={f.phone_number_id} onChange={(e) => setF({ ...f, phone_number_id: e.target.value.trim() })} placeholder="1060000000000001" />
@@ -392,7 +533,7 @@ export function WhatsAppConnect({ accounts, billing }: { accounts: SocialAccount
             </Field>
           )}
           <div className="row">
-            <button className="btn wa-btn" disabled={busy || !ready || (!own && setup?.ready === false)} onClick={connect}>
+            <button className="btn wa-btn" disabled={busy || !ready || (!own && !setup.ready)} onClick={connect}>
               {busy ? <Spinner /> : <><ChannelLogo type="whatsapp" size={20} /> Hubungkan nomor</>}
             </button>
           </div>
@@ -408,7 +549,7 @@ export function WhatsAppConnect({ accounts, billing }: { accounts: SocialAccount
               <li><b>WhatsApp → Configuration → Webhook → Edit</b>: isi Callback URL dan Verify token di bawah, klik <b>Verify and save</b>, lalu di <b>Webhook fields</b> aktifkan <code>messages</code>.
                 <div className="stack" style={{ gap: 4, margin: '6px 0' }}>
                   <span className="small muted">Callback URL</span><Copy value={webhook} />
-                  <span className="small muted">Verify token</span><Copy value={setup?.verify_token || ''} />
+                  <span className="small muted">Verify token</span><Copy value={setup.verify_token || ''} />
                 </div>
               </li>
               <li>Di <b>Meta Business Suite → Pengaturan bisnis → Pengguna sistem</b>, buat System User (Admin), tambahkan aset app ini dan akun WhatsApp (kontrol penuh), lalu <b>Buat token</b> untuk app ini dengan izin <code>whatsapp_business_messaging</code> + <code>whatsapp_business_management</code>, masa berlaku <b>Tidak pernah</b>.</li>
@@ -418,7 +559,7 @@ export function WhatsAppConnect({ accounts, billing }: { accounts: SocialAccount
           ) : (
             <ol className="small" style={{ margin: 0, paddingLeft: 18, lineHeight: 1.7 }}>
               <li>Buka <b>Meta Business Suite → Pengaturan bisnis → Akun WhatsApp</b>, pastikan nomor terdaftar dan nama tampilan disetujui.</li>
-              <li>Di <b>Pengguna sistem</b>, buat System User (Admin), tambahkan aset akun WhatsApp dan app Wanychat{setup?.wanychat_app_id ? ` (${setup.wanychat_app_id})` : ''}, lalu <b>Buat token</b> untuk app Wanychat dengan izin <code>whatsapp_business_messaging</code> + <code>whatsapp_business_management</code>, masa berlaku <b>Tidak pernah</b>.</li>
+              <li>Di <b>Pengguna sistem</b>, buat System User (Admin), tambahkan aset akun WhatsApp dan app Wanychat{setup.wanychat_app_id ? ` (${setup.wanychat_app_id})` : ''}, lalu <b>Buat token</b> untuk app Wanychat dengan izin <code>whatsapp_business_messaging</code> + <code>whatsapp_business_management</code>, masa berlaku <b>Tidak pernah</b>.</li>
               <li>Salin Phone number ID dan WABA ID dari <b>WhatsApp → API Setup</b>, lalu tempel di formulir ini. Webhook didaftarkan otomatis ke <code style={{ wordBreak: 'break-all' }}>{webhook}</code>.</li>
             </ol>
           )}

@@ -102,7 +102,7 @@ SESSION_COLS = {"token": "string", "user_id": "string", "ig_user_id": "string", 
 WA_COLS = {"phone_number_id": "string", "waba_id": "string", "display_phone": "string", "verified_name": "string",
            "access_token": "string", "token_error": "string", "owner_id": "string", "connected_at": "dateTime",
            "ai_enabled": "boolean", "ai_persona": "string", "quality": "string",
-           "app_id": "string", "app_secret": "string"}  # app Meta milik penjual (kosong = app Wanychat)
+           "app_id": "string", "app_secret": "string", "pin": "string"}  # app Meta milik penjual (kosong = app Wanychat)
 PRODUCT_COLS = {"owner_id": "string", "sku": "string", "name": "string", "aliases": "string", "description": "string",
                 "price": "number", "stock": "number", "unit": "string", "image": "string", "image_key": "string",
                 "active": "boolean", "low_stock": "number"}
@@ -111,7 +111,7 @@ PAYM_COLS = {"owner_id": "string", "kind": "string", "label": "string", "account
 ORDER_COLS = {"order_id": "string", "owner_id": "string", "channel": "string", "account_id": "string", "contact_id": "string",
               "contact_name": "string", "items": "string", "subtotal": "number", "unique_code": "number", "total": "number",
               "status": "string", "proof_key": "string", "proof_hash": "string", "proof_at": "dateTime", "note": "string",
-              "expires_at": "dateTime", "paid_at": "dateTime", "created_at": "dateTime"}
+              "expires_at": "dateTime", "paid_at": "dateTime", "created_at": "dateTime", "proof_prev": "string"}
 # Pesanan terbuka (menahan stok / menunggu bukti); yang kedaluwarsa ditutup Scheduler
 OPEN_ORDERS = [("status", "eq", "menunggu_bayar"), ("status", "eq", "menunggu_verifikasi")]
 MONTH = "={{ $now.setZone('Asia/Jakarta').toFormat('yyyy-MM') }}"

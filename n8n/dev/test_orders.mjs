@@ -292,6 +292,10 @@ api = fakeHttp()
 out = await run('api_route.js', apiFixture({ action: 'orders.reject', payload: { order_id: 'W2', note: 'nominal kurang' }, orders: [proofed('W2')] }), api.http)
 check('reject: kembali menunggu_bayar, batas bayar baru, alasan ke pelanggan, stok tidak berubah', out[0].order.status === 'menunggu_bayar' && Date.parse(out[0].order.expires_at) > Date.now() + 23 * 3600000
   && out[0].stock.length === 0 && api.sends().some((c) => /nominal kurang/.test(c.body.text.body)), out[0])
+check('reject: bukti lama dilepas, hash disimpan di proof_prev', out[0].order.proof_hash === '' && out[0].order.proof_key === '' && out[0].order.proof_prev === 'h1', out[0].order)
+out = await run('api_route.js', apiFixture({ action: 'orders.list', orders: [proofed('W2', { proof_hash: 'h9', proof_prev: 'h1,h9' }), proofed('W3', { proof_hash: 'h5' })] }), fakeHttp().http)
+check('orders.list: foto yang sama dengan bukti yang pernah ditolak = duplikat', out[0].response.orders.find((o) => o.order_id === 'W2').proof_duplicate === true
+  && out[0].response.orders.find((o) => o.order_id === 'W3').proof_duplicate === false, out[0].response.orders)
 out = await run('api_route.js', apiFixture({ action: 'orders.reject', payload: { order_id: 'W1' }, orders: [order('W1')] }), fakeHttp().http)
 check('reject: hanya untuk bukti yang menunggu dicek', out[0].response.ok === false, out[0])
 api = fakeHttp()

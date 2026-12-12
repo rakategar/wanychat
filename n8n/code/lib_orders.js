@@ -187,10 +187,12 @@ const proofRetry = (err) => /5 MB|JPEG|kosong/.test(String(err)) ? 'Maaf kak, ga
 
 // Kolom wany_orders (urutan = cloud_setup / build.py)
 const ORDER_FIELDS = ['order_id', 'owner_id', 'channel', 'account_id', 'contact_id', 'contact_name', 'items', 'subtotal', 'unique_code', 'total',
-  'status', 'proof_key', 'proof_hash', 'proof_at', 'note', 'expires_at', 'paid_at', 'created_at'];
+  'status', 'proof_key', 'proof_hash', 'proof_at', 'note', 'expires_at', 'paid_at', 'created_at', 'proof_prev'];
 const ORDER_DATES = ['proof_at', 'expires_at', 'paid_at', 'created_at'];
 const orderRow = (o) => Object.fromEntries(ORDER_FIELDS.map(k => [k, o[k] === undefined || o[k] === '' ? (ORDER_DATES.includes(k) ? null : '') : o[k]]));
 // Bukti bayar diterima: status menunggu verifikasi + data bukti (baris utuh supaya upsert tidak mengosongkan kolom lain)
+// Hash bukti yang pernah ditolak (dipisah koma, maks 10) supaya foto yang sama dikirim ulang tetap ditandai duplikat
+const proofPrev = (o) => String((o && o.proof_prev) || '').split(',').filter(Boolean);
 const withProof = (o, st) => orderRow(Object.assign({}, o, { status: 'menunggu_verifikasi', proof_key: st.key, proof_hash: st.hash, proof_at: new Date().toISOString() }));
 
 // Pecah teks panjang per paragraf (batas Instagram 1000 karakter per pesan)

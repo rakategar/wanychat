@@ -216,6 +216,8 @@ const EDITABLE = {
   fb_app_secret: { secret: true, ok: (v) => /^[a-f0-9]{32}$/i.test(v) },
   fb_config_id: { ok: (v) => v === '' || /^\d{5,25}$/.test(v) },
   fb_graph_version: { ok: (v) => v === '' || /^v\d{1,2}\.\d$/.test(v) },
+  // WhatsApp Embedded Signup: configuration ID Facebook Login for Business (varian WhatsApp Embedded Signup)
+  wa_config_id: { ok: (v) => v === '' || /^\d{5,25}$/.test(v) },
   wa_graph_version: { ok: (v) => v === '' || /^v\d{1,2}\.\d$/.test(v) },
   order_expiry_hours: { ok: (v) => v === '' || NUM(1, 168)(v) },
   tiktok_app_id: { ok: (v) => v === '' || /^\d{6,25}$/.test(v) },
