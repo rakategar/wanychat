@@ -5,6 +5,11 @@ import { L, setLang, useLang } from '../i18n'
 // Header & footer halaman publik (landing, kontak). Tanpa panggilan API.
 export const COMPANY = 'PT Remotin Cloud Infrastructure'
 export const CONTACT_EMAIL = 'contact@remot.in'
+// Alamat kantor sesuai NIB 0411260092248 (dipakai juga untuk verifikasi bisnis Meta, harus identik)
+export const ADDRESS_LINES = ['Perumahan Griya Lestari Indah 3 No.19', 'Desa/Kelurahan Sumurgung, Kec. Palang', 'Kab. Tuban, Provinsi Jawa Timur 62319']
+export const ADDRESS = ADDRESS_LINES.join(', ')
+export const MAPS_QUERY = 'Perumahan Griya Lestari Indah 3, Sumurgung, Palang, Tuban, Jawa Timur 62319'
+export const MAPS_URL = 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(MAPS_QUERY)
 export const IG_URL = 'https://www.instagram.com/remot.in/'
 export const WEB_URL = 'https://remot.in'
 
@@ -117,6 +122,7 @@ export function SiteFooter({ signedIn = false }: { signedIn?: boolean }) {
             <div className="wm-lock"><img src="/brand/logo-icon.png" alt="" width={64} height={64} /><span>Wanychat</span></div>
             <p className="copy">
               © {new Date().getFullYear()} {COMPANY}. {L('Wanychat adalah produk', 'Wanychat is a product of')} <a href={WEB_URL} target="_blank" rel="noopener">remot.in</a>.
+              <br /><a href={MAPS_URL} target="_blank" rel="noopener noreferrer">{ADDRESS}</a>
               <br />{L('Tidak berafiliasi dengan Instagram, Facebook, Meta, TikTok, atau ManyChat.', 'Not affiliated with Instagram, Facebook, Meta, TikTok, or ManyChat.')}
             </p>
           </div>

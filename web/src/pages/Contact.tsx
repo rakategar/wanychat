@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { authApi } from '../api'
 import { Field, Spinner } from '../components/ui'
-import { CONTACT_EMAIL, IG_URL, SiteFooter, SiteNav, WEB_URL } from '../components/Site'
+import { ADDRESS_LINES, COMPANY, CONTACT_EMAIL, IG_URL, MAPS_QUERY, MAPS_URL, SiteFooter, SiteNav, WEB_URL } from '../components/Site'
 import { Icon } from '../components/Icon'
 import './landing.css'
 
@@ -84,6 +84,13 @@ export default function Contact({ signedIn }: { signedIn: boolean }) {
               <span className="ic" style={{ background: 'var(--lilac)' }} aria-hidden><Icon name="globe" size={20} /></span>
               <span><b>Website</b><small>remot.in</small></span>
             </a>
+            <section className="contact-office" aria-label="Alamat kantor">
+              <b>{COMPANY}</b>
+              <address>{ADDRESS_LINES.map((l) => <span key={l}>{l}</span>)}</address>
+              <iframe title="Peta lokasi kantor" loading="lazy" referrerPolicy="no-referrer-when-downgrade"
+                src={'https://www.google.com/maps?output=embed&z=15&q=' + encodeURIComponent(MAPS_QUERY)} />
+              <a className="pill line" href={MAPS_URL} target="_blank" rel="noopener noreferrer">Buka di Google Maps</a>
+            </section>
           </aside>
         </div>
       </main>

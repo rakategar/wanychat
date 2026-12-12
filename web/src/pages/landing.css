@@ -444,6 +444,10 @@ main:has(> .faq-sec:last-child) + .lp-footer { padding-top: 0; }
 .contact-way .ic { width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; flex: none; }
 .contact-way > span:last-child { display: flex; flex-direction: column; }
 .contact-way small { color: var(--ink-70); font-size: 13px; }
+.contact-office { padding: 18px; border-radius: 18px; background: #fff; display: flex; flex-direction: column; gap: 10px; }
+.contact-office address { font-style: normal; color: var(--ink-70); font-size: 14px; line-height: 1.55; display: flex; flex-direction: column; }
+.contact-office iframe { width: 100%; height: 220px; border: 0; border-radius: 12px; background: var(--cream); }
+.contact-office .pill { align-self: flex-start; }
 .contact-done { text-align: center; padding: 28px 8px; }
 .contact-done h2 { font-family: var(--display); font-weight: 800; letter-spacing: -0.02em; font-size: 38px; margin: 16px 0 4px; }
 .contact-done .done-art { display: block; width: max-content; margin: 0 auto 4px; }
