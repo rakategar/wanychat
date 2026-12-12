@@ -3,6 +3,7 @@
 //#include lib_plans.js
 //#include lib_user.js
 //#include lib_trial.js
+//#include lib_catalog.js
 const helpers = this.helpers;
 const req = $('Webhook API').first().json;
 const body = req.body || {};
@@ -15,6 +16,9 @@ const G = 'https://graph.instagram.com/' + (settings.graph_version || 'v23.0');
 const base = String(settings.public_url || '').replace(/\/$/, '');
 //#include lib_tiktok.js
 //#include lib_fb.js
+//#include lib_wa.js
+//#include lib_s3.js
+//#include lib_orders.js
 
 const session = $('Cari Sesi').first().json;
 const sessionValid = !!(session && session.token && session.user_id && (!session.expires_at || new Date(session.expires_at) > new Date()));
@@ -34,6 +38,8 @@ const ttRows = user ? $('Baca TikTok Grup').all().map(i => i.json).filter(a => a
 const tt = ttRows.find(a => String(a.open_id) === String(session.tt_open_id)) || ttRows[0] || null;
 const fbRows = user ? $('Baca Halaman FB Grup').all().map(i => i.json).filter(a => a && a.page_id && a.access_token && String(a.owner_id) === gid) : [];
 const fb = fbRows.find(a => String(a.page_id) === String(session.fb_page_id)) || fbRows[0] || null;
+const waRows = user ? $('Baca WhatsApp Grup').all().map(i => i.json).filter(a => a && a.phone_number_id && a.access_token && String(a.owner_id) === gid) : [];
+const wa = waRows.find(a => String(a.phone_number_id) === String(session.wa_phone_id)) || waRows[0] || null;
 
 const plans = loadPlans(settings);
 const month = monthKey();
@@ -51,10 +57,19 @@ const ruleRows = $('Baca Rules Akun').all().map(i => i.json).filter(r => r && r.
 const myRules = ruleRows.filter(r => acc && String(r.account_id) === String(acc.ig_user_id) && r.channel !== 'tiktok');
 const ttRules = ruleRows.filter(r => tt && String(r.account_id) === String(tt.open_id) && r.channel === 'tiktok');
 const fbRules = ruleRows.filter(r => fb && String(r.account_id) === String(fb.page_id) && r.channel !== 'tiktok');
+const waRules = ruleRows.filter(r => wa && String(r.account_id) === String(wa.phone_number_id) && r.channel === 'dm');
+// Katalog & metode bayar grup (milik grup saja), gambar yang diunggah lewat /post-api (media.start/finish)
+const prodRows = user ? $('Baca Produk').all().map(i => i.json).filter(r => r && r.id && String(r.owner_id) === gid) : [];
+const payRows = user ? $('Baca Metode Bayar').all().map(i => i.json).filter(r => r && r.id && String(r.owner_id) === gid) : [];
+const mediaRows = user ? $('Baca Media Grup').all().map(i => i.json).filter(r => r && r.media_id && String(r.owner_id) === gid) : [];
+const mediaBase = String(settings.media_public_base || '').replace(/\/$/, '');
+// Pesanan grup (300 terbaru) untuk halaman Pesanan, stok yang sedang dipesan, dan badge "perlu dicek"
+const orderRows = user ? $('Baca Pesanan Grup').all().map(i => i.json).filter(o => o && o.order_id && String(o.owner_id) === gid) : [];
 const isTt = p.type === 'tiktok';
 const isFb = p.type === 'facebook';
+const isWa = p.type === 'whatsapp';
 const publicPlan = (x) => ({ id: x.id, name: x.name, price: Number(x.price) || 0, dm: Number(x.dm) || 0, ai: Number(x.ai) || 0, rules: Number(x.rules) || 0,
-  followup: !!x.followup, persona: !!x.persona, accounts: Number(x.accounts) || 1, analytics: !!x.analytics, watermark: !!x.watermark, posts: Number(x.posts ?? 10) });
+  followup: !!x.followup, persona: !!x.persona, accounts: Number(x.accounts) || 1, analytics: !!x.analytics, watermark: !!x.watermark, posts: Number(x.posts ?? 10), products: Number(x.products ?? 10) });
 const accountsLimit = Math.max(1, Number(plan.accounts) || 1);
 const billingView = () => ({
   plan: publicPlan(plan),
@@ -66,7 +81,7 @@ const billingView = () => ({
   card_hint: billing ? billing.card_hint || '' : '',
   source: billing ? billing.source || '' : '',
   usage, month, rules_used: myRules.length,
-  credits, accounts_limit: accountsLimit, accounts_used: members.length, tt_used: ttRows.length, fb_used: fbRows.length,
+  credits, accounts_limit: accountsLimit, accounts_used: members.length, tt_used: ttRows.length, fb_used: fbRows.length, wa_used: waRows.length,
   group_inactive: !!acc && !activeInGroup(acc, members, plan), is_owner: true, owner_username: '',
   trial: trialView(),
 });
@@ -82,12 +97,42 @@ function trialView() {
   };
 }
 // ID akun sosial grup saat ini, format "ig:<id>" / "tt:<open_id>" (kunci utama anti-farming trial)
-const groupSocial = () => members.map(a => socialKey('ig', a.ig_user_id)).concat(ttRows.map(t => socialKey('tt', t.open_id)), fbRows.map(f => socialKey('fb', f.page_id)));
+const groupSocial = () => members.map(a => socialKey('ig', a.ig_user_id)).concat(ttRows.map(t => socialKey('tt', t.open_id)), fbRows.map(f => socialKey('fb', f.page_id)), waRows.map(w => socialKey('wa', w.phone_number_id)));
 
 //#include lib_pay.js
 //#include lib_doku.js
 //#include lib_midtrans.js
 const fmtNum = (n) => Math.round(n).toLocaleString('id-ID');
+
+// Kabari pelanggan lewat kanal asal pesanan. Di luar jendela 24 jam Instagram / WhatsApp menolak pesan bebas;
+// Messenger memakai tag POST_PURCHASE_UPDATE (update pembelian) bila balasan biasa ditolak.
+async function notifyCustomer(o, text) {
+  try {
+    if (o.channel === 'whatsapp') {
+      const w = waRows.find(x => String(x.phone_number_id) === String(o.account_id));
+      if (!w) return { ok: false, error: 'nomor WhatsApp sudah dilepas' };
+      const r = await waCall(helpers, 'POST', '/' + w.phone_number_id + '/messages', w.access_token,
+        { secret: waOwnSecret(w), body: { messaging_product: 'whatsapp', recipient_type: 'individual', to: String(o.contact_id), type: 'text', text: { body: text, preview_url: false } } });
+      return r.ok ? { ok: true } : { ok: false, error: r.error };
+    }
+    const isFbO = o.channel === 'facebook';
+    const a = isFbO ? fbRows.find(x => String(x.page_id) === String(o.account_id)) : igRows.find(x => String(x.ig_user_id) === String(o.account_id));
+    if (!a) return { ok: false, error: 'akun sudah dilepas' };
+    const url = (isFbO ? 'https://graph.facebook.com/' + (settings.fb_graph_version || settings.graph_version || 'v23.0') : G) + '/' + o.account_id + '/messages';
+    const post = async (extra) => {
+      const res = await helpers.httpRequest({ method: 'POST', url, qs: { access_token: a.access_token },
+        body: Object.assign({ recipient: { id: String(o.contact_id) }, message: { text: text.slice(0, 1000) } }, extra),
+        json: true, ignoreHttpStatusErrors: true, returnFullResponse: true, timeout: 20000 });
+      const b = res.body || {};
+      return res.statusCode < 400 && !b.error ? { ok: true } : { ok: false, error: (b.error && b.error.message) || ('HTTP ' + res.statusCode) };
+    };
+    if (!isFbO) return await post({});
+    const r = await post({ messaging_type: 'RESPONSE' });
+    return r.ok ? r : await post({ messaging_type: 'MESSAGE_TAG', tag: 'POST_PURCHASE_UPDATE' });
+  } catch (err) {
+    return { ok: false, error: err.message };
+  }
+}
 
 const reply = (route, response, extra) => [{ json: Object.assign({ route, response, account_id: acc ? String(acc.ig_user_id) : '', group_id: gid }, extra || {}) }];
 const fail = (error, status) => reply('direct', { ok: false, error }, { status: status || 400 });
@@ -135,15 +180,23 @@ const listAccounts = () => members.map((a, i) => ({
   type: 'facebook', id: String(a.page_id), username: a.name || '', name: a.name || '', avatar: a.avatar || '',
   current: !!fb && String(a.page_id) === String(fb.page_id), active: fbActiveInGroup(a, fbRows, plan), connected_at: a.connected_at || '',
   token_refresh_error: a.token_error || '',
+}))).concat(waRows.map(a => ({
+  type: 'whatsapp', id: String(a.phone_number_id), username: a.display_phone || '', name: a.verified_name || a.display_phone || '', avatar: '/brand/whatsapp.png',
+  current: !!wa && String(a.phone_number_id) === String(wa.phone_number_id), active: waActiveInGroup(a, waRows, plan), connected_at: a.connected_at || '',
+  token_refresh_error: a.token_error || '',
 })));
 // Sesi menunjuk akun yang sedang dibuka; disejajarkan bila akun lama sudah dilepas / belum dipilih
 const sessionStale = () => user && (String(session.ig_user_id || '') !== (acc ? String(acc.ig_user_id) : '') || String(session.tt_open_id || '') !== (tt ? String(tt.open_id) : '')
-  || String(session.fb_page_id || '') !== (fb ? String(fb.page_id) : ''));
+  || String(session.fb_page_id || '') !== (fb ? String(fb.page_id) : '') || String(session.wa_phone_id || '') !== (wa ? String(wa.phone_number_id) : ''));
 // Sesi menyimpan akun yang sedang dibuka per platform; argumen yang tidak diubah memakai akun saat ini
-const switchSession = (response, ig, ttId, fbId) => reply('session_switch', response, {
+const switchSession = (response, ig, ttId, fbId, waId) => reply('session_switch', response, {
   ig: ig === undefined ? (acc ? String(acc.ig_user_id) : '') : ig || '',
   tt: ttId === undefined ? (tt ? String(tt.open_id) : '') : ttId || '',
-  fb: fbId === undefined ? (fb ? String(fb.page_id) : '') : fbId || '' });
+  fb: fbId === undefined ? (fb ? String(fb.page_id) : '') : fbId || '',
+  wa: waId === undefined ? (wa ? String(wa.phone_number_id) : '') : waId || '' });
+const needWa = () => fail('Hubungkan nomor WhatsApp Business dulu.', 409);
+const waApi = (method, path, opts) => waCall(helpers, method, path, wa.access_token, Object.assign({ secret: waOwnSecret(wa) }, opts || {}));
+const waRespondErr = (r) => fail(waTokenDead(r) ? 'Token WhatsApp tidak berlaku lagi. Hubungkan ulang nomor di menu WhatsApp.' : 'WhatsApp: ' + r.error);
 const needFb = () => fail('Hubungkan Page Facebook dulu.', 409);
 const fbApi = (method, path, opts) => fbCall(helpers, method, path, fb.access_token, opts);
 const fbRespondErr = (r) => fail(fbTokenDead(r) ? 'Izin Facebook tidak berlaku lagi. Hubungkan ulang Page di menu Akun.' : 'Facebook: ' + r.error);
@@ -192,7 +245,7 @@ function saveTtRule(r) {
     comment_replies: hide ? '' : replies.join('\n'), dm_message: '', dm_button_title: '', dm_content: '',
     followup_enabled: false, followup_delay_min: 60, followup_message: '',
     ai_fallback: ai, ai_context: ai ? String(r.ai_context || '').trim().slice(0, 4000) : '', ai_reply_all: ai && !!r.ai_reply_all, hide_comment: hide,
-    like_comment: false, dm_link_title: '', dm_link_url: '',
+    like_comment: false, dm_link_title: '', dm_link_url: '', ai_orders: false,
   } }];
 }
 
@@ -222,14 +275,16 @@ function saveFbRule(r) {
     // DM: "Semua" tidak diizinkan supaya bot tidak membalas setiap pesan (termasuk obrolan dengan admin)
     if (channel === 'dm' && match === 'any') return fail('Automasi DM wajib memakai keyword.');
     if (hide && match === 'any') return fail('Automasi sembunyikan komentar wajib memakai keyword (supaya tidak menyembunyikan semua komentar).');
-    if (match !== 'any' && !keywords) return fail('Isi minimal satu keyword, atau pilih "Semua"');
+    // Automasi DM khusus AI (tanpa pesan tetap) tidak butuh keyword: AI menjawab DM yang tidak cocok automasi lain
+    const aiOnlyDm = channel === 'dm' && !!r.ai_fallback && !String(r.dm_message || '').trim();
+    if (match !== 'any' && !keywords && !aiOnlyDm) return fail('Isi minimal satu keyword, atau pilih "Semua"');
   }
   const like = isComment && !hide && !!r.like_comment;
   const replies = isComment && !hide ? String(r.comment_replies || '').trim().slice(0, 3000) : '';
   const dm = hide ? '' : String(r.dm_message || '').trim().slice(0, 1000);
-  const ai = isComment && !hide && !!r.ai_fallback;
+  const ai = ((isComment && !hide) || channel === 'dm') && !!r.ai_fallback;
   if (isComment && !hide && !replies && !dm && !ai && !like) return fail('Isi balasan komentar atau DM, nyalakan balasan AI / sukai komentar, atau pilih "Sembunyikan komentar".');
-  if (!isComment && !dm) return fail('Isi pesan balasan.');
+  if (!isComment && !dm && !(channel === 'dm' && ai)) return fail('Isi pesan balasan, atau nyalakan balasan AI.');
   if (!hide && r.followup_enabled && !plan.followup) return fail('Follow-up tersedia mulai paket Kreator. Matikan follow-up atau upgrade.');
   if (ai && !(Number(plan.ai) > 0) && !(credits > 0)) return fail('Balasan AI butuh paket Kreator ke atas atau kredit AI. Beli top-up di menu Langganan.');
   const buttonTitle = hide ? '' : String(r.dm_button_title || '').trim().slice(0, 20);
@@ -252,6 +307,35 @@ function saveFbRule(r) {
     followup_message: hide ? '' : String(r.followup_message || '').trim().slice(0, 1000),
     ai_fallback: ai, ai_context: ai ? String(r.ai_context || '').trim().slice(0, 4000) : '', ai_reply_all: ai && !!r.ai_reply_all,
     hide_comment: hide, like_comment: like, dm_link_title: linkTitle, dm_link_url: linkUrl,
+    ai_orders: channel === 'dm' && ai && !!r.ai_orders,
+  } }];
+}
+
+// Rule WhatsApp: hanya channel dm (keyword -> balasan teks, + tombol balasan cepat), atau AI-only (menjawab pesan yang tidak cocok
+// automasi lain). Follow-up belum didukung: pesan bebas di luar jendela 24 jam butuh template WhatsApp yang disetujui Meta.
+function saveWaRule(r) {
+  if (!wa) return needWa();
+  if (!String(r.name || '').trim()) return fail('Nama automasi wajib diisi');
+  const rowId = Number(r.id) > 0 ? Number(r.id) : -1;
+  if (rowId > 0 && !waRules.some(x => Number(x.id) === rowId)) return fail('Automasi tidak ditemukan', 404);
+  if (rowId < 0 && Number(plan.rules) > 0 && waRules.length >= Number(plan.rules)) return fail('Paket ' + plan.name + ' maksimal ' + plan.rules + ' automasi per akun. Upgrade di menu Langganan.');
+  const match = r.match_mode === 'exact' ? 'exact' : 'contains';
+  const keywords = String(r.keywords || '').trim().slice(0, 1000);
+  const dm = String(r.dm_message || '').trim().slice(0, 1000);
+  const ai = !!r.ai_fallback;
+  if (!keywords && !(ai && !dm)) return fail('Isi minimal satu keyword (automasi WhatsApp tanpa keyword hanya untuk balasan AI).');
+  if (!dm && !ai) return fail('Isi pesan balasan, atau nyalakan balasan AI.');
+  if (ai && !(Number(plan.ai) > 0) && !(credits > 0)) return fail('Balasan AI butuh paket Kreator ke atas atau kredit AI. Beli top-up di menu Langganan.');
+  const buttonTitle = dm ? String(r.dm_button_title || '').trim().slice(0, 20) : '';
+  const content = String(r.dm_content || '').trim().slice(0, 1000);
+  if (buttonTitle && !content) return fail('Isi "Pesan setelah tombol ditekan" atau kosongkan judul tombol.');
+  return [{ json: {
+    route: 'rules_save', account_id: String(wa.phone_number_id), row_id: rowId,
+    name: String(r.name).trim().slice(0, 120), active: r.active !== false, channel: 'dm', post_ids: '*',
+    keywords, match_mode: match, comment_replies: '', dm_message: dm, dm_button_title: buttonTitle, dm_content: buttonTitle ? content : '',
+    followup_enabled: false, followup_delay_min: 60, followup_message: '',
+    ai_fallback: ai, ai_context: ai ? String(r.ai_context || '').trim().slice(0, 4000) : '', ai_reply_all: false,
+    hide_comment: false, like_comment: false, dm_link_title: '', dm_link_url: '', ai_orders: ai && !!r.ai_orders,
   } }];
 }
 
@@ -287,7 +371,8 @@ if (billing && isTrue(billing.suspended)) return reply('deny', { ok: false, erro
 switch (action) {
   case 'auth.me': {
     const res = { ok: true, user: publicUser(user), account: acc ? publicAccount() : null, tiktok: tt ? ttPublic(tt) : null, facebook: fb ? fbPublic(fb) : null,
-      accounts: listAccounts(), billing: billingView(), announcement: settings.announcement || '' };
+      whatsapp: wa ? waPublic(wa) : null, accounts: listAccounts(), billing: billingView(), announcement: settings.announcement || '',
+      orders_pending: orderRows.filter(o => o.status === 'menunggu_verifikasi').length };
     if (sessionStale()) return switchSession(res);
     // Akun yang ditautkan selama trial ikut dicatat di ledger, jadi tidak bisa dipakai untuk trial berikutnya
     if (trialRow && billing && billing.status === 'trial') {
@@ -390,6 +475,17 @@ switch (action) {
     return reply('logout', { ok: true }, { token: session.token });
 
   case 'settings.save': {
+    if (isWa) {
+      if (!wa) return needWa();
+      const f = {};
+      if (typeof p.ai_enabled === 'boolean') f.ai_enabled = p.ai_enabled;
+      if (typeof p.ai_persona === 'string') {
+        if (p.ai_persona.trim() && p.ai_persona.trim() !== (wa.ai_persona || '') && !plan.persona) return fail('Persona AI sendiri tersedia mulai paket Pro');
+        f.ai_persona = p.ai_persona.trim().slice(0, 2000);
+      }
+      const row = waRow(wa, f);
+      return reply('wa_update', { ok: true, whatsapp: waPublic(row) }, { wa: row });
+    }
     if (isFb) {
       if (!fb) return needFb();
       const f = {};
@@ -441,10 +537,11 @@ switch (action) {
   }
 
   case 'rules.list':
-    return reply('direct', { ok: true, rules: isTt ? ttRules : isFb ? fbRules : myRules });
+    return reply('direct', { ok: true, rules: isTt ? ttRules : isFb ? fbRules : isWa ? waRules : myRules });
 
   case 'rules.save': {
     if (isTt) return saveTtRule(p.rule || {});
+    if (isWa) return saveWaRule(p.rule || {});
     if (isFb) {
       const res = saveFbRule(p.rule || {});
       // Link m.me untuk orang yang belum pernah chat butuh tombol Mulai (Get Started) di profil Messenger Page
@@ -459,7 +556,9 @@ switch (action) {
     if (!String(r.name || '').trim()) return fail('Nama automasi wajib diisi');
     const channel = r.channel === 'dm' ? 'dm' : 'comment';
     const match = ['contains', 'exact', 'any'].includes(r.match_mode) ? r.match_mode : 'contains';
-    if (match !== 'any' && !String(r.keywords || '').trim()) return fail('Isi minimal satu keyword, atau pilih "Semua"');
+    const aiOnlyDm = channel === 'dm' && !!r.ai_fallback && !String(r.dm_message || '').trim();
+    if (match !== 'any' && !String(r.keywords || '').trim() && !aiOnlyDm) return fail('Isi minimal satu keyword, atau pilih "Semua"');
+    if (channel === 'dm' && !r.ai_fallback && !String(r.dm_message || '').trim()) return fail('Isi pesan balasan, atau nyalakan balasan AI.');
     const rowId = Number(r.id) > 0 ? Number(r.id) : -1;
     if (rowId > 0 && !myRules.some(x => Number(x.id) === rowId)) return fail('Automasi tidak ditemukan', 404);
     if (rowId < 0 && Number(plan.rules) > 0 && myRules.length >= Number(plan.rules)) return fail('Paket ' + plan.name + ' maksimal ' + plan.rules + ' automasi. Upgrade di menu Langganan.');
@@ -486,6 +585,7 @@ switch (action) {
       ai_context: String(r.ai_context || '').trim().slice(0, 4000),
       ai_reply_all: !!r.ai_fallback && !!r.ai_reply_all,
       hide_comment: false, like_comment: false, dm_link_title: '', dm_link_url: '',
+      ai_orders: channel === 'dm' && !!r.ai_fallback && !!r.ai_orders,
     } }];
   }
 
@@ -499,6 +599,10 @@ switch (action) {
       if (!fb) return needFb();
       return reply('rules_delete', null, { row_id: Number(p.id), account_id: String(fb.page_id) });
     }
+    if (isWa) {
+      if (!wa) return needWa();
+      return reply('rules_delete', null, { row_id: Number(p.id), account_id: String(wa.phone_number_id) });
+    }
     if (!acc) return needIg();
     return reply('rules_delete', null, { row_id: Number(p.id) });
 
@@ -508,6 +612,11 @@ switch (action) {
   case 'accounts.switch': {
     // Pindah dasbor ke akun sosial lain milik user (sesi tetap; ig_user_id / tt_open_id / fb_page_id sesi diganti)
     const id = String(p.id || p.ig_user_id || '');
+    if (p.type === 'whatsapp') {
+      const w = waRows.find(a => String(a.phone_number_id) === id);
+      if (!w) return fail('Nomor WhatsApp tidak ditemukan', 404);
+      return switchSession({ ok: true }, undefined, undefined, undefined, w.phone_number_id);
+    }
     if (p.type === 'facebook') {
       const f = fbRows.find(a => String(a.page_id) === id);
       if (!f) return fail('Page Facebook tidak ditemukan', 404);
@@ -526,6 +635,14 @@ switch (action) {
   case 'accounts.unlink': {
     // Lepas akun sosial dari akun Wanychat: token dihapus (automasi berhenti), owner_id "unlinked" = bisa ditautkan lagi
     const id = String(p.id || p.ig_user_id || '');
+    if (p.type === 'whatsapp') {
+      const w = waRows.find(a => String(a.phone_number_id) === id);
+      if (!w) return fail('Nomor WhatsApp tidak ditemukan', 404);
+      // Berhenti berlangganan webhook WABA hanya bila grup tidak punya nomor lain di WABA yang sama.
+      // Gagal tetap dilepas: akses bisa dicabut dari Meta Business Suite.
+      if (!waRows.some(a => a !== w && String(a.waba_id) === String(w.waba_id))) await waCall(helpers, 'DELETE', '/' + w.waba_id + '/subscribed_apps', w.access_token, { timeout: 15000, secret: waOwnSecret(w) });
+      return reply('wa_unlink', { ok: true }, { wa: waRow(w, { owner_id: 'unlinked', access_token: '', token_error: '', app_secret: '', app_id: '' }) });
+    }
     if (p.type === 'facebook') {
       const f = fbRows.find(a => String(a.page_id) === id);
       if (!f) return fail('Page Facebook tidak ditemukan', 404);
@@ -572,6 +689,137 @@ switch (action) {
       return reply('fb_update', res, { fb: fbRow(fb, fields) });
     }
     return reply('direct', res);
+  }
+
+  // ---------- WhatsApp Business Platform (Cloud API resmi) ----------
+  case 'wa.setup':
+    // Data untuk formulir hubungkan: URL webhook + verify token (mode app Meta milik penjual)
+    return reply('direct', { ok: true, ready: waReady(), webhook_url: base ? base + '/webhook/wany-wa' : '', verify_token: waVerifyToken(),
+      wanychat_app_id: String(settings.fb_app_id || ''),
+      // Embedded Signup: popup Facebook memakai app Wanychat (penjual tidak membuka Meta for Developers)
+      signup: waSignupReady() ? { app_id: String(settings.fb_app_id), config_id: String(settings.wa_config_id), version: waVersion() } : null });
+
+  case 'wa.signup': {
+    // Hasil Embedded Signup dari browser: kode OAuth (berlaku 5 menit) + phone_number_id & waba_id dari event WA_EMBEDDED_SIGNUP.
+    // Kode ditukar server-ke-server menjadi token bisnis pelanggan untuk app Wanychat, lalu: cek nomor milik WABA,
+    // langganan webhook WABA, dan daftarkan nomor ke Cloud API (PIN dua langkah dibuat & disimpan Wanychat).
+    if (!waSignupReady()) return fail('Hubungkan otomatis belum disiapkan admin Wanychat. Pakai cara manual.', 503);
+    const pnid = String(p.phone_number_id || '').replace(/\D/g, '');
+    const waba = String(p.waba_id || '').replace(/\D/g, '');
+    const code = String(p.code || '').trim();
+    if (!/^\d{8,25}$/.test(pnid) || !/^\d{8,25}$/.test(waba)) return fail('Data nomor dari Facebook tidak lengkap. Ulangi dan pilih nomor WhatsApp sampai selesai.');
+    if (!/^[\w.#=-]{20,2000}$/.test(code)) return fail('Kode dari Facebook tidak valid. Ulangi hubungkan.');
+    const existing = $('Cari WhatsApp').all().map(i => i.json).filter(a => a && String(a.phone_number_id) === pnid);
+    const ownedElsewhere = existing.find(a => a.owner_id && a.owner_id !== 'unlinked' && a.access_token && String(a.owner_id) !== gid);
+    if (ownedElsewhere) return fail('Nomor ini sudah terhubung ke akun Wanychat lain. Lepas dulu dari akun tersebut.', 409);
+    const already = waRows.find(a => String(a.phone_number_id) === pnid);
+    if (!already && waRows.length >= accountsLimit) return fail('Paket ' + plan.name + ' maksimal ' + accountsLimit + ' nomor WhatsApp. Upgrade di menu Langganan.');
+    const ex = await waCall(helpers, 'GET', '/oauth/access_token', '', { qs: { client_id: String(settings.fb_app_id), client_secret: String(settings.fb_app_secret), code } });
+    const token = ex.ok ? String(ex.body.access_token || '') : '';
+    if (!token) return fail('Kode dari Facebook tidak bisa ditukar (berlaku 5 menit). Ulangi hubungkan. ' + (ex.error ? '(' + ex.error + ')' : ''));
+    const secret = String(settings.fb_app_secret);
+    const call = (method, path, opts) => waCall(helpers, method, path, token, Object.assign({ secret }, opts || {}));
+    const list = await call('GET', '/' + waba + '/phone_numbers', { qs: { fields: 'id', limit: 100 } });
+    if (!list.ok) return fail('Akun WhatsApp Business tidak bisa dibaca: ' + list.error);
+    if (!(list.body.data || []).some(x => String(x.id) === pnid)) return fail('Nomor yang dipilih bukan milik akun WhatsApp Business tersebut. Ulangi hubungkan.');
+    const sub = await call('POST', '/' + waba + '/subscribed_apps');
+    if (!sub.ok) return fail('Gagal berlangganan webhook WhatsApp: ' + sub.error);
+    const pin = waPin(already || existing[0]);
+    const reg = await call('POST', '/' + pnid + '/register', { body: { messaging_product: 'whatsapp', pin } });
+    const info = await call('GET', '/' + pnid, { qs: { fields: 'display_phone_number,verified_name,quality_rating,status' } });
+    const pi = info.ok ? info.body : {};
+    const row = waRow(already || {}, {
+      phone_number_id: pnid, waba_id: waba, access_token: token, token_error: '', owner_id: gid,
+      display_phone: pi.display_phone_number || '', verified_name: pi.verified_name || '', quality: pi.quality_rating || '',
+      connected_at: (already && already.connected_at) || new Date().toISOString(),
+      app_id: String(settings.fb_app_id), app_secret: '', pin,
+    });
+    return reply('wa_update', { ok: true, whatsapp: waPublic(row),
+      warning: reg.ok ? '' : 'Nomor tersambung, tapi pendaftaran ke WhatsApp Cloud API belum berhasil (' + reg.error + '). Buka dasbor WhatsApp lalu klik "Daftarkan nomor".' }, { wa: row });
+  }
+
+  case 'wa.register': {
+    // Daftarkan (ulang) nomor ke Cloud API dengan PIN dua langkah milik Wanychat (nomor Embedded Signup / status belum CONNECTED)
+    if (!wa) return needWa();
+    const pin = waPin(wa);
+    const r = await waApi('POST', '/' + wa.phone_number_id + '/register', { body: { messaging_product: 'whatsapp', pin } });
+    if (!r.ok) return waRespondErr(r);
+    if (String(wa.pin || '') === pin) return reply('direct', { ok: true });
+    const row = waRow(wa, { pin });
+    return reply('wa_update', { ok: true, whatsapp: waPublic(row) }, { wa: row });
+  }
+
+  case 'wa.connect': {
+    // Tautkan nomor lewat token System User permanen. Dua mode:
+    //  - app Wanychat: token dibuat untuk app Wanychat (hanya bisnis pemilik app / partner), webhook sudah diatur admin
+    //  - app Meta sendiri: penjual mengisi App Secret app-nya; webhook app itu diarahkan penjual ke /webhook/wany-wa
+    // App pemilik token dibuktikan lewat appsecret_proof (Graph menolak bila secret bukan milik app token tsb).
+    const pnid = String(p.phone_number_id || '').replace(/\D/g, '');
+    const waba = String(p.waba_id || '').replace(/\D/g, '');
+    const token = String(p.access_token || '').trim();
+    const appSecret = String(p.app_secret || '').trim().toLowerCase();
+    if (!/^\d{8,25}$/.test(pnid)) return fail('Phone number ID tidak valid (angka dari menu WhatsApp > API Setup di Meta for Developers).');
+    if (!/^\d{8,25}$/.test(waba)) return fail('WhatsApp Business Account ID tidak valid.');
+    if (!/^[A-Za-z0-9_-]{40,1000}$/.test(token)) return fail('Access token tidak valid. Pakai token permanen System User, bukan token sementara 24 jam.');
+    if (appSecret && !WA_SECRET_RE.test(appSecret)) return fail('App Secret harus 32 karakter (Meta for Developers > App settings > Basic).');
+    const ownSecret = appSecret && appSecret !== String(settings.fb_app_secret || '') ? appSecret : '';
+    if (!ownSecret && !settings.fb_app_secret) return fail('Mode app Wanychat belum disiapkan admin. Pilih "App Meta sendiri" dan isi App Secret app kamu.', 503);
+    const proofSecret = ownSecret || String(settings.fb_app_secret);
+    const existing = $('Cari WhatsApp').all().map(i => i.json).filter(a => a && String(a.phone_number_id) === pnid);
+    const ownedElsewhere = existing.find(a => a.owner_id && a.owner_id !== 'unlinked' && a.access_token && String(a.owner_id) !== gid);
+    if (ownedElsewhere) return fail('Nomor ini sudah terhubung ke akun Wanychat lain. Lepas dulu dari akun tersebut.', 409);
+    const already = waRows.find(a => String(a.phone_number_id) === pnid);
+    if (!already && waRows.length >= accountsLimit) return fail('Paket ' + plan.name + ' maksimal ' + accountsLimit + ' nomor WhatsApp. Upgrade di menu Langganan.');
+    const call = (method, path, opts) => waCall(helpers, method, path, token, Object.assign({ secret: proofSecret }, opts || {}));
+    const info = await call('GET', '/' + pnid, { qs: { fields: 'display_phone_number,verified_name,quality_rating' } });
+    if (!info.ok) {
+      if (/appsecret_proof/i.test(String(info.error))) return fail(ownSecret ? 'App Secret tidak cocok dengan app Meta pemilik token ini.'
+        : 'Token ini dibuat untuk app Meta lain, bukan app Wanychat. Pilih "App Meta sendiri" dan isi App Secret app tersebut.');
+      return fail(waTokenDead(info) ? 'Token tidak valid atau sudah dicabut.' : 'Nomor tidak bisa dibaca dengan token ini: ' + info.error);
+    }
+    // Nomor harus terdaftar di WABA yang diisi (mencegah salah tempel ID)
+    const list = await call('GET', '/' + waba + '/phone_numbers', { qs: { fields: 'id', limit: 100 } });
+    if (!list.ok) return fail('WABA tidak bisa dibaca dengan token ini: ' + list.error);
+    if (!(list.body.data || []).some(x => String(x.id) === pnid)) return fail('Phone number ID itu bukan milik WhatsApp Business Account ' + waba + '.');
+    // Langganan webhook WABA ke app pemilik token (app Wanychat, atau app penjual yang webhook-nya diarahkan ke Wanychat)
+    const sub = await call('POST', '/' + waba + '/subscribed_apps');
+    if (!sub.ok) return fail('Gagal berlangganan webhook WhatsApp: ' + sub.error);
+    const app = await call('GET', '/app', { qs: { fields: 'id,name' } });
+    const row = waRow(already || {}, {
+      phone_number_id: pnid, waba_id: waba, access_token: token, token_error: '', owner_id: gid,
+      display_phone: info.body.display_phone_number || '', verified_name: info.body.verified_name || '', quality: info.body.quality_rating || '',
+      connected_at: (already && already.connected_at) || new Date().toISOString(),
+      app_id: app.ok && app.body.id ? String(app.body.id) : (ownSecret ? '' : String(settings.fb_app_id || '')), app_secret: ownSecret,
+    });
+    return reply('wa_update', { ok: true, whatsapp: waPublic(row) }, { wa: row });
+  }
+
+  case 'wa.status': {
+    if (!wa) return reply('direct', { ok: true, connected: false, ready: waReady() });
+    const info = await waApi('GET', '/' + wa.phone_number_id, { qs: { fields: 'display_phone_number,verified_name,quality_rating,code_verification_status,name_status,messaging_limit_tier,status' } });
+    const subs = info.ok ? await waApi('GET', '/' + wa.waba_id + '/subscribed_apps') : null;
+    const appId = String(wa.app_id || (waOwnSecret(wa) ? '' : settings.fb_app_id) || '');
+    const res = { ok: true, connected: true, ready: waReady(), own_app: !!waOwnSecret(wa), verify_token: waOwnSecret(wa) ? waVerifyToken() : '', whatsapp: waPublic(wa), profile: info.ok ? info.body : null,
+      error: info.ok ? '' : (waTokenDead(info) ? 'Token WhatsApp tidak berlaku lagi. Hubungkan ulang nomor.' : info.error),
+      subscribed: subs && subs.ok ? (subs.body.data || []).some(a => { const d = a.whatsapp_business_api_data || a; return !appId || String(d.id) === appId; }) : null,
+      active: waActiveInGroup(wa, waRows, plan), rules_used: waRules.length,
+      webhook_url: base ? base + '/webhook/wany-wa' : '' };
+    const fields = info.ok ? { display_phone: info.body.display_phone_number || wa.display_phone, verified_name: info.body.verified_name || wa.verified_name,
+      quality: info.body.quality_rating || wa.quality, token_error: '' }
+      : waTokenDead(info) ? { token_error: 'Token WhatsApp tidak berlaku lagi: ' + String(info.error).slice(0, 200) } : null;
+    if (fields && Object.keys(fields).some(k => String(fields[k] || '') !== String(wa[k] || ''))) {
+      const row = waRow(wa, fields);
+      res.whatsapp = waPublic(row);
+      return reply('wa_update', res, { wa: row });
+    }
+    return reply('direct', res);
+  }
+
+  case 'wa.subscribe': {
+    if (!wa) return needWa();
+    const r = await waApi('POST', '/' + wa.waba_id + '/subscribed_apps');
+    if (!r.ok) return waRespondErr(r);
+    return reply('direct', { ok: true });
   }
 
   case 'fb.posts': {
@@ -665,13 +913,15 @@ switch (action) {
   }
 
   case 'analytics.get': {
-    if (isFb ? !fb : !acc) return isFb ? needFb() : needIg();
+    if (isWa ? !wa : isFb ? !fb : !acc) return isWa ? needWa() : isFb ? needFb() : needIg();
     if (!plan.analytics) return fail('Dasbor analitik tersedia di paket Bisnis. Upgrade di menu Langganan.', 403);
     const days = [7, 30, 90].includes(Number(p.days)) ? Number(p.days) : 30;
-    return reply('analytics', null, isFb ? { days, account_id: String(fb.page_id) } : { days });
+    return reply('analytics', null, isWa ? { days, account_id: String(wa.phone_number_id) } : isFb ? { days, account_id: String(fb.page_id) } : { days });
   }
 
   case 'events.list':
+    if (isWa) return wa ? reply('events_list', null, { limit: Math.min(Number(p.limit) || 200, 500), account_id: String(wa.phone_number_id) })
+      : reply('direct', { ok: true, events: [] });
     if (isFb) return fb ? reply('events_list', null, { limit: Math.min(Number(p.limit) || 200, 500), account_id: String(fb.page_id) })
       : reply('direct', { ok: true, events: [] });
     if (isTt) return tt ? reply('events_list', null, { limit: Math.min(Number(p.limit) || 200, 500), account_id: String(tt.open_id) })
@@ -680,11 +930,136 @@ switch (action) {
     return reply('events_list', null, { limit: Math.min(Number(p.limit) || 200, 500) });
 
   case 'followups.list':
+    if (isWa) return reply('direct', { ok: true, followups: [] });
     if (isFb) return fb ? reply('followups_list', null, { account_id: String(fb.page_id) }) : reply('direct', { ok: true, followups: [] });
     if (!acc) return reply('direct', { ok: true, followups: [] });
     return reply('followups_list', null);
 
+  // ---------- Katalog produk (dipakai AI semua kanal untuk menjawab stok & harga) ----------
+  case 'products.list': {
+    const held = reservedBy(orderRows, gid);
+    return reply('direct', { ok: true, products: prodRows.sort((a, b) => Number(a.id) - Number(b.id))
+      .map(r => Object.assign(productView(r, mediaBase), { reserved: held[String(r.id)] || 0, code: productCode(r) })),
+      limit: Number(plan.products) || 0, plan: plan.name });
+  }
+
+  case 'products.save': {
+    const c = cleanProduct(p.product, mediaRows);
+    if (c.error) return fail(c.error);
+    const rowId = Number((p.product || {}).id) > 0 ? Number(p.product.id) : -1;
+    const old = rowId > 0 ? prodRows.find(x => Number(x.id) === rowId) : null;
+    if (rowId > 0 && !old) return fail('Produk tidak ditemukan', 404);
+    if (rowId < 0) {
+      const lim = Number(plan.products) || 0;
+      if (lim > 0 && prodRows.length >= lim) return fail('Paket ' + plan.name + ' maksimal ' + lim + ' produk. Hapus produk lama atau upgrade di menu Langganan.');
+      if (prodRows.length >= CAT_MAX_ACTIVE) return fail('Jumlah produk sudah mencapai batas.');
+    }
+    // SKU unik per grup (kosong boleh)
+    if (c.row.sku && prodRows.some(x => Number(x.id) !== rowId && String(x.sku || '').toLowerCase() === c.row.sku.toLowerCase())) return fail('SKU "' + c.row.sku + '" sudah dipakai produk lain.');
+    return [{ json: { route: 'product_save', row_id: rowId, owner_id: gid, product: Object.assign({ owner_id: gid }, c.row) } }];
+  }
+
+  // Ubah stok cepat: delta (+/-) atau nilai pasti. Tidak boleh di bawah 0.
+  case 'products.stock': {
+    const old = prodRows.find(x => Number(x.id) === Number(p.id));
+    if (!old) return fail('Produk tidak ditemukan', 404);
+    let next;
+    if (p.set !== undefined && p.set !== null && p.set !== '') next = Number(p.set);
+    else next = (Number(old.stock) || 0) + Number(p.delta);
+    if (!Number.isInteger(next) || next < 0 || next > 1e7) return fail('Stok harus bilangan bulat 0 atau lebih.');
+    const row = Object.assign({}, old, { stock: next });
+    return [{ json: { route: 'product_save', row_id: Number(old.id), owner_id: gid, product: {
+      owner_id: gid, sku: row.sku || '', name: row.name, aliases: row.aliases || '', description: row.description || '', price: Number(row.price) || 0, stock: next,
+      unit: row.unit || '', image: row.image || '', image_key: row.image_key || '', active: row.active !== false && row.active !== 'false', low_stock: Number(row.low_stock) || 0 } } }];
+  }
+
+  case 'products.delete':
+    if (!prodRows.some(x => Number(x.id) === Number(p.id))) return fail('Produk tidak ditemukan', 404);
+    return reply('product_delete', null, { row_id: Number(p.id), owner_id: gid });
+
+  // ---------- Metode pembayaran penjual: bank / e-wallet / QRIS ----------
+  case 'pay.list':
+    return reply('direct', { ok: true, methods: payRows.sort((a, b) => Number(a.id) - Number(b.id)).map(r => payView(r, mediaBase)) });
+
+  case 'pay.save': {
+    const c = cleanPay(p.method, mediaRows);
+    if (c.error) return fail(c.error);
+    const rowId = Number((p.method || {}).id) > 0 ? Number(p.method.id) : -1;
+    if (rowId > 0 && !payRows.some(x => Number(x.id) === rowId)) return fail('Metode pembayaran tidak ditemukan', 404);
+    if (rowId < 0 && payRows.length >= 12) return fail('Maksimal 12 metode pembayaran.');
+    return [{ json: { route: 'pay_save', row_id: rowId, owner_id: gid, method: Object.assign({ owner_id: gid }, c.row) } }];
+  }
+
+  case 'pay.delete':
+    if (!payRows.some(x => Number(x.id) === Number(p.id))) return fail('Metode pembayaran tidak ditemukan', 404);
+    return reply('pay_delete', null, { row_id: Number(p.id), owner_id: gid });
+
+  // ---------- Pesanan dari chat: konfirmasi lunas / tolak bukti / batalkan ----------
+  case 'orders.list': {
+    const now = Date.now();
+    // Bukti duplikat: hash sama dengan bukti pesanan lain, atau dengan bukti pesanan ini yang pernah ditolak
+    const hashes = {};
+    for (const o of orderRows) for (const h of new Set([o.proof_hash].concat(proofPrev(o)).filter(Boolean))) hashes[h] = (hashes[h] || 0) + 1;
+    const accName = (o) => {
+      if (o.channel === 'whatsapp') { const w = waRows.find(x => String(x.phone_number_id) === String(o.account_id)); return w ? w.display_phone || w.verified_name || '' : ''; }
+      if (o.channel === 'facebook') { const f = fbRows.find(x => String(x.page_id) === String(o.account_id)); return f ? f.name || '' : ''; }
+      const a = igRows.find(x => String(x.ig_user_id) === String(o.account_id)); return a ? '@' + (a.username || '') : '';
+    };
+    return reply('direct', { ok: true, storage: s3CanWrite(), orders: orderRows.slice().sort((a, b) => orderTime(b.created_at) - orderTime(a.created_at)).map(o => ({
+      order_id: o.order_id, channel: o.channel, account_id: o.account_id, account_name: accName(o), contact_id: o.contact_id, contact_name: o.contact_name || '',
+      items: orderItems(o), subtotal: Number(o.subtotal) || 0, unique_code: Number(o.unique_code) || 0, total: Number(o.total) || 0,
+      status: orderStatus(o, now), note: o.note || '', created_at: o.created_at || o.createdAt || '', expires_at: o.expires_at || '', paid_at: o.paid_at || '',
+      proof_at: o.proof_at || '', proof_url: o.proof_key && s3CanWrite() ? s3PresignGet(o.proof_key, 3600) : '',
+      proof_duplicate: !!(o.proof_hash && (hashes[o.proof_hash] > 1 || proofPrev(o).includes(o.proof_hash))),
+    })) });
+  }
+
+  case 'orders.confirm':
+  case 'orders.reject':
+  case 'orders.cancel': {
+    const o = orderRows.find(x => String(x.order_id) === String(p.order_id || ''));
+    if (!o) return fail('Pesanan tidak ditemukan', 404);
+    const note = cleanText(p.note, 300);
+    const now = new Date().toISOString();
+    let row;
+    let stock = [];
+    let warning = '';
+    let msg = '';
+    if (action === 'orders.confirm') {
+      if (!ORDER_OPEN.includes(o.status)) return fail('Pesanan ini sudah ' + (ORDER_LABEL[orderStatus(o)] || o.status) + '.', 409);
+      // Stok katalog dikurangi sekarang (selama menunggu, stok hanya "ditahan"). Tidak pernah di bawah 0.
+      const short = [];
+      for (const it of orderItems(o)) {
+        const pr = prodRows.find(x => Number(x.id) === Number(it.product_id));
+        if (!pr) { short.push(it.name + ' (produk sudah dihapus)'); continue; }
+        const have = (stock.find(x => x.id === Number(pr.id)) || { stock: Number(pr.stock) || 0 }).stock;
+        if (have < it.qty) short.push(it.name + ' (stok ' + have + ', dipesan ' + it.qty + ')');
+        stock = stock.filter(x => x.id !== Number(pr.id)).concat({ id: Number(pr.id), owner_id: gid, stock: Math.max(0, have - it.qty) });
+      }
+      if (short.length) warning = 'Stok tidak cukup, dijadikan 0: ' + short.join(', ') + '. Cek katalog.';
+      row = orderRow(Object.assign({}, o, { status: 'lunas', paid_at: now, note: note || o.note || '' }));
+      msg = 'Pembayaran pesanan #' + o.order_id + ' sudah dikonfirmasi ✅ Terima kasih kak, pesanan segera kami proses.';
+    } else if (action === 'orders.reject') {
+      if (o.status !== 'menunggu_verifikasi') return fail('Hanya bukti yang sedang menunggu dicek yang bisa ditolak.', 409);
+      // Kembali menunggu pembayaran dengan batas waktu baru supaya pelanggan bisa mengirim bukti yang benar
+      // Bukti lama dilepas dari pesanan (hash-nya disimpan di proof_prev untuk deteksi duplikat)
+      row = orderRow(Object.assign({}, o, { status: 'menunggu_bayar', note, proof_key: '', proof_hash: '', proof_at: null,
+        proof_prev: proofPrev(o).concat(o.proof_hash ? [o.proof_hash] : []).slice(-10).join(','),
+        expires_at: new Date(Date.now() + orderHours(settings) * 3600000).toISOString() }));
+      msg = 'Maaf kak, bukti pembayaran pesanan #' + o.order_id + ' belum bisa kami terima' + (note ? ': ' + note : '.') +
+        ' Total yang perlu dibayar ' + catRp(o.total) + '. Silakan kirim ulang bukti transfer yang benar di chat ini ya.';
+    } else {
+      if (!ORDER_OPEN.includes(o.status)) return fail('Pesanan ini sudah ' + (ORDER_LABEL[orderStatus(o)] || o.status) + '.', 409);
+      row = orderRow(Object.assign({}, o, { status: 'batal', note }));
+      msg = 'Pesanan #' + o.order_id + ' dibatalkan' + (note ? ': ' + note : '.') + ' Hubungi kami di chat ini kalau ada pertanyaan ya.';
+    }
+    const n = p.notify === false ? { ok: false, skipped: true } : await notifyCustomer(o, msg);
+    return reply('order_save', { ok: true, status: row.status, warning, notified: !!n.ok,
+      notify_error: n.ok || n.skipped ? '' : 'Pelanggan tidak bisa dikabari otomatis (' + n.error + '). Kabari manual lewat aplikasi chat.' }, { order: row, stock });
+  }
+
   case 'logs.clear':
+    if (isWa) return wa ? reply('logs_clear', null, { account_id: String(wa.phone_number_id) }) : reply('direct', { ok: true });
     if (isFb) return fb ? reply('logs_clear', null, { account_id: String(fb.page_id) }) : reply('direct', { ok: true });
     if (isTt) return tt ? reply('logs_clear', null, { account_id: String(tt.open_id) }) : reply('direct', { ok: true });
     if (!acc) return reply('direct', { ok: true });

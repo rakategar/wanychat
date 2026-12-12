@@ -25,7 +25,8 @@ COLUMNS = {
               'dm_message': 'string', 'dm_button_title': 'string', 'dm_content': 'string',
               'followup_enabled': 'boolean', 'followup_delay_min': 'number', 'followup_message': 'string',
               'ai_fallback': 'boolean', 'ai_context': 'string', 'hide_comment': 'boolean', 'ai_reply_all': 'boolean',
-              'like_comment': 'boolean', 'dm_link_title': 'string', 'dm_link_url': 'string'},
+              'like_comment': 'boolean', 'dm_link_title': 'string', 'dm_link_url': 'string',
+              'ai_orders': 'boolean'},
     # paused_until: automasi Messenger dijeda untuk kontak ini karena admin Page membalas manual
     'contacts': {'account_id': 'string', 'ig_user_id': 'string', 'username': 'string', 'last_user_msg_at': 'date',
                  'paused_until': 'date'},
@@ -39,7 +40,7 @@ COLUMNS = {
                  'ai_enabled': 'boolean', 'ai_persona': 'string', 'connected_at': 'date', 'owner_id': 'string'},
     # sesi panel: user_id = akun Wanychat (email/Google); ig_user_id / tt_open_id = akun sosial yang sedang dibuka
     'sessions': {'token': 'string', 'ig_user_id': 'string', 'expires_at': 'date', 'user_id': 'string',
-                 'tt_open_id': 'string', 'fb_page_id': 'string'},
+                 'tt_open_id': 'string', 'fb_page_id': 'string', 'wa_phone_id': 'string'},
     # akun Wanychat: identitas login, terpisah dari akun sosial. group_id = kunci billing/kuota/kredit
     'users': {'uid': 'string', 'email': 'string', 'email_verified': 'boolean', 'password_hash': 'string',
               'google_sub': 'string', 'name': 'string', 'avatar': 'string', 'group_id': 'string',
@@ -87,6 +88,23 @@ COLUMNS = {
     # ledger free trial (anti-farming), satu baris per trial; email/perangkat/IP disimpan sebagai hash
     'trials': {'group_id': 'string', 'user_id': 'string', 'email_key': 'string', 'device': 'string', 'ip_key': 'string',
                'social_ids': 'string', 'plan': 'string', 'started_at': 'date', 'ends_at': 'date', 'status': 'string'},
+    # nomor WhatsApp Business (Cloud API resmi); owner_id = group_id pemilik. access_token = System User token permanen
+    'wa_accounts': {'phone_number_id': 'string', 'waba_id': 'string', 'display_phone': 'string', 'verified_name': 'string',
+                    'access_token': 'string', 'token_error': 'string', 'owner_id': 'string', 'connected_at': 'date',
+                    'ai_enabled': 'boolean', 'ai_persona': 'string', 'quality': 'string',
+                    'app_id': 'string', 'app_secret': 'string', 'pin': 'string'},
+    # katalog jualan per grup langganan: dipakai AI semua kanal untuk menjawab stok/harga. image = media_id, image_key = kunci objek R2
+    'products': {'owner_id': 'string', 'sku': 'string', 'name': 'string', 'aliases': 'string', 'description': 'string',
+                 'price': 'number', 'stock': 'number', 'unit': 'string', 'image': 'string', 'image_key': 'string',
+                 'active': 'boolean', 'low_stock': 'number'},
+    # metode pembayaran milik penjual: bank, e-wallet, atau gambar QRIS (image = media_id, image_key = kunci objek R2)
+    'pay_methods': {'owner_id': 'string', 'kind': 'string', 'label': 'string', 'account_no': 'string',
+                    'account_name': 'string', 'image': 'string', 'image_key': 'string', 'note': 'string', 'active': 'boolean'},
+    # pesanan dari chat (DM IG / Messenger / WhatsApp); stok baru berkurang saat penjual konfirmasi lunas
+    'orders': {'order_id': 'string', 'owner_id': 'string', 'channel': 'string', 'account_id': 'string', 'contact_id': 'string',
+               'contact_name': 'string', 'items': 'string', 'subtotal': 'number', 'unique_code': 'number', 'total': 'number',
+               'status': 'string', 'proof_key': 'string', 'proof_hash': 'string', 'proof_at': 'date', 'note': 'string',
+               'expires_at': 'date', 'paid_at': 'date', 'created_at': 'date', 'proof_prev': 'string'},
     # antrean event webhook Instagram: diputar ulang Scheduler jika eksekusi Engine terputus
     'inbox': {'key': 'string', 'raw': 'string', 'signature': 'string', 'status': 'string', 'tries': 'number',
               'error': 'string'},

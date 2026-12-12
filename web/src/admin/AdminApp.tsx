@@ -527,6 +527,11 @@ const GROUPS: { title: string; desc: string; fields: Def[] }[] = [
     { key: 'fb_config_id', label: 'Configuration ID (opsional)', hint: 'Facebook Login for Business → Configurations. Kosong = izin diminta lewat scope.' },
     { key: 'fb_graph_version', label: 'Versi Graph API Facebook', hint: 'Kosong = sama dengan versi Instagram.' },
   ] },
+  { title: 'WhatsApp & pesanan', desc: 'WhatsApp Business Platform (app Meta yang sama). Webhook: <public_url>/webhook/wany-wa, verify token sama dengan Instagram, field messages. Tanda tangan webhook memakai Meta App Secret di atas.', fields: [
+    { key: 'wa_config_id', label: 'Configuration ID WhatsApp Embedded Signup', hint: 'Facebook Login for Business → Configurations → varian "WhatsApp Embedded Signup". Kosong = penjual hanya bisa menghubungkan nomor secara manual.' },
+    { key: 'wa_graph_version', label: 'Versi Graph API WhatsApp', hint: 'Kosong = versi Facebook, lalu v23.0.' },
+    { key: 'order_expiry_hours', label: 'Batas bayar pesanan (jam)', kind: 'number', hint: '1-168. Kosong = 24 jam. Pesanan belum dibayar lewat batas ini tidak lagi menahan stok.' },
+  ] },
   { title: 'Login Google', desc: 'Google Cloud Console → APIs & Services → Credentials → OAuth client ID (Web).', fields: [
     { key: 'google_client_id', label: 'Client ID', hint: '…apps.googleusercontent.com' },
     { key: 'google_client_secret', label: 'Client secret', kind: 'secret' },
@@ -648,6 +653,7 @@ function SettingsTab({ guard }: { guard: Guard }) {
               <Copy label="Callback URL webhook Meta" value={data.settings.webhooks.meta} />
               <Copy label="OAuth redirect URI" value={data.settings.webhooks.oauth_redirect} />
             </>}
+            {g.title === 'WhatsApp & pesanan' && <Copy label="Callback URL webhook WhatsApp" value={data.settings.webhooks.whatsapp || ''} />}
             {g.title === 'Login Google' && <Copy label="Authorized redirect URI" value={data.settings.webhooks.google_redirect} />}
             {g.title === 'TikTok' && <Copy label="TikTok account holder redirect URL" value={data.settings.webhooks.tiktok_redirect} />}
             {g.title === 'Email (SMTP)' && <MailTools guard={guard} />}

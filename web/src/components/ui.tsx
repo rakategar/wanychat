@@ -159,6 +159,11 @@ export const EVENT_META: Record<string, { label: string; color: string; icon: st
   paused: { label: 'Automasi dijeda', color: 'orange', icon: 'clock' },
   post_published: { label: 'Posting terbit', color: 'green', icon: 'send' },
   post_failed: { label: 'Posting gagal', color: 'red', icon: 'send' },
+  ai_dm: { label: 'Balasan AI', color: 'green', icon: 'spark' },
+  wa_status: { label: 'Gagal terkirim', color: 'red', icon: 'alert' },
+  order_new: { label: 'Pesanan baru', color: 'green', icon: 'bag' },
+  order_proof: { label: 'Bukti bayar', color: 'blue', icon: 'image' },
+  order_error: { label: 'Pesanan', color: 'orange', icon: 'bag' },
 }
 
 export function Brand({ size = 20 }: { size?: number }) {

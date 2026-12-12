@@ -233,6 +233,8 @@ for (const t of due) {
 if (s3Ready()) {
   const inUse = new Set();
   for (const t of active) for (const m of parseJson(t.media, [])) inUse.add(m.media_id);
+  // Gambar produk katalog & QRIS penjual tidak boleh dihapus walau masa unggah sudah lewat
+  for (const nm of ['Baca Produk Gambar', 'Baca Metode Gambar']) for (const it of $(nm).all()) if (it.json && it.json.image) inUse.add(String(it.json.image));
   const expired = $('Baca Media Kedaluwarsa').all().map(i => i.json)
     .filter(m => m && m.media_id && ['uploading', 'ready', 'rejected'].includes(m.status) && m.expires_at && new Date(m.expires_at).getTime() < Date.now() && !inUse.has(m.media_id))
     .slice(0, 25);

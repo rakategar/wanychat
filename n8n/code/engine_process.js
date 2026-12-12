@@ -3,12 +3,15 @@
 // perbedaan endpoint Graph API ada di adapter `api` per entry. Panggilan dilakukan di sini (this.helpers.httpRequest)
 // supaya urutan & fallback mudah diatur.
 //#include lib_plans.js
+//#include lib_catalog.js
 const crypto = require('crypto');
 const helpers = this.helpers;
 const body = $('Webhook IG Event').first().json.body || {};
 
 const settings = {};
 for (const it of $('Baca Settings').all()) if (it.json.key) settings[it.json.key] = it.json.value ?? '';
+//#include lib_s3.js
+//#include lib_orders.js
 // Penanda antrean wany_inbox: ditulis paling akhir (node "Tandai Inbox" ada di posisi paling bawah)
 const inboxKey = $('Cek Tanda Tangan').first().json.key;
 const inboxDone = (status) => ({ json: { kind: 'inbox', key: inboxKey, status } });
@@ -67,6 +70,19 @@ function sysItem(c, payload) {
   const [, kind, id] = String(payload).split(':');
   const list = kind === 'ib' ? c.ice : kind === 'mn' ? c.menu : null;
   return Array.isArray(list) ? list.find(x => x && String(x.id) === String(id)) || null : null;
+}
+// Katalog & metode bayar per grup langganan (AI menjawab stok/harga dari sini, di semua kanal)
+const prodBy = {};
+for (const it of $('Baca Produk').all()) if (it.json && it.json.id && it.json.owner_id) (prodBy[String(it.json.owner_id)] = prodBy[String(it.json.owner_id)] || []).push(it.json);
+const payBy = {};
+for (const it of $('Baca Metode Bayar').all()) if (it.json && it.json.id && it.json.owner_id) (payBy[String(it.json.owner_id)] = payBy[String(it.json.owner_id)] || []).push(it.json);
+// Pesanan terbuka (menunggu bayar / verifikasi): stok tersedia untuk AI + pencocokan bukti bayar
+const openOrders = $('Baca Pesanan Terbuka').all().map(i => i.json).filter(o => o && o.order_id && o.owner_id);
+// Riwayat DM per pengirim (dibaca Engine untuk pengirim pertama di webhook) -> konteks AI DM
+const dmHist = {};
+for (const it of $('Baca Riwayat DM').all()) {
+  const e = it.json || {};
+  if (e.ig_user_id && ['dm_in', 'dm_out'].includes(e.type) && e.status !== 'error' && e.text) (dmHist[String(e.account_id) + ':' + String(e.ig_user_id)] = dmHist[String(e.account_id) + ':' + String(e.ig_user_id)] || []).push(e);
 }
 const isPage = body.object === 'page';
 const G = isPage
@@ -322,13 +338,15 @@ for (const entry of body.entry || []) {
       }
       await like(aiRule);
       const persona = (plan.persona && account.ai_persona) || settings.gemini_persona || '';
+      // Konteks rule + katalog produk yang relevan dengan komentar (stok, harga, cara bayar)
+      const aiContext = withCatalog(aiRule.ai_context, withAvailable(prodBy[gid], openOrders, gid), payBy[gid], text);
       // Estimasi token (±4 karakter/token): prompt + jawaban maks ~150 token
-      u.ai_tokens += Math.ceil((persona.length + String(aiRule.ai_context || '').length + text.length + 400) / 4) + 150;
+      u.ai_tokens += Math.ceil((persona.length + aiContext.length + text.length + 400) / 4) + 150;
       u.changed = true;
       out.push({ json: {
         kind: 'ai', platform: isPage ? 'facebook' : 'instagram', account_id: accId, comment_id: cid, ig_user_id: uid, username,
         media_id: media, comment_text: text,
-        rule_id: String(aiRule.id), rule_name: aiRule.name || '', ai_context: aiRule.ai_context || '',
+        rule_id: String(aiRule.id), rule_name: aiRule.name || '', ai_context: aiContext,
         ai_reply_all: aiRule.ai_reply_all === true || aiRule.ai_reply_all === 'true',
         persona,
       } });
@@ -362,6 +380,8 @@ for (const entry of body.entry || []) {
     if (!mid || seen('m:' + mid)) continue;
     if (!uid || uid === accId) continue;
     const text = msg.text || (pb && pb.title) || '';
+    // Gambar (mis. bukti transfer): URL CDN Meta di attachments
+    const images = (msg.attachments || []).filter(a => a && a.type === 'image' && a.payload && /^https:\/\//.test(String(a.payload.url || '')));
     const payload = (msg.quick_reply && msg.quick_reply.payload) || (pb && pb.payload) || '';
     const sys = isPage && payload.startsWith('WANY:') ? payload : '';
 
@@ -372,12 +392,39 @@ for (const entry of body.entry || []) {
     // Ketukan tombol dicatat bersama rule-nya supaya analitik per automasi menghitung tombol
     const tapRule = payload.startsWith('RULE:') ? allRules.find(r => String(r.id) === payload.slice(5)) || null : null;
     const inType = refCode ? 'ref_in' : tapRule || (payload && !sys) ? 'button_tap' : sys ? 'menu_tap' : 'dm_in';
-    log({ type: inType, rule: tapRule, uid, username, ref: mid, text: refCode ? 'ref=' + refCode : text });
+    log({ type: inType, rule: tapRule, uid, username, ref: mid, text: refCode ? 'ref=' + refCode : text || (images.length ? '[gambar]' : '') });
 
     // Admin sedang membalas manual: automasi Messenger diam sampai jeda habis
     if (isPage && (paused[accId + ':' + uid] || 0) > Date.now()) {
       log({ type: 'paused', status: 'skipped', uid, username, ref: mid, text: 'Automasi dijeda karena admin Page sedang membalas manual' });
       continue;
+    }
+
+    // Gambar tanpa teks dari pelanggan yang punya pesanan terbuka = bukti bayar: disimpan privat, status menunggu verifikasi
+    if (images.length && !text.trim() && !payload && !refCode) {
+      const po = proofOrder(openOrders, gid, accId, uid);
+      if (po) {
+        let buf = null;
+        let err = '';
+        try {
+          const res = await helpers.httpRequest({ method: 'GET', url: images[0].payload.url, encoding: 'arraybuffer', returnFullResponse: true,
+            ignoreHttpStatusErrors: true, timeout: 30000 });
+          if (res.statusCode < 300 && res.body) buf = Buffer.from(res.body); else err = 'HTTP ' + res.statusCode;
+        } catch (e) { err = e.message; }
+        const st = buf ? await storeProof(buf, po) : { ok: false, error: 'unduh gambar gagal: ' + err };
+        if (st.ok) {
+          const row = withProof(po, st);
+          Object.assign(po, row);
+          out.push({ json: { kind: 'order', order: row } });
+          const r = await api.send({ id: uid }, { text: proofAck(po) });
+          log({ type: 'order_proof', status: 'ok', uid, username, ref: po.order_id, text: 'Bukti bayar pesanan #' + po.order_id + ' diterima, menunggu dicek', error: r.ok ? '' : 'Balasan: ' + r.error });
+        } else {
+          const retry = proofRetry(st.error);
+          if (retry) await api.send({ id: uid }, { text: retry });
+          log({ type: 'order_proof', status: 'error', uid, username, ref: po.order_id, text: 'Bukti bayar pesanan #' + po.order_id, error: st.error });
+        }
+        continue;
+      }
     }
 
     let rule = null;  // automasi yang dipakai (null = balasan profil Messenger: sambutan / ice breaker / menu)
@@ -403,10 +450,40 @@ for (const entry of body.entry || []) {
       reply = item ? String(item.reply || '') : '';
       label = item ? (item.q ? 'Ice breaker: ' + item.q : 'Menu: ' + (item.title || '')) : '';
     } else {
-      rule = rules.find(r => r.channel === 'dm' && kwMatch(r, text)) || null;
+      rule = rules.find(r => r.channel === 'dm' && r.dm_message && kwMatch(r, text)) || null;
       reply = rule ? rule.dm_message : '';
       quick = rule ? buttonFor(rule) : undefined;
       linkRule = rule && !quick ? rule : null;
+    }
+    // Tidak ada rule/menu yang menjawab: AI menjawab dari konteks rule DM + katalog (stok, harga, cara bayar)
+    if (!reply && !rule && !sys && !payload && !refCode && text.trim()) {
+      const aiRule = rules.find(r => r.channel === 'dm' && isTrue(r.ai_fallback));
+      if (aiRule && account.ai_enabled !== false && account.ai_enabled !== 'false' && settings.gemini_enabled !== 'false') {
+        // Kuota AI paket dulu, lalu kredit top-up (sama seperti balasan komentar)
+        if (g.ai < Number(plan.ai || 0)) { u.ai++; g.ai++; }
+        else if (creditBalance(g) > 0) { g.used++; g.changed = true; }
+        else {
+          if (Number(plan.ai || 0) > 0 || g.granted > 0) quotaLog({ what: 'balasan AI (dan kredit top-up)', limit: plan.ai, rule: aiRule, uid, username, ref: mid });
+          continue;
+        }
+        const persona = (plan.persona && account.ai_persona) || settings.gemini_persona || '';
+        const hist = (dmHist[accId + ':' + uid] || []).sort((a, b) => Number(a.id) - Number(b.id)).slice(-10);
+        // Pencatatan pesanan: kode produk + stok tersedia di konteks; produk dicocokkan juga dari chat terakhir pelanggan ("jadi 2 ya")
+        const ordersOn = isTrue(aiRule.ai_orders);
+        const q = ordersOn ? hist.filter(e => e.type === 'dm_in').slice(-3).map(e => e.text).concat(text).join(' ') : text;
+        const aiContext = withCatalog(aiRule.ai_context, withAvailable(prodBy[gid], openOrders, gid), payBy[gid], q, { codes: ordersOn }) +
+          (ordersOn ? ('\n\n' + openOrdersText(openOrders, accId, uid)).trimEnd() : '');
+        u.ai_tokens += Math.ceil((persona.length + aiContext.length + hist.reduce((n, e) => n + String(e.text).length, 0) + text.length + 500) / 4) + 150;
+        u.changed = true;
+        out.push({ json: {
+          kind: 'ai_dm', platform: isPage ? 'facebook' : 'instagram', account_id: accId, ig_user_id: uid, username, mid, text: text.slice(0, 1000),
+          rule_id: String(aiRule.id), rule_name: aiRule.name || '', ai_context: aiContext, persona,
+          history_text: hist.map(e => (e.type === 'dm_in' ? 'Pelanggan: ' : 'Admin: ') + String(e.text).replace(/\s+/g, ' ').slice(0, 300)).join('\n'),
+          watermark: plan.watermark ? watermarkText(settings) : '',
+          owner_id: gid, orders_on: ordersOn, order_rules: ordersOn ? ORDER_RULES : '',
+        } });
+        continue;
+      }
     }
     if (!reply) continue;
     const logRule = rule || { id: '', name: label };

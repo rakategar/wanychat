@@ -27,6 +27,7 @@ export interface Rule {
   dm_link_title?: string // rule Facebook: tombol link (button template) di pesan berisi konten
   dm_link_url?: string
   ai_reply_all?: boolean // AI membalas semua komentar non-keyword, bukan hanya yang perlu
+  ai_orders?: boolean // automasi AI DM boleh mencatat pesanan
   createdAt?: string
   updatedAt?: string
 }
@@ -95,7 +96,7 @@ export interface User {
 
 // Akun sosial (Instagram / TikTok / Page Facebook) milik user; kuota paket dipakai bersama
 export interface SocialAccount {
-  type: 'instagram' | 'tiktok' | 'facebook'
+  type: 'instagram' | 'tiktok' | 'facebook' | 'whatsapp'
   id: string
   username: string
   name: string
@@ -140,14 +141,31 @@ export interface MessengerCfg {
 // Link m.me ber-ref: membuka chat Messenger Page dan memicu automasi "Link m.me" dengan kode itu
 export const mmeLink = (pageId: string, ref: string) => `https://m.me/${pageId}?ref=${encodeURIComponent(ref)}`
 
+// Nomor WhatsApp Business (Cloud API resmi) yang sedang dibuka
+export interface WhatsAppNumber {
+  phone_number_id: string
+  waba_id: string
+  display_phone: string
+  verified_name: string
+  token_error: string
+  connected_at: string
+  quality: string
+  ai_enabled: boolean
+  ai_persona: string
+  own_app?: boolean // nomor memakai app Meta milik penjual (webhook diarahkan sendiri ke Wanychat)
+  app_id?: string
+}
+
 export interface Me {
   user: User
   account: Account | null
   tiktok: TikTokAccount | null
   facebook?: FacebookPage | null
+  whatsapp?: WhatsAppNumber | null
   accounts: SocialAccount[]
   billing: Billing
   announcement: string
+  orders_pending?: number // bukti bayar yang menunggu dicek penjual
 }
 
 export interface Media {
@@ -189,6 +207,7 @@ export interface Billing {
   accounts_used: number
   tt_used: number
   fb_used?: number
+  wa_used?: number
   group_inactive: boolean
   is_owner: boolean
   owner_username: string
@@ -263,7 +282,7 @@ export const IG_CONNECT_URL = '/webhook/wany-login'
 export const TT_CONNECT_URL = '/webhook/wany-tiktok-start'
 export const FB_CONNECT_URL = '/webhook/wany-fb-start'
 export const connectUrl = (type: SocialAccount['type'], from?: 'onboarding') =>
-  (type === 'tiktok' ? TT_CONNECT_URL : type === 'facebook' ? FB_CONNECT_URL : IG_CONNECT_URL) + (from ? '?from=' + from : '')
+  type === 'whatsapp' ? '#/whatsapp' : (type === 'tiktok' ? TT_CONNECT_URL : type === 'facebook' ? FB_CONNECT_URL : IG_CONNECT_URL) + (from ? '?from=' + from : '')
 
 export class ApiError extends Error {
   data?: Record<string, unknown>
@@ -310,7 +329,7 @@ async function post<T>(url: string, headers: Record<string, string>, action: str
 // Kanal dasbor yang sedang dibuka (Instagram / TikTok / Facebook), diingat per browser
 const CHAN = 'wany_channel'
 export const channelPref = {
-  get: (): SocialAccount['type'] | '' => { try { const v = localStorage.getItem(CHAN); return v === 'instagram' || v === 'tiktok' || v === 'facebook' ? v : '' } catch { return '' } },
+  get: (): SocialAccount['type'] | '' => { try { const v = localStorage.getItem(CHAN); return v === 'instagram' || v === 'tiktok' || v === 'facebook' || v === 'whatsapp' ? v : '' } catch { return '' } },
   set: (t: SocialAccount['type']) => { try { localStorage.setItem(CHAN, t) } catch { /* mode privat */ } },
 }
 
@@ -355,7 +374,7 @@ export const emptyFbRule = (): Rule => ({
 
 // Nama tampilan akun sosial: Instagram/TikTok pakai @username, Page Facebook pakai nama Page
 export const accountLabel = (a: Pick<SocialAccount, 'type' | 'username' | 'id'>) =>
-  a.type === 'facebook' ? a.username || a.id : '@' + (a.username || a.id)
+  a.type === 'facebook' || a.type === 'whatsapp' ? a.username || a.id : '@' + (a.username || a.id)
 
 export const emptyRule = (): Rule => ({
   name: '',
@@ -405,3 +424,62 @@ export const pendingTemplate = {
   // list: template kanal yang sedang dibuka (Instagram: RULE_TEMPLATES, Facebook: FB_TEMPLATES)
   take: (list = RULE_TEMPLATES) => { try { const v = sessionStorage.getItem(TPL); sessionStorage.removeItem(TPL); return list.find((t) => t.id === v) || null } catch { return null } },
 }
+
+// Katalog jualan (satu per akun Wanychat, dipakai AI semua kanal untuk menjawab stok & harga)
+export interface Product {
+  id: number
+  sku: string
+  name: string
+  aliases: string
+  description: string
+  price: number
+  stock: number
+  unit: string
+  image: string
+  image_url: string
+  active: boolean
+  low_stock: number
+  reserved?: number // sedang ditahan pesanan yang belum lunas
+  code?: string // kode untuk pesanan (SKU, atau P<id>)
+}
+export const emptyProduct = (): Product => ({ id: 0, sku: '', name: '', aliases: '', description: '', price: 0, stock: 0, unit: 'pcs', image: '', image_url: '', active: true, low_stock: 0 })
+
+// Metode pembayaran penjual yang dibagikan AI ke pelanggan
+export type PayKind = 'bank' | 'ewallet' | 'qris'
+export interface PayMethod {
+  id: number
+  kind: PayKind
+  label: string
+  account_no: string
+  account_name: string
+  note: string
+  image: string
+  image_url: string
+  active: boolean
+}
+export const emptyPay = (kind: PayKind = 'bank'): PayMethod => ({ id: 0, kind, label: '', account_no: '', account_name: '', note: '', image: '', image_url: '', active: true })
+
+// Pesanan dari chat (DM Instagram, Messenger, WhatsApp) yang dicatat AI; dikonfirmasi manual oleh penjual
+export type OrderStatus = 'menunggu_bayar' | 'menunggu_verifikasi' | 'lunas' | 'batal' | 'kedaluwarsa'
+export interface OrderItem { product_id: number; code: string; name: string; qty: number; price: number; unit: string }
+export interface Order {
+  order_id: string
+  channel: 'instagram' | 'facebook' | 'whatsapp'
+  account_id: string
+  account_name: string
+  contact_id: string
+  contact_name: string
+  items: OrderItem[]
+  subtotal: number
+  unique_code: number
+  total: number
+  status: OrderStatus
+  note: string
+  created_at: string
+  expires_at: string
+  paid_at: string
+  proof_at: string
+  proof_url: string
+  proof_duplicate: boolean
+}
+export interface OrderAction { ok: true; status: OrderStatus; warning: string; notified: boolean; notify_error: string }

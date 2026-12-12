@@ -13,6 +13,8 @@ const src = (f) => fs.readFileSync(path.join(CODE, f), 'utf8').replace(/^\/\/#in
 const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor
 
 async function run(file, nodes, http, { sd = {}, input = [] } = {}) {
+  // Bacaan opsional (alwaysOutputData di workflow): kosong bila fixture tidak mengisinya
+  nodes = Object.assign({ 'Baca Pesanan Terbuka': [], 'Baca Pesanan Grup': [], 'Baca Produk': [], 'Baca Metode Bayar': [] }, nodes)
   const $ = (name) => {
     if (!(name in nodes)) throw new Error('node tidak ada di fixture: ' + name)
     const items = (Array.isArray(nodes[name]) ? nodes[name] : [nodes[name]]).map((json) => ({ json }))
@@ -64,13 +66,13 @@ const rule = (id, extra = {}) => ({ id, account_id: PAGE, channel: 'comment', ac
 const feed = (cid, text, extra = {}) => ({ field: 'feed', value: { item: 'comment', verb: 'add', comment_id: cid, post_id: PAGE + '_900000000000001', message: text,
   from: { id: 'fbuser' + cid, name: 'Budi Santoso' }, created_time: Math.floor(Date.now() / 1000), ...extra } })
 
-function engineFixture({ body, secret = FB_SECRET, rules = [rule(1)], pages = [page()], ig = [], billing = kreator, usage = [], credits = [], extraSettings = [], paused = [] }) {
+function engineFixture({ body, secret = FB_SECRET, rules = [rule(1)], pages = [page()], ig = [], billing = kreator, usage = [], credits = [], extraSettings = [], paused = [], products = [], methods = [], history = [] }) {
   const raw = JSON.stringify(body)
   const signature = 'sha256=' + crypto.createHmac('sha256', secret).update(raw).digest('hex')
   return {
     'Webhook IG Event': { body }, 'Ambil Body Mentah': { raw, signature }, 'Cek Tanda Tangan': { key: 'k1' },
     'Baca Settings': settings.concat(extraSettings), 'Baca Akun': ig, 'Baca Akun TikTok': [], 'Baca Halaman FB': pages, 'Baca Rules': rules,
-    'Baca Billing': billing, 'Baca Usage': usage, 'Baca Kredit': credits, 'Baca Kontak Dijeda': paused,
+    'Baca Billing': billing, 'Baca Usage': usage, 'Baca Kredit': credits, 'Baca Kontak Dijeda': paused, 'Baca Produk': products, 'Baca Metode Bayar': methods, 'Baca Riwayat DM': history,
   }
 }
 const pageEvent = (changes, messaging, id = PAGE) => ({ object: 'page', entry: [{ id, time: Date.now(), changes, messaging }] })
@@ -323,6 +325,55 @@ out = await run('engine_process.js', engineFixture({ body: igDm2, secret: IG_SEC
 const igSend = api.find('POST', /\/messages$/)[0]
 check('regresi Instagram: keyword DM teks biasa (tanpa template), echo tidak menjeda', igSend?.host === 'ig' && igSend.body.message.text.startsWith('Promo minggu ini ')
   && !igSend.body.message.attachment && !out.some((x) => x.kind === 'pause'), { calls: api.calls, out })
+
+console.log('AI DM + katalog (Messenger & Instagram)')
+const aiDmRule = (id, extra = {}) => rule(id, { channel: 'dm', keywords: '', dm_message: '', dm_button_title: '', dm_content: '', followup_enabled: false,
+  ai_fallback: true, ai_context: 'Toko kaos Bandung, kirim via JNE', ...extra })
+const prods = [{ id: 1, owner_id: GID, name: 'Kaos Hitam', price: 65000, stock: 4, unit: 'pcs', active: true }, { id: 2, owner_id: 'grup-lain', name: 'Kaos Hitam Premium', price: 1, stock: 99, active: true }]
+const meths = [{ id: 1, owner_id: GID, kind: 'bank', label: 'BCA', account_no: '1234567890', account_name: 'Toko Maju', active: true }]
+const dmEv = (text, extra = {}) => pageEvent(undefined, [{ sender: { id: 'psid-ai' }, recipient: { id: PAGE }, timestamp: Date.now(), message: { mid: 'mid.ai' + Math.random(), text, ...extra } }])
+const hist = [{ id: 10, account_id: PAGE, ig_user_id: 'psid-ai', type: 'dm_in', status: 'ok', text: 'halo kak' }, { id: 11, account_id: PAGE, ig_user_id: 'psid-ai', type: 'dm_out', status: 'ok', text: 'Halo! Ada yang bisa dibantu?' },
+  { id: 12, account_id: '999', ig_user_id: 'psid-ai', type: 'dm_in', status: 'ok', text: 'pesan di akun lain' }]
+api = fakeGraph()
+out = await run('engine_process.js', engineFixture({ body: dmEv('kaos hitam masih ready? transfer ke mana?'), rules: [aiDmRule(30)], products: prods, methods: meths, history: hist }), api.http)
+let aiDm = out.find((x) => x.kind === 'ai_dm')
+check('DM tanpa keyword -> diantrekan ke AI DM (bukan dibalas langsung)', aiDm && aiDm.platform === 'facebook' && aiDm.ig_user_id === 'psid-ai' && !api.find('POST', /\/messages$/).length, { out, calls: api.calls })
+check('AI DM: konteks rule + stok/harga katalog grup + rekening (ditanya)', aiDm && aiDm.ai_context.startsWith('Toko kaos Bandung') && /Kaos Hitam: Rp65\.000\/pcs, stok 4 pcs/.test(aiDm.ai_context)
+  && /BCA: 1234567890 a\.n\. Toko Maju/.test(aiDm.ai_context) && !/Premium/.test(aiDm.ai_context), aiDm)
+check('AI DM: riwayat chat akun ini saja, urut lama -> baru', aiDm && aiDm.history_text === 'Pelanggan: halo kak\nAdmin: Halo! Ada yang bisa dibantu?', aiDm)
+check('AI DM: kuota AI terpakai', out.some((x) => x.kind === 'usage' && x.ai === 1), out)
+
+api = fakeGraph()
+out = await run('engine_process.js', engineFixture({ body: dmEv('kaos hitam ready?'), rules: [aiDmRule(30)], billing: [] }), api.http)
+check('AI DM: paket Gratis tanpa kredit -> tidak dipanggil', !out.some((x) => x.kind === 'ai_dm'), out)
+
+api = fakeGraph()
+out = await run('engine_process.js', engineFixture({ body: dmEv('mau tanya harga'), rules: [aiDmRule(30), rule(31, { channel: 'dm', keywords: 'harga', dm_message: 'Harga mulai 65rb ya', dm_button_title: '', dm_content: '', followup_enabled: false })] }), api.http)
+check('AI DM: keyword DM tetap didahulukan', !out.some((x) => x.kind === 'ai_dm') && logs(out, 'dm_out')[0]?.rule_id === '31', out)
+
+api = fakeGraph()
+out = await run('engine_process.js', engineFixture({ body: dmEv('stok?', { quick_reply: { payload: 'WANY:mn:abc' } }), rules: [aiDmRule(30)] }), api.http)
+check('AI DM: ketukan menu/tombol tidak dijawab AI', !out.some((x) => x.kind === 'ai_dm'), out)
+
+api = fakeGraph()
+out = await run('engine_process.js', engineFixture({ body: dmEv('stok?'), rules: [aiDmRule(30)],
+  paused: [{ account_id: PAGE, ig_user_id: 'psid-ai', paused_until: new Date(Date.now() + 600000).toISOString() }] }), api.http)
+check('AI DM: diam saat admin sedang membalas manual', !out.some((x) => x.kind === 'ai_dm') && logs(out, 'paused').length === 1, out)
+
+api = fakeGraph()
+aiDm = { kind: 'ai_dm', platform: 'facebook', account_id: PAGE, ig_user_id: 'psid-ai', username: 'Budi', mid: 'mid.x', rule_id: '30', rule_name: 'AI DM', watermark: '' }
+let dmOut = await run('engine_ai_dm_send.js', { 'Baca Settings': settings, 'Baca Akun': [], 'Baca Halaman FB': [page()], 'Rute Aksi': [aiDm] }, api.http, { input: [{ text: '"Ready kak, stok 4 pcs."' }] })
+const dmCall = api.find('POST', new RegExp('^/' + PAGE + '/messages$'))[0]
+check('kirim AI DM Messenger: PSID + RESPONSE + token Page, log dm_out ok', dmCall && dmCall.host === 'fb' && dmCall.body.recipient.id === 'psid-ai' && dmCall.body.message.text === 'Ready kak, stok 4 pcs.'
+  && dmCall.body.messaging_type === 'RESPONSE' && dmCall.qs.access_token === 'ptok1' && dmOut[0].type === 'dm_out' && dmOut[0].status === 'ok', { dmCall, dmOut })
+api = fakeGraph()
+dmOut = await run('engine_ai_dm_send.js', { 'Baca Settings': settings, 'Baca Akun': [], 'Baca Halaman FB': [page()], 'Rute Aksi': [aiDm] }, api.http, { input: [{ text: 'SKIP' }] })
+check('AI DM SKIP -> tidak mengirim, log ai_dm skipped', !api.calls.length && dmOut[0].type === 'ai_dm' && dmOut[0].status === 'skipped', dmOut)
+api = fakeGraph()
+dmOut = await run('engine_ai_dm_send.js', { 'Baca Settings': settings, 'Baca Akun': [{ ig_user_id: IG, access_token: 'igtok' }], 'Baca Halaman FB': [],
+  'Rute Aksi': [{ ...aiDm, platform: 'instagram', account_id: IG, watermark: 'via Wanychat' }] }, api.http, { input: [{ text: 'Ready kak' }] })
+const igAi = api.find('POST', /\/messages$/)[0]
+check('kirim AI DM Instagram: tanpa messaging_type, watermark paket gratis', igAi?.host === 'ig' && igAi.body.messaging_type === undefined && igAi.body.message.text === 'Ready kak\n\nvia Wanychat', igAi)
 
 console.log('Phase 2: follow-up ditahan saat dijeda')
 const fuP = { id: 77, account_id: PAGE, ig_user_id: 'psid-1', status: 'pending', due_at: new Date(Date.now() - 60000).toISOString(), message: 'Masih minat?', rule_id: '1' }

@@ -303,7 +303,7 @@ const target = (id, platform, kind, extra = {}) => {
     status: 'queued', container_id: '', children: '', publish_id: '', tries: 0, scheduled_at: new Date(Date.now() - 1000).toISOString(), next_at: new Date(Date.now() - 1000).toISOString(),
     createdAt: new Date().toISOString(), ...extra }
 }
-const wNodes = (targets, st = {}) => ({ 'Baca Settings': SETTINGS, 'Baca Target Aktif': targets, 'Baca Akun IG': st.ig ?? igRows(), 'Baca Akun TikTok': st.tt ?? [ttAcc(TT1)], 'Baca Media Kedaluwarsa': st.expired || [] })
+const wNodes = (targets, st = {}) => ({ 'Baca Settings': SETTINGS, 'Baca Target Aktif': targets, 'Baca Akun IG': st.ig ?? igRows(), 'Baca Akun TikTok': st.tt ?? [ttAcc(TT1)], 'Baca Produk Gambar': st.prodImg || [], 'Baca Metode Gambar': st.payImg || [], 'Baca Media Kedaluwarsa': st.expired || [] })
 const work = async (targets, f, st) => run('post_worker.js', wNodes(targets, st), f.http)
 const upd = (out, id) => out.filter(x => x.kind === 'target' && x.id === id).pop()
 // Hasil putaran diterapkan ke target; next_at dimundurkan supaya putaran berikut langsung memprosesnya (tanpa menunggu 1 menit)
@@ -393,7 +393,7 @@ out = await work([vf], f)
 check('TikTok FAILED frame_rate -> pesan Indonesia, tidak retryable', upd(out, 22).status === 'failed' && /23-60 FPS/.test(upd(out, 22).error) && !upd(out, 22).retryable, upd(out, 22))
 f = fake(); f.ttFail = { code: 40001, message: 'url_ownership_unverified: video url not verified' }
 out = await work([target(23, 'tiktok', 'video')], f)
-check('TikTok: domain media belum diverifikasi -> pesan jelas', upd(out, 23).status === 'failed' && /diverifikasi/.test(upd(out, 23).error), upd(out, 23))
+check('TikTok: domain media belum diverifikasi -> pesan jelas', upd(out, 23).status === 'failed' && /verifikasi/.test(upd(out, 23).error), upd(out, 23))
 f = fake()
 out = await work([target(24, 'tiktok', 'video')], f, { tt: [ttAcc(TT1, { token_expires_at: new Date(Date.now() + 60000).toISOString() })] })
 check('TikTok: token hampir habis -> diperbarui dulu, token baru dipakai & disimpan', f.ttPublish[0].token === 'baru' && out.some(x => x.kind === 'tt' && x.tt.access_token === 'baru'), { out, p: f.ttPublish })

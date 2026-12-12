@@ -19,11 +19,11 @@ export default function Activity({ account }: { account: Account | null }) {
   return <ActivityLog key={account.ig_user_id} />
 }
 
-// type facebook = log Page Facebook yang sedang dibuka
-export function ActivityLog({ type }: { type?: 'facebook' }) {
+// type facebook / whatsapp = log Page Facebook / nomor WhatsApp yang sedang dibuka
+export function ActivityLog({ type }: { type?: 'facebook' | 'whatsapp' }) {
   const toast = useToast()
   const scope = type ? { type } : {}
-  const at = (e: { username: string }) => (type === 'facebook' ? e.username : '@' + e.username)
+  const at = (e: { username: string }) => (type ? e.username : '@' + e.username)
   const [tab, setTab] = useState<Tab>('events')
   const [filter, setFilter] = useState('all')
   const [events, setEvents] = useState<EventRow[] | null>(null)

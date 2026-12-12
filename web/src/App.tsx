@@ -19,12 +19,15 @@ import AnalyticsPage from './pages/Analytics'
 import TikTokPage from './pages/TikTok'
 import FacebookPage from './pages/Facebook'
 import PostingPage from './pages/Posting'
+import CatalogPage from './pages/Catalog'
+import OrdersPage from './pages/Orders'
+import WhatsAppPage, { WhatsAppConnect } from './pages/WhatsApp'
 
 // Dasbor superadmin dimuat terpisah: tidak ikut terunduh oleh pengguna biasa
 const AdminApp = lazy(() => import('./admin/AdminApp'))
 
 // 'tiktok' = alamat lama (redirect OAuth TikTok): membuka dasbor kanal TikTok
-export type Page = 'dashboard' | 'automations' | 'comments' | 'activity' | 'analytics' | 'billing' | 'settings' | 'tiktok' | 'posting' | 'messenger'
+export type Page = 'dashboard' | 'automations' | 'comments' | 'activity' | 'analytics' | 'billing' | 'settings' | 'tiktok' | 'posting' | 'messenger' | 'catalog' | 'payments' | 'whatsapp' | 'orders'
 type Channel = SocialAccount['type'] | 'none'
 type NavItem = { id: Page; label: string; icon: IconName }
 
@@ -51,13 +54,25 @@ const CHANNEL_NAV: Record<Channel, NavItem[]> = {
     { id: 'activity', label: 'Aktivitas', icon: 'inbox' },
     { id: 'analytics', label: 'Analitik', icon: 'chart' },
   ],
+  whatsapp: [
+    { id: 'dashboard', label: 'Beranda', icon: 'home' },
+    { id: 'automations', label: 'Automasi', icon: 'flow' },
+    { id: 'activity', label: 'Aktivitas', icon: 'inbox' },
+  ],
   none: [{ id: 'dashboard', label: 'Beranda', icon: 'home' }, { id: 'posting', label: 'Posting', icon: 'send' }],
 }
+// Toko: satu katalog & daftar pembayaran per akun Wanychat, dipakai AI di semua kanal
+const SHOP_NAV: NavItem[] = [
+  { id: 'orders', label: 'Pesanan', icon: 'bag' },
+  { id: 'catalog', label: 'Katalog', icon: 'box' },
+  { id: 'payments', label: 'Pembayaran', icon: 'wallet' },
+]
 const ACCOUNT_NAV: NavItem[] = [
+  ...SHOP_NAV,
   { id: 'billing', label: 'Langganan', icon: 'card' },
   { id: 'settings', label: 'Pengaturan', icon: 'gear' },
 ]
-const PAGES: Page[] = ['dashboard', 'automations', 'comments', 'activity', 'analytics', 'billing', 'settings', 'tiktok', 'posting', 'messenger']
+const PAGES: Page[] = ['dashboard', 'automations', 'comments', 'activity', 'analytics', 'billing', 'settings', 'tiktok', 'posting', 'messenger', 'catalog', 'payments', 'whatsapp', 'orders']
 const AUTH_MODES: AuthMode[] = ['login', 'register', 'verify', 'forgot', 'reset']
 
 // Hash route: "" / "#/" = landing (tanpa panggilan API), "#/login" dst = halaman akun, "#/onboarding" = user baru,
@@ -200,13 +215,15 @@ function UserApp() {
   const { user, account, billing, accounts } = me
   const pref = channelPref.get()
   const channel: Channel = pref === 'tiktok' && me.tiktok ? 'tiktok' : pref === 'facebook' && me.facebook ? 'facebook'
-    : account ? 'instagram' : me.tiktok ? 'tiktok' : me.facebook ? 'facebook' : 'none'
+    : pref === 'whatsapp' && me.whatsapp ? 'whatsapp'
+    : account ? 'instagram' : me.tiktok ? 'tiktok' : me.facebook ? 'facebook' : me.whatsapp ? 'whatsapp' : 'none'
   const nav = CHANNEL_NAV[channel]
   const want = pageFromHash()
   // Halaman yang tidak ada di kanal ini (mis. Analitik saat membuka TikTok) jatuh ke dasbor kanal
-  const page: Page = nav.some((n) => n.id === want) || ACCOUNT_NAV.some((n) => n.id === want) ? want : 'dashboard'
+  // #/whatsapp = formulir hubungkan nomor WhatsApp (tidak lewat OAuth), bisa dibuka dari kanal mana pun
+  const page: Page = nav.some((n) => n.id === want) || ACCOUNT_NAV.some((n) => n.id === want) || want === 'whatsapp' ? want : 'dashboard'
   const planName = billing?.plan.name || 'Gratis'
-  const tabs = [...nav, ACCOUNT_NAV[1]]
+  const tabs = [...nav, ACCOUNT_NAV.find((n) => n.id === 'settings')!]
   const free = !billing || billing.plan.id === 'free'
 
   return (
@@ -218,7 +235,7 @@ function UserApp() {
         </a>
         <WorkspaceSwitcher accounts={accounts} channel={channel} go={go} />
         <nav className="nav">
-          {[...nav, ...ACCOUNT_NAV].map((n) => <NavButton key={n.id} item={n} on={page === n.id} go={go} />)}
+          {[...nav, ...ACCOUNT_NAV].map((n) => <NavButton key={n.id} item={n} on={page === n.id} go={go} count={n.id === 'orders' ? me.orders_pending || 0 : 0} />)}
         </nav>
         <div className="sb-gap" />
         <button className="sb-collapse" onClick={() => setRail(!rail)} aria-label={rail ? 'Lebarkan menu' : 'Ciutkan menu'} title={rail ? 'Lebarkan menu' : 'Ciutkan menu'}>
@@ -241,6 +258,11 @@ function UserApp() {
       </header>
 
       <main className="main" id="main">
+        {!!me.orders_pending && page === 'dashboard' && (
+          <div className="callout green announce" role="status">
+            {me.orders_pending} bukti bayar menunggu dicek. <a href="#/orders">Buka Pesanan</a>
+          </div>
+        )}
         {billing?.group_inactive && channel === 'instagram' && (
           <div className="callout pink announce" role="status">
             Akun ini tidak aktif: paket {billing.plan.name} hanya untuk {billing.accounts_limit} akun Instagram. Automasi akun ini berhenti sampai paket dinaikkan
@@ -253,13 +275,19 @@ function UserApp() {
         {channel === 'facebook' && me.facebook && ['dashboard', 'automations', 'activity', 'analytics', 'messenger'].includes(page) && (
           <FacebookPage key={me.facebook.page_id} view={page as 'dashboard'} page={me.facebook} accounts={accounts} billing={billing} go={go} />
         )}
-        {channel !== 'tiktok' && channel !== 'facebook' && <>
+        {channel === 'whatsapp' && me.whatsapp && ['dashboard', 'automations', 'activity'].includes(page) && (
+          <WhatsAppPage key={me.whatsapp.phone_number_id} view={page as 'dashboard'} wa={me.whatsapp} accounts={accounts} billing={billing} go={go} reload={loadMe} />
+        )}
+        {page === 'whatsapp' && <WhatsAppConnect accounts={accounts} billing={billing} />}
+        {channel !== 'tiktok' && channel !== 'facebook' && channel !== 'whatsapp' && <>
           {page === 'dashboard' && <Dashboard me={me} go={go} reload={loadMe} />}
           {page === 'automations' && <Automations account={account} billing={billing} />}
           {page === 'activity' && <Activity account={account} />}
           {page === 'analytics' && <AnalyticsPage account={account} billing={billing} go={go} />}
         </>}
         {page === 'posting' && <PostingPage me={me} params={params} reload={loadMe} />}
+        {(page === 'catalog' || page === 'payments') && <CatalogPage tab={page} go={go} />}
+        {page === 'orders' && <OrdersPage onChanged={loadMe} />}
         {page === 'billing' && <BillingPage billing={billing} reload={loadMe} />}
         {page === 'settings' && <SettingsPage me={me} channel={channel} reload={loadMe} logout={logout} />}
       </main>
@@ -275,10 +303,11 @@ function UserApp() {
   )
 }
 
-function NavButton({ item, on, go }: { item: NavItem; on: boolean; go: (p: Page) => void }) {
+function NavButton({ item, on, go, count = 0 }: { item: NavItem; on: boolean; go: (p: Page) => void; count?: number }) {
   return (
     <button className={'nav-item' + (on ? ' active' : '')} onClick={() => go(item.id)} aria-current={on ? 'page' : undefined}>
       <Icon name={item.icon} /><span>{item.label}</span><span className="tip" aria-hidden>{item.label}</span>
+      {count > 0 && <span className="nav-count" aria-label={count + ' perlu dicek'}>{count > 99 ? '99+' : count}</span>}
     </button>
   )
 }
@@ -388,7 +417,7 @@ function WorkspaceSwitcher({ accounts, channel, go, compact }: { accounts: Socia
     setBusy(a.type + a.id)
     try { await switchAccount(a) } catch (e) { toast((e as Error).message, 'error'); setBusy('') }
   }
-  const groups = (['instagram', 'tiktok', 'facebook'] as const).map((t) => ({ t, list: accounts.filter((a) => a.type === t) })).filter((g) => g.list.length)
+  const groups = (['instagram', 'tiktok', 'facebook', 'whatsapp'] as const).map((t) => ({ t, list: accounts.filter((a) => a.type === t) })).filter((g) => g.list.length)
 
   return (
     <div className={'ws' + (compact ? ' compact' : '')} ref={ref}>
@@ -399,7 +428,7 @@ function WorkspaceSwitcher({ accounts, channel, go, compact }: { accounts: Socia
         </span>
         <span className="ws-text">
           <b className="ellipsis">{cur ? accountLabel(cur) : 'Belum ada akun'}</b>
-          <span className="small muted ellipsis">{cur ? CHANNEL[cur.type].label + (cur.active ? '' : ' · tidak aktif') : 'Hubungkan Instagram, TikTok, atau Facebook'}</span>
+          <span className="small muted ellipsis">{cur ? CHANNEL[cur.type].label + (cur.active ? '' : ' · tidak aktif') : 'Hubungkan Instagram, TikTok, Facebook, atau WhatsApp'}</span>
         </span>
         <span aria-hidden className="ws-caret"><Icon name="down" size={14} /></span>
       </button>
