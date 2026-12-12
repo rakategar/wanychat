@@ -49,7 +49,13 @@ async function waCall(helpers, method, path, token, opts) {
     let b = res.body;
     if (typeof b === 'string') { try { b = JSON.parse(b); } catch (e) { b = { raw: b }; } }
     b = b || {};
-    if (res.statusCode >= 400 || b.error) return { ok: false, error: (b.error && (b.error.error_user_msg || b.error.message)) || ('HTTP ' + res.statusCode), code: b.error && b.error.code, body: b };
+    if (res.statusCode >= 400 || b.error) {
+      const e = b.error || {};
+      // error_data.details berisi alasan sebenarnya (mis. "WABA tidak terverifikasi"); message saja sering cuma "(#100) Invalid parameter"
+      const details = String((e.error_data && e.error_data.details) || '').replace(/<[^>]*>/g, '').trim();
+      const msg = e.error_user_msg || [e.message, details].filter(Boolean).join(' — ');
+      return { ok: false, error: msg || ('HTTP ' + res.statusCode), code: e.code, body: b };
+    }
     return { ok: true, body: b };
   } catch (err) {
     return { ok: false, error: err.message };
