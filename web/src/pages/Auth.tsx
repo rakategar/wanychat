@@ -52,14 +52,6 @@ export default function AuthPage({ mode, error, onSignedIn }: { mode: AuthMode; 
     <div className="auth">
       <aside className="auth-side card tint-yellow">
         <a href="/" className="brand-link" aria-label="Wanychat, beranda"><Brand /></a>
-        <div className="auth-pitch">
-          <h2>Komentar masuk, balasan terkirim.</h2>
-          <ul className="plan-list">
-            <li>Satu akun untuk Instagram, Facebook & TikTok</li>
-            <li>Balas komentar & DM otomatis 24 jam</li>
-            <li>Balasan AI sesuai produkmu</li>
-          </ul>
-        </div>
         <p className="small" style={{ margin: 0 }}>Wanychat · PT Remotin Cloud Infrastructure</p>
       </aside>
 
