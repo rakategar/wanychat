@@ -59,7 +59,7 @@ export function Spinner() {
 export function Loader({ label = 'Memuat…', full }: { label?: string; full?: boolean }) {
   return (
     <div className={'logo-loader' + (full ? ' full' : '')} role="status" aria-live="polite">
-      <span className="logo-float" aria-hidden><img src="/brand/logo-float.webp" width={88} height={88} alt="" /></span>
+      <span className="logo-float" aria-hidden><img src="/brand/maskot-bening.webp" width={88} height={88} alt="" /></span>
       <span>{label}</span>
     </div>
   )
