@@ -1,1 +1,18 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 56 56" width="56" height="56"><title>postingan</title><rect x="6" y="6" width="46" height="46" rx="11" fill="#161514" stroke="#161514" stroke-width="0"/><rect x="3" y="3" width="46" height="46" rx="11" fill="#B7A4FF" stroke="#161514" stroke-width="2"/><g transform="translate(10 10)"><path d="M5 6h22v20H5z M5 21l6-6 4 4 4-6 8 8 M11 10h1" fill="none" stroke="#161514" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" /></g></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" width="96" height="96">
+<defs>
+ <linearGradient id="back" x1=".14" y1="0" x2=".94" y2="1" gradientUnits="objectBoundingBox">
+  <stop stop-color="#cfc3ff"/><stop offset=".57" stop-color="#8a6ce8"/><stop offset="1" stop-color="#583fb0"/>
+ </linearGradient>
+ <linearGradient id="glass" x1=".1" y1=".03" x2=".87" y2="1" gradientUnits="objectBoundingBox">
+  <stop stop-color="#eee6ff" stop-opacity=".98"/><stop offset=".48" stop-color="#b7a2fa" stop-opacity=".9"/><stop offset="1" stop-color="#9574ee" stop-opacity=".96"/>
+ </linearGradient>
+ <linearGradient id="rim" x1="0" y1="0" x2=".9" y2="1" gradientUnits="objectBoundingBox">
+  <stop stop-color="#fff" stop-opacity=".9"/><stop offset=".57" stop-color="#fff" stop-opacity=".14"/><stop offset="1" stop-color="#8a6ce8" stop-opacity=".7"/>
+ </linearGradient>
+ <linearGradient id="white" x1="0" y1="0" x2=".4" y2="1" gradientUnits="objectBoundingBox">
+  <stop stop-color="#fff"/><stop offset="1" stop-color="#fff" stop-opacity=".75"/>
+ </linearGradient>
+ <linearGradient id="well" x1="0" y1="0" x2="1" y2="1" gradientUnits="objectBoundingBox">
+  <stop stop-color="#8a6ce8" stop-opacity=".81"/><stop offset="1" stop-color="#583fb0" stop-opacity=".6"/>
+ </linearGradient>
+</defs><g transform="rotate(10 52 44)"><rect x="26" y="18" width="54" height="52" rx="10" fill="url(#back)" /></g><rect x="15" y="24" width="58" height="51" rx="10" fill="url(#glass)" stroke="url(#rim)" stroke-width="1.2"/><circle cx="34" cy="40" r="4" fill="url(#white)" /><path d="M23 64V58L34 47Q36 45 38 47L45 54L53 44Q55 41 58 44L66 53V64Q66 67 63 67H26Q23 67 23 64Z" fill="url(#white)" opacity=".78"/><path d="M25 29H57" fill="none" stroke="#fff" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" opacity=".42"/></svg>
