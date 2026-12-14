@@ -201,7 +201,7 @@
 /* ----- Section umum ----- */
 .sec { padding: 150px 0; position: relative; }
 .sec.tight { padding: 110px 0; }
-.sticker { width: 64px; height: 64px; margin: 0 auto 26px; animation: none; }
+.sticker { width: 88px; height: 88px; margin: 0 auto 22px; animation: none; }
 .reveal .sticker { animation: sticker .7s var(--pop) both; }
 @keyframes sticker { from { transform: scale(.3) rotate(-20deg); opacity: 0; } }
 .rv { opacity: 0; transform: translateY(26px); transition: opacity .8s var(--ease), transform .8s var(--ease); }
