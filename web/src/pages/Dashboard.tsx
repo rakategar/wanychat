@@ -29,12 +29,12 @@ function StartDashboard({ me, go, reload }: { me: Me; go: (p: Page) => void; rel
         <section className="card" style={{ padding: 0, overflow: 'hidden' }}>
           <div className="connect-hero">
             <div className="stack" style={{ gap: 12 }}>
-              <h3 className="card-title" style={{ fontSize: 18, margin: 0 }}>Instagram, TikTok, dan Facebook, dari satu dasbor</h3>
+              <h3 className="card-title" style={{ fontSize: 18, margin: 0 }}>Instagram, Facebook, TikTok, dan WhatsApp, dari satu dasbor</h3>
               <p className="muted" style={{ margin: 0 }}>Instagram: komentar jadi DM otomatis, tombol, dan balasan AI. TikTok: balas dan sembunyikan komentar video.
                 Page Facebook: komentar post jadi DM Messenger dan moderasi spam otomatis.
                 Kamu masuk lewat halaman izin resmi masing-masing; Wanychat tidak pernah melihat password-nya.</p>
               <ConnectButtons />
-              <p className="hint">Instagram harus akun Profesional (Kreator/Bisnis). Paket {billing.plan.name}: {billing.accounts_limit} Instagram + {billing.accounts_limit} TikTok + {billing.accounts_limit} Page Facebook.</p>
+              <p className="hint">Instagram harus akun Profesional (Kreator/Bisnis). Paket {billing.plan.name}: {billing.accounts_limit} Instagram + {billing.accounts_limit} TikTok + {billing.accounts_limit} Page Facebook{(billing.wa_limit ?? 0) > 0 ? <> + {billing.wa_limit} nomor WhatsApp</> : <>. WhatsApp Business khusus paket Bisnis</>}.</p>
             </div>
             <img src="/lp/il/tiga-langkah.svg" alt="" className="connect-art" />
           </div>

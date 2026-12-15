@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { authApi } from '../api'
 import { Field, Spinner } from '../components/ui'
-import { ADDRESS_LINES, COMPANY, CONTACT_EMAIL, IG_URL, MAPS_QUERY, MAPS_URL, SiteFooter, SiteNav, WEB_URL } from '../components/Site'
+import { ADDRESS_LINES, COMPANY, CONTACT_EMAIL, IG_HANDLE, IG_URL, MAPS_QUERY, MAPS_URL, SiteFooter, SiteNav, TT_HANDLE, TT_URL, WEB_URL } from '../components/Site'
 import { Icon } from '../components/Icon'
 import './landing.css'
 
@@ -78,7 +78,11 @@ export default function Contact({ signedIn }: { signedIn: boolean }) {
             </a>
             <a className="contact-way" href={IG_URL} target="_blank" rel="noopener noreferrer">
               <span className="ic" style={{ background: 'var(--pink)' }} aria-hidden><img src="/brand/instagram.png" alt="" width={22} height={22} /></span>
-              <span><b>Instagram</b><small>@remot.in</small></span>
+              <span><b>Instagram</b><small>{IG_HANDLE}</small></span>
+            </a>
+            <a className="contact-way" href={TT_URL} target="_blank" rel="noopener noreferrer">
+              <span className="ic" style={{ background: 'var(--mint)' }} aria-hidden><img src="/brand/tiktok.png" alt="" width={22} height={22} /></span>
+              <span><b>TikTok</b><small>{TT_HANDLE}</small></span>
             </a>
             <a className="contact-way" href={WEB_URL} target="_blank" rel="noopener">
               <span className="ic" style={{ background: 'var(--lilac)' }} aria-hidden><Icon name="globe" size={20} /></span>

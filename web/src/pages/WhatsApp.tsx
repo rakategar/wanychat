@@ -23,6 +23,9 @@ interface Status {
   verify_token?: string
 }
 
+// Jumlah nomor WhatsApp paket ini (server lama tanpa wa_limit: ikut jumlah akun)
+export const waLimitOf = (b: Billing | null) => (b ? b.wa_limit ?? b.accounts_limit : 1)
+
 const QUALITY: Record<string, [string, string]> = { GREEN: ['green', 'Kualitas tinggi'], YELLOW: ['yellow', 'Kualitas sedang'], RED: ['red', 'Kualitas rendah'] }
 
 // Kanal WhatsApp Business (Cloud API resmi Meta): dasbor, automasi pesan, aktivitas
@@ -32,8 +35,9 @@ export default function WhatsAppPage({ wa, accounts, billing, view, go, reload }
   const inactive = accounts.some((a) => a.type === 'whatsapp' && a.id === wa.phone_number_id && !a.active)
   const banner = inactive && (
     <div className="callout pink announce" role="status">
-      Automasi nomor ini berhenti: paket {billing?.plan.name} hanya untuk {billing?.accounts_limit} nomor WhatsApp.
-      Naikkan paket atau lepas nomor lain. <a href="#/billing">Lihat paket</a>
+      {waLimitOf(billing) === 0
+        ? <>Automasi nomor ini berhenti: WhatsApp hanya tersedia di paket Bisnis. Pesan masuk tetap tercatat, tapi tidak dibalas. <a href={'#/billing?plan=' + (billing?.wa_plan || 'bisnis')}>Upgrade ke Bisnis</a></>
+        : <>Automasi nomor ini berhenti: paket {billing?.plan.name} hanya untuk {waLimitOf(billing)} nomor WhatsApp. Naikkan paket atau lepas nomor lain. <a href="#/billing">Lihat paket</a></>}
     </div>
   )
   if (view === 'automations') return <>{banner}<WaAutomations key={wa.phone_number_id} billing={billing} /></>
@@ -438,12 +442,14 @@ export function WhatsAppConnect({ accounts, billing }: { accounts: SocialAccount
   const [setup, setSetup] = useState<Setup | null>(null)
   const [manual, setManual] = useState(false)
   const numbers = accounts.filter((a) => a.type === 'whatsapp')
-  const limit = billing?.accounts_limit || 1
+  const limit = waLimitOf(billing)
   const full = numbers.length >= limit
   useEffect(() => {
+    if (limit === 0) return
     api<Setup>('wa.setup').then((s) => { setSetup(s); if (!s.signup) setManual(true) }).catch((e) => toast(e.message, 'error'))
-  }, [toast])
+  }, [toast, limit])
   const done = (n: WhatsAppNumber) => { switchAccount({ type: 'whatsapp', id: n.phone_number_id }) }
+  if (limit === 0) return <WaUpgrade billing={billing} />
   return (
     <>
       <div className="page-head">
@@ -486,6 +492,29 @@ export function WhatsAppConnect({ accounts, billing }: { accounts: SocialAccount
   )
 }
 
+// Paket tanpa WhatsApp: ajak upgrade ke Bisnis (server juga menolak wa.connect / wa.signup)
+function WaUpgrade({ billing }: { billing: Billing | null }) {
+  return (
+    <>
+      <div className="page-head">
+        <div>
+          <h1 className="row" style={{ gap: 10 }}><ChannelLogo type="whatsapp" size={28} /> WhatsApp Business</h1>
+          <p>Balas chat WhatsApp pelanggan otomatis dengan keyword, tombol, dan AI, lewat WhatsApp Business Platform resmi dari Meta.</p>
+        </div>
+      </div>
+      <section className="card stack" style={{ maxWidth: 640 }}>
+        <span className="badge" style={{ alignSelf: 'flex-start' }}>Khusus paket Bisnis</span>
+        <h2 className="card-title" style={{ margin: 0 }}>WhatsApp tersedia di paket Bisnis</h2>
+        <p className="small" style={{ margin: 0 }}>
+          Paket {billing?.plan.name || 'kamu'} sudah mencakup Instagram, Page Facebook, dan TikTok. Untuk menghubungkan nomor WhatsApp Business,
+          balas chat otomatis, mencatat pesanan, dan mengirim QRIS dari WhatsApp, naikkan langganan ke paket Bisnis (hingga 5 nomor).
+        </p>
+        <a className="btn primary" style={{ alignSelf: 'flex-start' }} href={'#/billing?plan=' + (billing?.wa_plan || 'bisnis')}>Upgrade ke Bisnis</a>
+      </section>
+    </>
+  )
+}
+
 // Cara manual (developer): token System User + Phone number ID + WABA ID (app Meta sendiri, atau app Wanychat untuk bisnis pemilik app)
 function WaManual({ setup, accounts, billing }: { setup: Setup; accounts: SocialAccount[]; billing: Billing | null }) {
   const toast = useToast()
@@ -493,7 +522,7 @@ function WaManual({ setup, accounts, billing }: { setup: Setup; accounts: Social
   const [f, setF] = useState({ phone_number_id: '', waba_id: '', access_token: '', app_secret: '' })
   const [busy, setBusy] = useState(false)
   const numbers = accounts.filter((a) => a.type === 'whatsapp')
-  const limit = billing?.accounts_limit || 1
+  const limit = waLimitOf(billing)
   const own = mode === 'own'
   const ready = !!f.phone_number_id && !!f.waba_id && !!f.access_token && (!own || /^[a-f0-9]{32}$/i.test(f.app_secret.trim()))
   const connect = async () => {

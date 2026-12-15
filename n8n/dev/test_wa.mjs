@@ -50,6 +50,8 @@ const GID = 'u_' + 'a'.repeat(24)
 const PN = '1060000000000001'
 const PN2 = '1060000000000002'
 const future = new Date(Date.now() + 30 * 86400000).toISOString()
+// WhatsApp hanya tersedia di paket Bisnis (plan.wa > 0)
+const bisnis = [{ id: 1, account_id: GID, plan: 'bisnis', period_end: future }]
 const kreator = [{ id: 1, account_id: GID, plan: 'kreator', period_end: future }]
 const SECRET = 'b'.repeat(32)
 const settings = [{ key: 'fb_app_secret', value: SECRET }, { key: 'media_public_base', value: 'https://media.wanychat.test/' }]
@@ -71,7 +73,7 @@ const methods = [
   { id: 2, owner_id: GID, kind: 'qris', label: 'QRIS Toko', image: 'md1', image_key: 'u/qris.jpg', active: true },
 ]
 
-function fixture({ body, secret = SECRET, rules = [rule(1)], accounts = [wa()], billing = kreator, usage = [], credits = [], history = [], extraSettings = [] }) {
+function fixture({ body, secret = SECRET, rules = [rule(1)], accounts = [wa()], billing = bisnis, usage = [], credits = [], history = [], extraSettings = [] }) {
   const raw = JSON.stringify(body)
   const signature = 'sha256=' + crypto.createHmac('sha256', secret).update(raw).digest('hex')
   return {
@@ -93,6 +95,12 @@ check('kontak (jendela 24 jam) disimpan', out.some((x) => x.kind === 'contact' &
 check('log dm_in + dm_out', logs(out, 'dm_in').length === 1 && logs(out, 'dm_out')[0].status === 'ok', out)
 const use = out.find((x) => x.kind === 'usage')
 check('kuota DM dicatat di baris <grup>:wa', use && use.account_id === GID + ':wa' && use.dm === 1, use)
+
+console.log('WhatsApp: paket tanpa WhatsApp (Kreator) -> dicatat, tidak dibalas')
+api = fakeGraph()
+out = await run('wa_process.js', fixture({ body: waBody([textMsg('wamid.k1', 'Kak HARGA berapa?')]), billing: kreator }), api.http)
+check('Kreator: tidak ada balasan terkirim', api.sends().length === 0, api.calls)
+check('Kreator: pesan masuk tetap dicatat', logs(out, 'dm_in').length === 1, out)
 
 console.log('WhatsApp: tombol balasan + tap tombol')
 api = fakeGraph()
@@ -127,10 +135,11 @@ check('object selain whatsapp_business_account diabaikan', out.length === 0, out
 
 console.log('WhatsApp: batas paket, kuota, gambar')
 api = fakeGraph()
-out = await run('wa_process.js', fixture({ body: waBody([textMsg('wamid.7', 'harga')], { pn: PN2 }), accounts: [wa(), wa(PN2)], billing: [] }), api.http)
-check('nomor ke-2 di paket free: dicatat, tidak dibalas', api.calls.length === 0 && logs(out, 'dm_in').length === 1, out)
+const five = ['1060000000000011', '1060000000000012', '1060000000000013', '1060000000000014', '1060000000000015'].map((x, i) => wa(x, { connected_at: '2026-01-0' + (i + 1) }))
+out = await run('wa_process.js', fixture({ body: waBody([textMsg('wamid.7', 'harga')], { pn: PN2 }), accounts: five.concat([wa(PN2, { connected_at: '2026-02-01' })]) }), api.http)
+check('nomor ke-6 di paket Bisnis (maks 5): dicatat, tidak dibalas', api.calls.length === 0 && logs(out, 'dm_in').length === 1, out)
 api = fakeGraph()
-out = await run('wa_process.js', fixture({ body: waBody([textMsg('wamid.8', 'harga')]), billing: [], usage: [{ account_id: GID + ':wa', month: new Date().toLocaleString('sv', { timeZone: 'Asia/Jakarta' }).slice(0, 7), dm: 100000 }] }), api.http)
+out = await run('wa_process.js', fixture({ body: waBody([textMsg('wamid.8', 'harga')]), usage: [{ account_id: GID + ':wa', month: new Date().toLocaleString('sv', { timeZone: 'Asia/Jakarta' }).slice(0, 7), dm: 100000 }] }), api.http)
 check('kuota DM habis -> log quota, tidak dikirim', api.sends().length === 0 && logs(out, 'quota').length === 1, out)
 api = fakeGraph()
 out = await run('wa_process.js', fixture({ body: waBody([{ from: '628', id: 'wamid.9', type: 'image', image: { id: 'img1', caption: 'bukti tf' } }]), rules: [aiRule()] }), api.http)
@@ -175,7 +184,7 @@ check('gagal kirim -> log error, QRIS tidak dikirim', api.calls.length === 1 && 
 console.log('Admin API: tautkan & kelola nomor WhatsApp')
 const USER = { id: 1, uid: GID, group_id: GID, email: 'toko@test.id' }
 const SESSION = { token: 'h', user_id: GID, expires_at: future, wa_phone_id: '' }
-function apiFixture({ action, payload = {}, accounts = [], found = [], rules = [], billing = kreator, session = SESSION, extraSettings = [] }) {
+function apiFixture({ action, payload = {}, accounts = [], found = [], rules = [], billing = bisnis, session = SESSION, extraSettings = [] }) {
   return {
     'Webhook API': { body: { action, payload }, headers: { origin: 'https://wanychat.test' } },
     'Baca Settings': settings.concat([{ key: 'public_url', value: 'https://wanychat.test' }, { key: 'fb_app_id', value: '4227' }], extraSettings),
@@ -204,7 +213,13 @@ out = await run('api_route.js', apiFixture({ action: 'wa.connect', payload: { ph
 check('wa.connect: nomor milik grup lain ditolak', out[0].response.ok === false && /akun Wanychat lain/.test(out[0].response.error) && api.calls.length === 0, out)
 out = await run('api_route.js', apiFixture({ action: 'wa.connect', payload: { phone_number_id: PN2, waba_id: '2000000000001', access_token: TOKEN },
   accounts: [wa()], billing: [] }), fakeGraph().http)
-check('wa.connect: batas nomor paket free', out[0].response.ok === false && /maksimal 1 nomor/.test(out[0].response.error), out)
+check('wa.connect: paket Gratis tidak bisa WhatsApp (khusus Bisnis)', out[0].response.ok === false && /paket Bisnis/.test(out[0].response.error), out)
+out = await run('api_route.js', apiFixture({ action: 'wa.connect', payload: { phone_number_id: PN2, waba_id: '2000000000001', access_token: TOKEN },
+  accounts: [wa()], billing: kreator }), fakeGraph().http)
+check('wa.connect: paket Kreator juga ditolak (WhatsApp khusus Bisnis)', out[0].response.ok === false && /paket Bisnis/.test(out[0].response.error), out)
+out = await run('api_route.js', apiFixture({ action: 'wa.connect', payload: { phone_number_id: PN2, waba_id: '2000000000001', access_token: TOKEN },
+  accounts: ['1060000000000011', '1060000000000012', '1060000000000013', '1060000000000014', '1060000000000015'].map((x) => wa(x)) }), fakeGraph().http)
+check('wa.connect: batas 5 nomor paket Bisnis', out[0].response.ok === false && /maksimal 5 nomor/.test(out[0].response.error), out)
 out = await run('api_route.js', apiFixture({ action: 'wa.connect', payload: { phone_number_id: PN, waba_id: '2000000000001', access_token: 'pendek' } }), fakeGraph().http)
 check('wa.connect: token tidak valid ditolak tanpa memanggil Graph', out[0].response.ok === false, out)
 

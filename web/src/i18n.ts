@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react'
+import { functionalAllowed } from './consent'
 
 // Bahasa halaman publik (landing, kontak, 404). Default Bahasa Indonesia; pilihan disimpan di localStorage.
 // Teks ditulis berpasangan di tempatnya: L('Teks Indonesia', 'English text').
@@ -14,7 +15,8 @@ export const getLang = () => cur
 export function setLang(l: Lang) {
   if (l === cur) return
   cur = l
-  try { localStorage.setItem(KEY, l) } catch { /* mode privat */ }
+  // Preferensi bahasa = cookie fungsional: tidak disimpan bila pengguna menolaknya di banner privasi
+  try { if (functionalAllowed()) localStorage.setItem(KEY, l) } catch { /* mode privat */ }
   apply()
   subs.forEach((f) => f())
 }

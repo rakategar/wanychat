@@ -69,7 +69,10 @@ const isTt = p.type === 'tiktok';
 const isFb = p.type === 'facebook';
 const isWa = p.type === 'whatsapp';
 const publicPlan = (x) => ({ id: x.id, name: x.name, price: Number(x.price) || 0, dm: Number(x.dm) || 0, ai: Number(x.ai) || 0, rules: Number(x.rules) || 0,
-  followup: !!x.followup, persona: !!x.persona, accounts: Number(x.accounts) || 1, analytics: !!x.analytics, watermark: !!x.watermark, posts: Number(x.posts ?? 10), products: Number(x.products ?? 10) });
+  followup: !!x.followup, persona: !!x.persona, accounts: Number(x.accounts) || 1, analytics: !!x.analytics, watermark: !!x.watermark, posts: Number(x.posts ?? 10), products: Number(x.products ?? 10), wa: waLimit(x) });
+// WhatsApp hanya untuk paket yang mengaktifkannya (bawaan Bisnis)
+const waPaidPlan = () => plans.filter(x => waLimit(x) > 0 && Number(x.price) > 0).sort((a, b) => Number(a.price) - Number(b.price))[0];
+const waPlanMsg = () => { const w = waPaidPlan(); return 'WhatsApp Business tersedia di paket ' + (w ? w.name : 'Bisnis') + '. Upgrade di menu Langganan untuk menghubungkan nomor.'; };
 const accountsLimit = Math.max(1, Number(plan.accounts) || 1);
 const billingView = () => ({
   plan: publicPlan(plan),
@@ -81,23 +84,28 @@ const billingView = () => ({
   card_hint: billing ? billing.card_hint || '' : '',
   source: billing ? billing.source || '' : '',
   usage, month, rules_used: myRules.length,
-  credits, accounts_limit: accountsLimit, accounts_used: members.length, tt_used: ttRows.length, fb_used: fbRows.length, wa_used: waRows.length,
+  credits, accounts_limit: accountsLimit, accounts_used: members.length, tt_used: ttRows.length, fb_used: fbRows.length, wa_used: waRows.length, wa_limit: waLimit(plan), wa_plan: waPaidPlan() ? waPaidPlan().id : '',
   group_inactive: !!acc && !activeInGroup(acc, members, plan), is_owner: true, owner_username: '',
   trial: trialView(),
 });
 // Status trial untuk panel. offer = tombol "Mulai free trial" ditampilkan (cek kelayakan lengkap saat trial.start)
 function trialView() {
-  const tp = plans.find(x => x.id === trialCfg.plan && Number(x.price) > 0);
+  const ch = trialChoices(plans, trialCfg);
   const active = !!(billing && billing.status === 'trial' && billing.period_end && new Date(billing.period_end) > new Date());
+  // Saat trial berjalan, tampilkan paket yang sedang dicoba; kalau belum, pilihan pertama
+  const tp = (active && plans.find(x => x.id === billing.plan)) || ch[0];
   const paidBefore = !!(billing && (billing.last_order_id || ['doku', 'midtrans', 'admin'].includes(String(billing.source || ''))));
   return {
     active, ends_at: active ? billing.period_end : '', used: !!trialRow || (!!billing && billing.source === 'trial'),
     offer: !!tp && trialCfg.enabled && !trialRow && !active && plan.id === 'free' && !paidBefore,
     days: trialCfg.days, plan: tp ? tp.id : '', plan_name: tp ? tp.name : '', dm: trialCfg.dm, ai: trialCfg.ai, posts: trialCfg.posts,
+    choices: ch.map(x => { const q = trialPlan(x, trialCfg); return { id: x.id, name: x.name, dm: q.dm, ai: q.ai }; }),
   };
 }
 // ID akun sosial grup saat ini, format "ig:<id>" / "tt:<open_id>" (kunci utama anti-farming trial)
-const groupSocial = () => members.map(a => socialKey('ig', a.ig_user_id)).concat(ttRows.map(t => socialKey('tt', t.open_id)), fbRows.map(f => socialKey('fb', f.page_id)), waRows.map(w => socialKey('wa', w.phone_number_id)));
+// WhatsApp dikunci dua kali: phone_number_id (bisa berganti bila nomor didaftarkan ulang di WABA lain) dan nomor teleponnya sendiri ("wn:628...")
+const groupSocial = () => members.map(a => socialKey('ig', a.ig_user_id)).concat(ttRows.map(t => socialKey('tt', t.open_id)), fbRows.map(f => socialKey('fb', f.page_id)),
+  waRows.map(w => socialKey('wa', w.phone_number_id)), waRows.map(w => waPhoneKey(w.display_phone)).filter(Boolean));
 
 //#include lib_pay.js
 //#include lib_doku.js
@@ -429,7 +437,9 @@ switch (action) {
 
   case 'trial.start': {
     // Cek kelayakan lengkap (butuh seluruh ledger) dikerjakan node "Proses Trial" (trial_start.js)
-    const tp = plans.find(x => x.id === trialCfg.plan && Number(x.price) > 0);
+    // Pengguna memilih paket trial (Kreator atau Pro); tanpa pilihan = paket pertama
+    const ch = trialChoices(plans, trialCfg);
+    const tp = ch.find(x => x.id === String(p.plan || '')) || ch[0];
     if (!tp || !trialCfg.enabled) return fail('Free trial sedang tidak tersedia.');
     return reply('trial_check', null, { trial_req: {
       gid, uid: String(user.uid), user: { uid: user.uid, email: user.email, email_verified: user.email_verified, google_sub: user.google_sub ? '1' : '', group_id: gid },
@@ -713,7 +723,7 @@ switch (action) {
     const ownedElsewhere = existing.find(a => a.owner_id && a.owner_id !== 'unlinked' && a.access_token && String(a.owner_id) !== gid);
     if (ownedElsewhere) return fail('Nomor ini sudah terhubung ke akun Wanychat lain. Lepas dulu dari akun tersebut.', 409);
     const already = waRows.find(a => String(a.phone_number_id) === pnid);
-    if (!already && waRows.length >= accountsLimit) return fail('Paket ' + plan.name + ' maksimal ' + accountsLimit + ' nomor WhatsApp. Upgrade di menu Langganan.');
+    if (!already) { const wl = waLimit(plan); if (waRows.length >= wl) return fail(wl ? 'Paket ' + plan.name + ' maksimal ' + wl + ' nomor WhatsApp. Upgrade di menu Langganan.' : waPlanMsg(), 402); }
     const ex = await waCall(helpers, 'GET', '/oauth/access_token', '', { qs: { client_id: String(settings.fb_app_id), client_secret: String(settings.fb_app_secret), code } });
     const token = ex.ok ? String(ex.body.access_token || '') : '';
     if (!token) return fail('Kode dari Facebook tidak bisa ditukar (berlaku 5 menit). Ulangi hubungkan. ' + (ex.error ? '(' + ex.error + ')' : ''));
@@ -769,7 +779,7 @@ switch (action) {
     const ownedElsewhere = existing.find(a => a.owner_id && a.owner_id !== 'unlinked' && a.access_token && String(a.owner_id) !== gid);
     if (ownedElsewhere) return fail('Nomor ini sudah terhubung ke akun Wanychat lain. Lepas dulu dari akun tersebut.', 409);
     const already = waRows.find(a => String(a.phone_number_id) === pnid);
-    if (!already && waRows.length >= accountsLimit) return fail('Paket ' + plan.name + ' maksimal ' + accountsLimit + ' nomor WhatsApp. Upgrade di menu Langganan.');
+    if (!already) { const wl = waLimit(plan); if (waRows.length >= wl) return fail(wl ? 'Paket ' + plan.name + ' maksimal ' + wl + ' nomor WhatsApp. Upgrade di menu Langganan.' : waPlanMsg(), 402); }
     const call = (method, path, opts) => waCall(helpers, method, path, token, Object.assign({ secret: proofSecret }, opts || {}));
     const info = await call('GET', '/' + pnid, { qs: { fields: 'display_phone_number,verified_name,quality_rating' } });
     if (!info.ok) {
@@ -914,7 +924,7 @@ switch (action) {
 
   case 'analytics.get': {
     if (isWa ? !wa : isFb ? !fb : !acc) return isWa ? needWa() : isFb ? needFb() : needIg();
-    if (!plan.analytics) return fail('Dasbor analitik tersedia di paket Bisnis. Upgrade di menu Langganan.', 403);
+    if (!plan.analytics) return fail('Dasbor analitik tersedia di paket Pro dan Bisnis. Upgrade di menu Langganan.', 403);
     const days = [7, 30, 90].includes(Number(p.days)) ? Number(p.days) : 30;
     return reply('analytics', null, isWa ? { days, account_id: String(wa.phone_number_id) } : isFb ? { days, account_id: String(fb.page_id) } : { days });
   }

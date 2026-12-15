@@ -33,11 +33,13 @@ export function TrialCard({ billing, hasAccount, onStarted, compact }: {
   }
   if (!t.offer) return null
 
-  const start = async () => {
+  const choices = t.choices && t.choices.length ? t.choices : [{ id: t.plan, name: t.plan_name, dm: t.dm, ai: t.ai }]
+  const names = choices.map((c) => c.name).join(' atau ')
+  const start = async (c: { id: string; name: string }) => {
     setBusy(true); setError('')
     try {
-      await api('trial.start', { device: deviceId() })
-      toast(`Free trial ${t.plan_name} ${t.days} hari aktif.`)
+      await api('trial.start', { device: deviceId(), plan: c.id })
+      toast(`Free trial ${c.name} ${t.days} hari aktif.`)
       await onStarted()
     } catch (e) {
       setError((e as Error).message)
@@ -50,13 +52,15 @@ export function TrialCard({ billing, hasAccount, onStarted, compact }: {
     <section className={'card trial-card' + (compact ? ' compact' : '')}>
       <div className="trial-ico"><Icon name="spark" size={20} /></div>
       <div className="trial-txt">
-        <b>Coba paket {t.plan_name} gratis {t.days} hari</b>
-        <p>Follow-up DM, balasan AI, dan persona AI. Kuota selama trial: {fmt(t.dm)} DM, {fmt(t.ai)} balasan AI, {fmt(t.posts)} posting.
-          Tanpa kartu, tidak ditagih otomatis. Satu kali per akun Instagram/TikTok.</p>
+        <b>Coba paket {names} gratis {t.days} hari</b>
+        <p>Pilih satu paket untuk dicoba dengan semua fiturnya: automasi tanpa batas, follow-up DM, balasan AI, dan DM tanpa tanda Wanychat. Kuota selama trial: {choices.map((c) => `${c.name} ${fmt(c.dm)} DM dan ${fmt(c.ai)} balasan AI`).join(', ')}, plus {fmt(t.posts)} posting.
+          Tanpa kartu, tidak ditagih otomatis. Satu kali per akun media sosial: akun yang sudah pernah trial tidak bisa trial lagi walau pakai email lain.</p>
         {error && <div className="trial-err"><Icon name="alert" size={14} /> {error}</div>}
       </div>
       {hasAccount
-        ? <button className="btn" disabled={busy} onClick={start}>{busy ? 'Memproses...' : 'Mulai free trial'}</button>
+        ? <div className="trial-btns">{choices.map((c, i) => (
+            <button key={c.id} className={'btn' + (i ? '' : ' primary')} disabled={busy} onClick={() => start(c)}>{busy ? 'Memproses...' : (choices.length > 1 ? 'Coba ' + c.name : 'Mulai free trial')}</button>
+          ))}</div>
         : <a className="btn" href="#/dashboard">Hubungkan akun dulu</a>}
     </section>
   )

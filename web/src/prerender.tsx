@@ -2,6 +2,7 @@ import { renderToStaticMarkup, renderToString } from 'react-dom/server'
 import Landing, { getFaq, getFeatures } from './pages/Landing'
 import { ToastProvider } from './components/ui'
 import { DEFAULT_PLANS, planFeatures } from './plans'
+import { IG_URL, TT_URL } from './components/Site'
 
 // Dipakai scripts/prerender.mjs saat build: HTML landing + data terstruktur (JSON-LD) untuk mesin pencari.
 // Sumbernya sama dengan halaman (FAQ, fitur, paket), jadi isi Google tidak pernah beda dari yang tampil.
@@ -21,7 +22,10 @@ export function render() {
       logo: { '@type': 'ImageObject', url: SITE + '/icons/icon-512.png', width: 512, height: 512 },
       slogan: 'Dream away, we reply all day',
       brand: { '@type': 'Brand', name: 'Wanychat', logo: SITE + '/brand/icon-hijau.png', slogan: 'Dream away, we reply all day' },
-      sameAs: ['https://www.instagram.com/remot.in/'],
+      // Akun resmi Wanychat (Instagram @wanychat.ofc, TikTok @wanychat) + perusahaan induk
+      sameAs: [IG_URL, TT_URL, 'https://www.instagram.com/remot.in/', 'https://www.remot.in/'],
+      parentOrganization: { '@type': 'Organization', name: 'PT Remotin Cloud Infrastructure', url: 'https://www.remot.in/' },
+      email: 'contact@remot.in',
       image: SITE + '/icons/icon-512.png',
     },
     {
@@ -41,10 +45,10 @@ export function render() {
       name: 'Wanychat',
       url: SITE + '/',
       applicationCategory: 'BusinessApplication',
-      applicationSubCategory: 'Instagram, Facebook Messenger & TikTok comment automation',
+      applicationSubCategory: 'Instagram, Facebook Messenger, WhatsApp Business & TikTok chat and comment automation',
       operatingSystem: 'Web, Android, iOS',
       inLanguage: 'id-ID',
-      description: 'Auto-DM Instagram, Facebook Messenger & TikTok: balas komentar dan DM otomatis dengan keyword, tombol, AI, dan follow-up. Alternatif ManyChat dalam Rupiah, mulai gratis atau free trial Pro 14 hari.',
+      description: 'Auto-DM Instagram, Facebook Messenger, WhatsApp Business & TikTok: balas komentar, DM, dan chat WhatsApp otomatis dengan keyword, tombol, AI, follow-up, dan pencatatan pesanan. Alternatif ManyChat dalam Rupiah, mulai gratis atau free trial paket Kreator atau Pro 14 hari.',
       image: SITE + '/og-image.png',
       featureList: getFeatures().map((f) => f.title + ': ' + f.desc),
       publisher: { '@id': SITE + '/#org' },
@@ -63,10 +67,10 @@ export function render() {
           url: SITE + '/#harga',
         })).concat([{
           '@type': 'Offer',
-          name: 'Free trial Pro 14 hari',
+          name: 'Free trial Kreator atau Pro 14 hari',
           price: 0,
           priceCurrency: 'IDR',
-          description: 'Coba paket Pro gratis 14 hari untuk akun baru, tanpa kartu dan tanpa tagihan otomatis.',
+          description: 'Coba paket Kreator atau Pro gratis 14 hari untuk akun baru, tanpa kartu dan tanpa tagihan otomatis. Satu kali per akun media sosial.',
           url: SITE + '/#/register',
         }]),
       },

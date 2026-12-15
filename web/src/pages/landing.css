@@ -270,12 +270,12 @@
 .zoom-reveal { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 34px; padding: 100px 24px 40px; --gl: rgba(23,22,21,.1); opacity: 0; pointer-events: none; }
 .zoom-reveal.on { pointer-events: auto; }
 .zoom-reveal h2 { font-size: clamp(44px, 5vw, 72px); text-align: center; max-width: 11em; }
-.plat { display: grid; grid-template-columns: repeat(4, 224px); gap: 14px; }
-.plat-card { background: #fff; padding: 22px 22px 18px; display: flex; flex-direction: column; gap: 10px; min-height: 196px; text-decoration: none; transition: transform .45s var(--ease); }
+.plat { display: grid; grid-template-columns: repeat(5, minmax(0, 186px)); gap: 12px; width: 100%; justify-content: center; }
+.plat-card { background: #fff; padding: 20px 18px 18px; display: flex; flex-direction: column; gap: 10px; min-height: 204px; text-decoration: none; transition: transform .45s var(--ease); }
 .plat-card:hover { transform: translateY(-4px); }
-.plat-card .nm { display: flex; align-items: center; gap: 10px; font-family: var(--display); font-weight: 800; font-size: 26px; letter-spacing: -0.02em; }
+.plat-card .nm { display: flex; align-items: center; gap: 10px; font-family: var(--display); font-weight: 800; font-size: clamp(19px, 1.55vw, 23px); letter-spacing: -0.02em; }
 .plat-card .nm img, .plat-card .nm .ico { width: 28px; height: 28px; }
-.plat-card p { margin: 0; font-size: 15px; color: var(--ink-70); flex: 1; }
+.plat-card p { margin: 0; font-size: clamp(13px, 0.98vw, 14.5px); color: var(--ink-70); flex: 1; }
 .plat-card .label { font-size: 11.5px; display: flex; align-items: center; gap: 6px; }
 .zoom-static { display: none; }
 
@@ -347,6 +347,21 @@
 @keyframes cursorMove { 0%, 100% { transform: translate(60px, 50px); } 40%, 60% { transform: translate(0, 0); } }
 @keyframes clickBtn { 0%, 44%, 56%, 100% { transform: scale(1); } 50% { transform: scale(.94); } }
 .vis.v2 { background: repeating-conic-gradient(#d9cdfd 0 25%, #f3efff 0 50%) 0 0 / 56px 56px; gap: 0; }
+/* Ilustrasi "Hubungkan akun": logo Wanychat di tengah, akun sosial mengorbit di lingkaran putus-putus */
+.hub { position: relative; width: 140px; height: 140px; }
+.hub .ring { position: absolute; inset: 0; border-radius: 50%; border: 2px dashed rgba(23,22,21,.35); }
+.hub .orbit { position: absolute; inset: 0; animation: hubSpin 18s linear infinite; }
+.hub .orbit .c { position: absolute; left: 50%; top: 50%; width: 42px; height: 42px; margin: -21px 0 0 -21px; border-radius: 50%; background: #fff; display: grid; place-items: center; box-shadow: 0 6px 16px rgba(23,22,21,.12); }
+.hub .orbit .c img { width: 22px; height: 22px; animation: hubSpin 18s linear infinite reverse; }
+.hub .orbit .c:nth-child(1) { transform: translateY(-70px); }
+.hub .orbit .c:nth-child(2) { transform: translateX(70px); }
+.hub .orbit .c:nth-child(3) { transform: translateY(70px); }
+.hub .orbit .c:nth-child(4) { transform: translateX(-70px); }
+.hub .core { position: absolute; left: 50%; top: 50%; width: 64px; height: 64px; margin: -32px 0 0 -32px; border-radius: 50%; background: #fff; display: grid; place-items: center; box-shadow: 0 8px 22px rgba(23,22,21,.16); animation: hubPulse 2.4s var(--ease) infinite; }
+.hub .core img { width: 40px; height: 40px; }
+@keyframes hubSpin { to { transform: rotate(360deg); } }
+@keyframes hubPulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.06); } }
+@media (prefers-reduced-motion: reduce) { .hub .orbit, .hub .orbit .c img, .hub .core { animation: none; } }
 .chain { display: flex; align-items: center; gap: 7px; }
 .chain > * { animation: chain 3.6s var(--pop) infinite both; }
 .chain > :nth-child(2) { animation-delay: .25s; } .chain > :nth-child(3) { animation-delay: .5s; } .chain > :nth-child(4) { animation-delay: .75s; } .chain > :nth-child(5) { animation-delay: 1s; } .chain > :nth-child(6) { animation-delay: 1.25s; } .chain > :nth-child(7) { animation-delay: 1.5s; }
@@ -366,7 +381,7 @@
 .cta-pair { display: flex; justify-content: center; gap: 12px; flex-wrap: wrap; margin-top: 48px; }
 
 /* ----- Harga ----- */
-.plans { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; margin-top: 104px; align-items: stretch; }
+.plans { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; margin-top: 48px; align-items: stretch; }
 .plan-c { background: #fff; border-radius: 24px; padding: 26px 24px 22px; display: flex; flex-direction: column; gap: 10px; position: relative; transition: transform .45s var(--ease); }
 .plan-c:hover { transform: translateY(-4px); }
 .plan-c.hot { background: var(--sun); }
@@ -512,7 +527,7 @@ main:has(> .faq-sec:last-child) + .lp-footer { padding-top: 0; }
   .feat h3 { font-size: 16px; margin-top: 12px; }
   .feat p { font-size: 13.5px; }
   .who-grid, .steps3 { grid-template-columns: 1fr; margin-top: 36px; }
-  .plans { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; margin: 20px calc(-1 * clamp(16px, 3vw, 40px)) 0; padding: 92px clamp(16px, 3vw, 40px) 12px; scrollbar-width: none; }
+  .plans { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; margin: 20px calc(-1 * clamp(16px, 3vw, 40px)) 0; padding: 12px clamp(16px, 3vw, 40px) 12px; scrollbar-width: none; }
   .plans::-webkit-scrollbar { display: none; }
   .plan-c { flex: 0 0 82%; scroll-snap-align: center; }
   .swipe-hint { display: block; text-align: center; margin-top: 16px; }
@@ -641,3 +656,28 @@ main:has(> .faq-sec:last-child) + .lp-footer { padding-top: 0; }
   .lp-lang { font-size: 11px; }
   .lp-lang span { padding: 5px 6px; }
 }
+
+/* Kanal per paket (Instagram, Facebook, TikTok, WhatsApp khusus Bisnis) */
+.plan-ch { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 2px; }
+.plan-ch { gap: 12px; }
+.plan-ch img { width: 22px; height: 22px; object-fit: contain; display: block; }
+.plans-note.wa-note { display: flex; align-items: center; justify-content: center; gap: 8px; }
+
+/* Mockup WhatsApp di tab fitur */
+.ig-app.wa { background: #efeae2; }
+.ig-app.wa .ig-dmh { background: #008069; color: #fff; border-bottom: 0; padding-top: 8px; }
+.ig-app.wa .ig-dmh small { color: rgba(255,255,255,.8); }
+.ig-app.wa .m.in { background: #fff; border-radius: 4px 12px 12px 12px; box-shadow: 0 1px 1px rgba(0,0,0,.08); }
+.ig-app.wa .m.out { background: #d9fdd3; color: #111b21; border-radius: 12px 4px 12px 12px; box-shadow: 0 1px 1px rgba(0,0,0,.08); }
+.ig-app.wa .m.typing { background: #fff; }
+.ig-app.wa .m.sys { background: rgba(255,255,255,.75); color: #54656f; padding: 3px 8px; border-radius: 6px; }
+.ig-app.wa .m.qris { display: flex; align-items: center; gap: 8px; padding: 6px; }
+.ig-app.wa .m.qris .qr { width: 56px; height: 56px; border-radius: 4px; background:
+  conic-gradient(from 90deg at 3px 3px, #111 25%, #fff 0) 0 0 / 8px 8px, #fff; box-shadow: inset 0 0 0 4px #fff, inset 0 0 0 6px #111; }
+.ig-app.wa .ig-dmin { background: #fff; border-color: transparent; padding-left: 14px; color: #54656f; }
+
+/* Media sosial resmi di footer */
+.f-social { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 18px; }
+.f-social a { display: inline-flex; align-items: center; gap: 8px; padding: 8px 14px 8px 8px; border-radius: 999px; background: rgba(250,244,232,.08); color: var(--cream); text-decoration: none; font-size: 14px; transition: background .2s; }
+.f-social a:hover { background: rgba(250,244,232,.16); }
+.f-social img { width: 24px; height: 24px; padding: 2px; border-radius: 50%; background: #fff; object-fit: contain; }
