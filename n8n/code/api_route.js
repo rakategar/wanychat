@@ -90,13 +90,16 @@ const billingView = () => ({
 });
 // Status trial untuk panel. offer = tombol "Mulai free trial" ditampilkan (cek kelayakan lengkap saat trial.start)
 function trialView() {
-  const tp = plans.find(x => x.id === trialCfg.plan && Number(x.price) > 0);
+  const ch = trialChoices(plans, trialCfg);
   const active = !!(billing && billing.status === 'trial' && billing.period_end && new Date(billing.period_end) > new Date());
+  // Saat trial berjalan, tampilkan paket yang sedang dicoba; kalau belum, pilihan pertama
+  const tp = (active && plans.find(x => x.id === billing.plan)) || ch[0];
   const paidBefore = !!(billing && (billing.last_order_id || ['doku', 'midtrans', 'admin'].includes(String(billing.source || ''))));
   return {
     active, ends_at: active ? billing.period_end : '', used: !!trialRow || (!!billing && billing.source === 'trial'),
     offer: !!tp && trialCfg.enabled && !trialRow && !active && plan.id === 'free' && !paidBefore,
     days: trialCfg.days, plan: tp ? tp.id : '', plan_name: tp ? tp.name : '', dm: trialCfg.dm, ai: trialCfg.ai, posts: trialCfg.posts,
+    choices: ch.map(x => { const q = trialPlan(x, trialCfg); return { id: x.id, name: x.name, dm: q.dm, ai: q.ai }; }),
   };
 }
 // ID akun sosial grup saat ini, format "ig:<id>" / "tt:<open_id>" (kunci utama anti-farming trial)
@@ -434,7 +437,9 @@ switch (action) {
 
   case 'trial.start': {
     // Cek kelayakan lengkap (butuh seluruh ledger) dikerjakan node "Proses Trial" (trial_start.js)
-    const tp = plans.find(x => x.id === trialCfg.plan && Number(x.price) > 0);
+    // Pengguna memilih paket trial (Kreator atau Pro); tanpa pilihan = paket pertama
+    const ch = trialChoices(plans, trialCfg);
+    const tp = ch.find(x => x.id === String(p.plan || '')) || ch[0];
     if (!tp || !trialCfg.enabled) return fail('Free trial sedang tidak tersedia.');
     return reply('trial_check', null, { trial_req: {
       gid, uid: String(user.uid), user: { uid: user.uid, email: user.email, email_verified: user.email_verified, google_sub: user.google_sub ? '1' : '', group_id: gid },
@@ -919,7 +924,7 @@ switch (action) {
 
   case 'analytics.get': {
     if (isWa ? !wa : isFb ? !fb : !acc) return isWa ? needWa() : isFb ? needFb() : needIg();
-    if (!plan.analytics) return fail('Dasbor analitik tersedia di paket Bisnis. Upgrade di menu Langganan.', 403);
+    if (!plan.analytics) return fail('Dasbor analitik tersedia di paket Pro dan Bisnis. Upgrade di menu Langganan.', 403);
     const days = [7, 30, 90].includes(Number(p.days)) ? Number(p.days) : 30;
     return reply('analytics', null, isWa ? { days, account_id: String(wa.phone_number_id) } : isFb ? { days, account_id: String(fb.page_id) } : { days });
   }

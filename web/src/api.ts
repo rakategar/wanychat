@@ -228,6 +228,7 @@ export interface TrialInfo {
   dm: number
   ai: number
   posts: number
+  choices?: { id: string; name: string; dm: number; ai: number }[] // paket yang boleh dicoba (Kreator, Pro)
 }
 
 // ID perangkat acak (bukan sidik jari): satu sinyal tambahan anti-farming trial

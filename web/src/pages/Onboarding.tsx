@@ -190,7 +190,7 @@ function PlanStep({ busy, back, choose }: { busy: string; back: () => void; choo
       {trial && free && (
         <div className="callout blue ob-trial">
           <Icon name="spark" size={18} />
-          <span><b>Mau coba dulu?</b> Lanjut dengan paket {free.name}, hubungkan akun Instagram, TikTok, atau Page Facebook, lalu aktifkan free trial {trial.plan_name} {trial.days} hari dari Beranda. Tanpa kartu, tidak ditagih otomatis.</span>
+          <span><b>Mau coba dulu?</b> Lanjut dengan paket {free.name}, hubungkan akun Instagram, TikTok, atau Page Facebook, lalu aktifkan free trial {trial.plans && trial.plans.length > 1 ? plans.filter((p) => trial.plans!.includes(p.id)).map((p) => p.name).join(' atau ') : trial.plan_name} {trial.days} hari dari Beranda. Tanpa kartu, tidak ditagih otomatis.</span>
         </div>
       )}
       <div className="grid ob-plans">

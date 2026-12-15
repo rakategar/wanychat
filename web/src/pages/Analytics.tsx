@@ -57,9 +57,9 @@ export function AnalyticsView({ billing, go, type }: { billing: Billing | null; 
           <div className="locked-overlay">
             <div className="card stack">
               <img src="/lp/il/analitik-lead.svg" alt="" style={{ width: '100%', borderRadius: 10 }} />
-              <h2 className="card-title" style={{ margin: 0 }}>Analitik lead ada di paket Bisnis</h2>
+              <h2 className="card-title" style={{ margin: 0 }}>Analitik lead ada di paket Pro dan Bisnis</h2>
               <p className="muted" style={{ margin: 0 }}>Lihat postingan mana yang paling banyak menghasilkan lead, automasi yang paling sering ditekan, jam komentar paling ramai, dan daftar lead terpanas yang bisa diunduh.</p>
-              <button className="btn dark" onClick={() => go('billing')}>Lihat paket Bisnis</button>
+              <button className="btn dark" onClick={() => go('billing')}>Lihat paket Pro</button>
             </div>
           </div>
           <div className="locked-preview" aria-hidden><Report data={SAMPLE} media={{}} /></div>

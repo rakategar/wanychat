@@ -24,7 +24,7 @@ export interface Topup {
 export const DEFAULT_PLANS: Plan[] = [
   { id: 'free', name: 'Gratis', price: 0, dm: 100, ai: 0, rules: 3, followup: false, persona: false, accounts: 1, analytics: false, watermark: true, posts: 10, wa: 0 },
   { id: 'kreator', name: 'Kreator', price: 49000, dm: 1000, ai: 50, rules: 0, followup: true, persona: false, accounts: 1, analytics: false, watermark: false, posts: 60, wa: 0 },
-  { id: 'pro', name: 'Pro', price: 99000, dm: 5000, ai: 1000, rules: 0, followup: true, persona: true, accounts: 2, analytics: false, watermark: false, posts: 300, wa: 0 },
+  { id: 'pro', name: 'Pro', price: 99000, dm: 5000, ai: 1000, rules: 0, followup: true, persona: true, accounts: 2, analytics: true, watermark: false, posts: 300, wa: 0 },
   { id: 'bisnis', name: 'Bisnis', price: 249000, dm: 20000, ai: 5000, rules: 0, followup: true, persona: true, accounts: 5, analytics: true, watermark: false, posts: 0, wa: 5 },
 ]
 
@@ -54,7 +54,8 @@ export function planFeatures(p: Plan, en = false): string[] {
     ...(p.followup ? ['DM follow-ups'] : []),
     p.ai ? `${fmtEn(p.ai)} AI replies / month` : 'AI replies via credit top-ups',
     ...(p.persona ? ['AI persona that matches your brand'] : []),
-    ...(p.analytics ? ['Lead & post analytics dashboard'] : []),
+    ...(p.analytics ? ['Analytics & posting dashboard'] : []),
+    ...(wa ? ['Product catalog & store payment methods'] : []),
     ...(p.watermark ? ['DMs carry a "via Wanychat" tag'] : ['DMs without the Wanychat tag']),
   ]
   return [
@@ -66,17 +67,18 @@ export function planFeatures(p: Plan, en = false): string[] {
     ...(p.followup ? ['Follow-up DM'] : []),
     p.ai ? `${fmt(p.ai)} balasan AI / bulan` : 'Balasan AI lewat top-up kredit',
     ...(p.persona ? ['Persona AI sesuai brand'] : []),
-    ...(p.analytics ? ['Dasbor analitik lead & postingan'] : []),
+    ...(p.analytics ? ['Dasbor analitik & postingan'] : []),
+    ...(wa ? ['Katalog produk & metode pembayaran toko'] : []),
     ...(p.watermark ? ['DM berisi tanda "via Wanychat"'] : ['DM tanpa tanda Wanychat']),
   ]
 }
 
-export type PublicTrial = { days: number; plan: string; plan_name: string; dm: number; ai: number }
+export type PublicTrial = { days: number; plan: string; plan_name: string; plans?: string[]; dm: number; ai: number }
 type PublicPlans = { plans: Plan[]; topups: Topup[]; trial: PublicTrial | null }
 let cached: Promise<PublicPlans> | null = null
 // Di-cache CDN (s-maxage), jadi jarang memicu eksekusi n8n
 export function loadPublicCatalog(): Promise<PublicPlans> {
-  const fallback: PublicPlans = { plans: DEFAULT_PLANS, topups: DEFAULT_TOPUPS, trial: { days: 14, plan: 'kreator', plan_name: 'Kreator', dm: 1000, ai: 50 } }
+  const fallback: PublicPlans = { plans: DEFAULT_PLANS, topups: DEFAULT_TOPUPS, trial: { days: 14, plan: 'kreator', plan_name: 'Kreator', plans: ['kreator', 'pro'], dm: 1000, ai: 50 } }
   cached ??= fetch('/plans.json')
     .then((r) => (r.ok ? r.json() : null))
     .then((d) => (d && Array.isArray(d.plans) && d.plans.length

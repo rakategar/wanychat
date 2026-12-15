@@ -10,7 +10,7 @@ const CODE = path.join(path.dirname(new URL(import.meta.url).pathname), '..', 'c
 const require = createRequire(import.meta.url)
 const src = (f) => fs.readFileSync(path.join(CODE, f), 'utf8').replace(/^\/\/#include (\S+)$/gm, (_, g) => fs.readFileSync(path.join(CODE, g), 'utf8'))
 const lib = new Function('require', src('lib_plans.js') + src('lib_user.js') + src('lib_trial.js') +
-  '\nreturn { trialCheck, trialEmailKey, trialDeviceKey, trialIpKey, loadTrial, loadPlans, effectivePlan, joinSocial, waPhoneKey };')(require)
+  '\nreturn { trialCheck, trialEmailKey, trialDeviceKey, trialIpKey, loadTrial, loadPlans, effectivePlan, joinSocial, waPhoneKey, trialChoices };')(require)
 const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor
 async function runStart(req, ledger) {
   const nodes = { 'Proses Permintaan': { trial_req: req }, 'Baca Semua Trial': ledger }
@@ -137,6 +137,16 @@ await t('sinkron harian: grup lain yang mulai belakangan tidak menghentikan tria
     [{ id: 3, group_id: 'u_a', status: 'active', social_ids: ',ig:1,', started_at: new Date(Date.now() - 3 * DAY).toISOString() },
       { id: 8, group_id: 'u_b', status: 'ended', social_ids: ',ig:1,', started_at: new Date(Date.now() - 1 * DAY).toISOString() }])
   assert.equal(out.filter((x) => x.kind === 'billing').length, 0)
+})
+
+await t('trial bisa Kreator atau Pro (setting lama "pro" tetap menawarkan keduanya)', () => {
+  assert.deepEqual(lib.trialChoices(plans, cfg).map((x) => x.id), ['kreator', 'pro'])
+  const old = lib.loadTrial({ trial: '{"plan":"pro"}' })
+  assert.deepEqual(old.plans, ['kreator', 'pro'])
+  const only = lib.loadTrial({ trial: '{"plans":["pro"]}' })
+  assert.deepEqual(lib.trialChoices(plans, only).map((x) => x.id), ['pro'])
+  const p = lib.effectivePlan({ plan: 'pro', status: 'trial', period_end: new Date(Date.now() + DAY).toISOString() }, plans, cfg)
+  assert.equal(p.id, 'pro'); assert.equal(p.trial, true); assert.equal(p.dm, 1000); assert.equal(p.wa, 0)
 })
 
 console.log(`\n${pass} uji lulus`)

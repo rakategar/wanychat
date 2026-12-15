@@ -57,10 +57,10 @@ export const getFaq = () => [
   },
   {
     q: L('Ada free trial?', 'Is there a free trial?'),
-    a: L(<>Ada. Akun baru bisa mencoba paket <b>Kreator</b> gratis 14 hari: automasi tanpa batas, follow-up DM, balasan AI, dan DM tanpa tanda Wanychat, dengan kuota 1.000 DM dan 50 balasan AI selama trial.
+    a: L(<>Ada. Akun baru bisa mencoba paket <b>Kreator</b> atau <b>Pro</b> gratis 14 hari (pilih salah satu): automasi tanpa batas, follow-up DM, balasan AI, dan DM tanpa tanda Wanychat, dengan kuota 1.000 DM selama trial.
       Daftar, hubungkan akun Instagram, Page Facebook, atau TikTok, lalu tekan <b>Mulai free trial</b> di Beranda. Tanpa kartu dan tidak ditagih otomatis.
       Trial berlaku sekali untuk setiap akun media sosial, jadi akun yang sudah pernah trial tidak bisa trial lagi walaupun daftar dengan email atau akun Google lain.</>,
-    <>Yes. New accounts can try the <b>Creator</b> plan free for 14 days: unlimited automations, DM follow-ups, AI replies, and DMs without the Wanychat tag, with 1,000 DMs and 50 AI replies during the trial.
+    <>Yes. New accounts can try the <b>Creator</b> or <b>Pro</b> plan free for 14 days (pick one): unlimited automations, DM follow-ups, AI replies, and DMs without the Wanychat tag, with 1,000 DMs during the trial.
       Sign up, connect an Instagram account, Facebook Page, or TikTok account, then tap <b>Start free trial</b> on Home. No card, no automatic charges.
       Each social media account gets one trial, so an account that already had one can't start another, even with a different email or Google account.</>),
   },
@@ -502,7 +502,7 @@ function Story({ signedIn, desktop }: { signedIn: boolean; desktop: boolean }) {
 
 const getPlatforms = () => [
   { nm: 'Instagram', img: '/brand/instagram.png', p: L('Komentar jadi DM, tombol, balasan AI, follow-up, dan balas DM masuk.', 'Comments to DMs, buttons, AI replies, follow-ups, and replies to incoming DMs.'), k: L('Komentar · DM · AI', 'Comments · DM · AI') },
-  { nm: 'Facebook', img: '/brand/facebook.png', p: L('Komentar di post Page jadi DM Messenger, balas DM ber-keyword, link m.me + QR, dan sembunyikan spam.', 'Page post comments to Messenger DMs, keyword DM replies, m.me links + QR, and spam hiding.'), k: L('Komentar · Messenger', 'Comments · Messenger') },
+  { nm: 'Facebook', img: '/brand/facebook.png', p: L('Komentar di post Page jadi DM Messenger, balas DM ber-keyword, dan sembunyikan spam.', 'Page post comments to Messenger DMs, keyword DM replies, and spam hiding.'), k: L('Komentar · Messenger', 'Comments · Messenger') },
   { nm: 'TikTok', img: '/brand/tiktok.png', p: L('Balas komentar video otomatis dan sembunyikan komentar spam dari satu tempat.', 'Auto-reply to video comments and hide spam comments from one place.'), k: L('Komentar · Moderasi', 'Comments · Moderation') },
   { nm: 'WhatsApp', img: '/brand/whatsapp.png', p: L('Chat pelanggan dibalas otomatis, AI mencatat pesanan dan mengirim QRIS.', 'Customer chats answered automatically; AI takes orders and sends QRIS.'), k: L('Chat · Pesanan · Bisnis', 'Chat · Orders · Business') },
   { nm: 'Posting', icon: true, p: L('Unggah satu konten ke banyak akun Instagram dan TikTok, langsung atau terjadwal.', 'Publish one piece of content to many Instagram and TikTok accounts, now or scheduled.'), k: L('Multi-akun · Jadwal', 'Multi-account · Schedule') },
@@ -772,16 +772,12 @@ function ThreeSteps({ signedIn }: { signedIn: boolean }) {
         <div className="steps3" style={{ textAlign: 'left' }}>
           <article className="step3 rv">
             <div className="vis v2" style={{ borderRadius: 20 }}>
-              <div className="chain">
-                <span className="c"><img src="/brand/instagram.png" alt="" /></span>
-                <span className="lnk"><Icon name="link" size={16} /></span>
-                <span className="c wany"><img src="/brand/logo-icon.png" alt="" /></span>
-                <span className="lnk"><Icon name="link" size={16} /></span>
-                <span className="c"><img src="/brand/facebook.png" alt="" /></span>
-                <span className="lnk"><Icon name="link" size={16} /></span>
-                <span className="c"><img src="/brand/tiktok.png" alt="" /></span>
-                <span className="lnk"><Icon name="link" size={16} /></span>
-                <span className="c"><img src="/brand/whatsapp.png" alt="" /></span>
+              <div className="hub" aria-hidden>
+                <span className="ring" />
+                <span className="orbit">
+                  {['instagram', 'facebook', 'tiktok', 'whatsapp'].map((k) => <span key={k} className="c"><img src={`/brand/${k}.png`} alt="" /></span>)}
+                </span>
+                <span className="core"><img src="/brand/logo-icon.png" alt="" /></span>
               </div>
             </div>
             <h3>{L('1. Hubungkan akun', '1. Connect your accounts')}</h3>
@@ -814,21 +810,15 @@ function ThreeSteps({ signedIn }: { signedIn: boolean }) {
   )
 }
 
-// Kanal per paket: Instagram, Facebook, TikTok di semua paket; WhatsApp hanya paket dengan plan.wa > 0 (bawaan Bisnis)
+// Kanal per paket: Instagram, Facebook, TikTok di semua paket; logo WhatsApp hanya di paket dengan plan.wa > 0 (bawaan Bisnis)
 const CHANNELS: [string, string][] = [['instagram', 'Instagram'], ['facebook', 'Facebook'], ['tiktok', 'TikTok'], ['whatsapp', 'WhatsApp']]
 function PlanChannels({ p }: { p: Plan }) {
   const wa = (p.wa || 0) > 0
   return (
     <div className="plan-ch">
-      {CHANNELS.map(([k, n]) => {
-        const off = k === 'whatsapp' && !wa
-        return (
-          <span key={k} className={'ch' + (off ? ' off' : '')} title={off ? L('WhatsApp khusus paket Bisnis', 'WhatsApp is on the Business plan only') : n}>
-            <img src={`/brand/${k}.png`} alt={off ? '' : n} width={20} height={20} loading="lazy" />
-          </span>
-        )
-      })}
-      <span className="ch-note">{wa ? L('+ WhatsApp', '+ WhatsApp') : L('WhatsApp di Bisnis', 'WhatsApp on Business')}</span>
+      {CHANNELS.filter(([k]) => k !== 'whatsapp' || wa).map(([k, n]) => (
+        <img key={k} src={`/brand/${k}.png`} alt={n} title={n} width={22} height={22} loading="lazy" />
+      ))}
     </div>
   )
 }
@@ -836,27 +826,30 @@ function PlanChannels({ p }: { p: Plan }) {
 function Pricing({ signedIn }: { signedIn: boolean }) {
   const [plans, setPlans] = useState<Plan[]>(DEFAULT_PLANS)
   const [topups, setTopups] = useState(DEFAULT_TOPUPS)
-  const [trial, setTrial] = useState<PublicTrial | null>({ days: 14, plan: 'kreator', plan_name: 'Kreator', dm: 1000, ai: 50 })
+  const [trial, setTrial] = useState<PublicTrial | null>({ days: 14, plan: 'kreator', plan_name: 'Kreator', plans: ['kreator', 'pro'], dm: 1000, ai: 50 })
   useEffect(() => { loadPublicCatalog().then((c) => { setPlans(c.plans); setTopups(c.topups); setTrial(c.trial) }) }, [])
   const cheapest = topups.reduce((a, b) => (b.price < a.price ? b : a), topups[0])
   const pro = plans.find((p) => p.id === 'pro') || plans[plans.length - 1]
   const waPlan = plans.find((p) => (p.wa || 0) > 0)
   const en = useLang() === 'en'
   const cta = (p: Plan) => (signedIn ? (p.price ? '#/billing?plan=' + p.id : '#/dashboard') : '#/register')
-  const trialPlan = trial ? plans.find((p) => p.id === trial.plan && p.price > 0) : undefined
+  // Paket yang bisa dicoba gratis (bawaan Kreator dan Pro)
+  const trialIds = trial ? (trial.plans && trial.plans.length ? trial.plans : [trial.plan]) : []
+  const trialPlans = plans.filter((p) => p.price > 0 && trialIds.includes(p.id))
+  const trialNames = trialPlans.map((p) => planName(p, en))
   return (
     <section className="sec" id="harga" data-nav="cream" style={{ background: 'var(--stone)' }}>
       <Reveal className="lp-wrap">
         <div className="center">
           <h2 className="display lp-h2 rv">{L('Harga jujur, dalam Rupiah', 'Honest pricing, in Rupiah')}</h2>
-          <p className="lp-sub rv">{trialPlan && trial
-            ? L(`Mulai gratis, atau coba ${trialPlan.name} ${trial.days} hari tanpa kartu. Naik paket kalau DM-nya sudah ramai. Tanpa tagihan otomatis.`, `Start free, or try ${planName(trialPlan, true)} for ${trial.days} days with no card. Upgrade when your DMs get busy. No automatic charges.`)
+          <p className="lp-sub rv">{trialPlans.length && trial
+            ? L(`Mulai gratis, atau coba ${trialNames.join(' atau ')} ${trial.days} hari tanpa kartu. Naik paket kalau DM-nya sudah ramai. Tanpa tagihan otomatis.`, `Start free, or try ${trialNames.join(' or ')} for ${trial.days} days with no card. Upgrade when your DMs get busy. No automatic charges.`)
             : L('Mulai gratis, naik paket kalau DM-nya sudah ramai. Tanpa tagihan otomatis.', 'Start free and upgrade when your DMs get busy. No automatic charges.')}</p>
         </div>
         <div className="plans">
           {plans.map((p) => {
             const look = getLook()[p.id] || { pitch: '' }
-            const isTrial = !!trialPlan && trialPlan.id === p.id && !!trial
+            const isTrial = !!trial && trialPlans.some((x) => x.id === p.id)
             return (
               <article key={p.id} className={'plan-c rv' + (look.tag ? ' hot' : '') + (isTrial ? ' trial' : '')}>
                 {look.tag && <span className="tag label">{look.tag}</span>}
@@ -867,10 +860,7 @@ function Pricing({ signedIn }: { signedIn: boolean }) {
                 <PlanChannels p={p} />
                 <ul>{planFeatures(p, en).map((f) => <li key={f}><Icon name="check" size={15} stroke={2.4} />{f}</li>)}</ul>
                 {isTrial
-                  ? <div className="plan-cta">
-                      <a className="pill block ink" href={signedIn ? '#/dashboard' : '#/register'}>{L(`Coba gratis ${trial!.days} hari`, `Try free for ${trial!.days} days`)}</a>
-                      <a className="plan-sub" href={signedIn ? cta(p) : '#/register'}>{L('Tanpa kartu. Atau langsung berlangganan', 'No card needed. Or subscribe now')}</a>
-                    </div>
+                  ? <a className="pill block ink" href={signedIn ? '#/dashboard' : '#/register'}>{L(`Coba gratis ${trial!.days} hari`, `Try free for ${trial!.days} days`)}</a>
                   : <a className={'pill block ' + (look.tag ? 'ink' : 'line')} href={cta(p)}>{p.price ? L('Pilih ', 'Choose ') + planName(p, en) : L('Mulai gratis', 'Start free')}</a>}
               </article>
             )

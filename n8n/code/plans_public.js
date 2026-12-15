@@ -9,6 +9,7 @@ const plans = loadPlans(settings).map(x => ({
   wa: waLimit(x), // nomor WhatsApp Business (0 = tidak tersedia; bawaan hanya Bisnis)
 }));
 const tc = loadTrial(settings);
-const tp = plans.find(x => x.id === tc.plan && x.price > 0);
-const trial = tc.enabled && tp ? { days: tc.days, plan: tp.id, plan_name: tp.name, dm: tc.dm, ai: tc.ai } : null;
+const ch = trialChoices(plans, tc);
+const tp = ch[0];
+const trial = tc.enabled && tp ? { days: tc.days, plan: tp.id, plan_name: tp.name, plans: ch.map(x => x.id), dm: tc.dm, ai: tc.ai } : null;
 return [{ json: { ok: true, plans, topups: loadTopups(settings), trial, signup_open: settings.signup_open !== 'false' } }];

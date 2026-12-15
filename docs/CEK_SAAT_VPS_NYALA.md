@@ -33,8 +33,9 @@ Workflow yang berubah:
 
 ## 2. Setelan yang perlu dicek di `wany_settings`
 
-- [ ] Key **`trial`**: kalau isinya punya `"plan":"pro"`, ubah ke `{"plan":"kreator"}` (atau hapus key-nya, bawaan sudah Kreator 14 hari, 1.000 DM, AI dibatasi kuota Kreator = 50).
-  Selama key ini masih `pro`, tombol "Coba gratis 14 hari" di landing akan pindah ke kartu Pro.
+- [ ] Key **`trial`**: trial sekarang bisa **Kreator atau Pro** (pengguna memilih). Bawaan `{"plans":["kreator","pro"]}`, 14 hari, 1.000 DM, AI maks 100 (Kreator tetap 50).
+  Setting lama yang hanya berisi `"plan":"pro"` tetap menawarkan keduanya. Isi `"plans"` sendiri hanya kalau mau membatasi (mis. `["pro"]`).
+- [ ] Key **`plans`**: **Pro sekarang punya dasbor analitik** (`analytics: true`). Kalau setting `plans` di Superadmin masih menyimpan `analytics: false` untuk Pro, centang Analitik untuk Pro lalu simpan.
 - [ ] Key **`plans`**: buka Superadmin → Paket. Pastikan kolom **Nomor WhatsApp** = 5 untuk Bisnis dan 0 untuk paket lain, lalu **Simpan paket** sekali supaya nilai `wa` tersimpan eksplisit.
 
 ## 3. Dampak ke pengguna WhatsApp yang sudah ada (PENTING)
@@ -48,12 +49,12 @@ berhenti dibalas otomatis. Pesan masuk tetap tercatat, panel menampilkan banner 
 
 ## 4. Tes setelah deploy
 
-- [ ] `https://wanychat.remot.in/plans.json` → paket `bisnis` punya `"wa":5`, paket lain `"wa":0`, `trial.plan` = `kreator`.
+- [ ] `https://wanychat.remot.in/plans.json` → paket `bisnis` punya `"wa":5`, paket lain `"wa":0`, `trial.plans` = `["kreator","pro"]`, paket `pro` punya `"analytics":true`.
 - [ ] Akun tes paket Gratis/Kreator: buka `#/whatsapp` → muncul kartu "WhatsApp tersedia di paket Bisnis" + tombol Upgrade. Panggilan `wa.connect` manual ditolak dengan pesan yang sama (HTTP 402).
 - [ ] Akun tes paket Bisnis: hubungkan nomor tes (Embedded Signup atau manual) → berhasil; kirim "harga" ke nomor itu → dibalas.
 - [ ] Turunkan akun tes ke Kreator lewat superadmin → kirim pesan lagi → tidak dibalas, log `dm_in` tetap ada, panel menampilkan banner.
 - [ ] Free trial:
-  - [ ] akun baru (email A) + IG tes → Beranda menampilkan "Coba paket Kreator gratis 14 hari" → mulai → paket Kreator (trial).
+  - [ ] akun baru (email A) + IG tes → Beranda menampilkan "Coba paket Kreator atau Pro gratis 14 hari" dengan tombol "Coba Kreator" dan "Coba Pro" → pilih Pro → paket Pro (trial), menu Analitik terbuka.
   - [ ] akun baru (email B, Gmail lain) + IG tes yang sama → ditolak "sudah pernah memakai free trial".
   - [ ] akun baru (email C) + IG baru → mulai trial → tautkan IG tes yang lama → jalankan Billing sync manual (workflow Billing, trigger 04.00 → "Execute workflow") → trial C berakhir, audit `trial_revoked`.
   - [ ] cek `wany_trials.social_ids` grup yang punya WhatsApp berisi `wa:<id>` **dan** `wn:62…`.
@@ -62,5 +63,5 @@ berhenti dibalas otomatis. Pesan masuk tetap tercatat, panel menampilkan banner 
 ## 5. Landing & SEO (sudah bisa dicek di preview Vercel, tidak butuh VPS)
 
 - [ ] Banner cookie muncul sekali, pilihan tersimpan (`localStorage` `wany-consent`, cookie `wany_consent`), bisa dibuka lagi lewat footer "Pengaturan cookie".
-- [ ] Google Search Console: minta indeks ulang `https://wanychat.remot.in/` dan sitemap setelah merge (judul/deskripsi baru menyebut WhatsApp dan trial Kreator).
+- [ ] Google Search Console: minta indeks ulang `https://wanychat.remot.in/` dan sitemap setelah merge (judul/deskripsi baru menyebut WhatsApp dan trial Kreator/Pro).
 - [ ] Bila nanti memasang Meta Pixel / TikTok Pixel: pasang hanya lewat `onConsent()` di `web/src/consent.ts` dan hanya bila `consent().marketing === true`, lalu tambahkan domainnya ke CSP di `web/vercel.json`.
