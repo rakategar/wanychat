@@ -5,11 +5,12 @@
 // watermark = DM diberi tanda "via Wanychat" (promosi di paket gratis),
 // posts = posting multi-platform per bulan, dihitung per akun tujuan (0 = tanpa batas)
 // products = jumlah produk di katalog (0 = tanpa batas)
+// wa = jumlah nomor WhatsApp Business (0 = WhatsApp tidak tersedia di paket ini; bawaan hanya paket Bisnis)
 const DEFAULT_PLANS = [
-  { id: 'free', name: 'Gratis', price: 0, dm: 100, ai: 0, rules: 3, followup: false, persona: false, accounts: 1, analytics: false, watermark: true, posts: 10, products: 10 },
-  { id: 'kreator', name: 'Kreator', price: 49000, dm: 1000, ai: 50, rules: 0, followup: true, persona: false, accounts: 1, analytics: false, watermark: false, posts: 60, products: 50 },
-  { id: 'pro', name: 'Pro', price: 99000, dm: 5000, ai: 1000, rules: 0, followup: true, persona: true, accounts: 2, analytics: false, watermark: false, posts: 300, products: 300 },
-  { id: 'bisnis', name: 'Bisnis', price: 249000, dm: 20000, ai: 5000, rules: 0, followup: true, persona: true, accounts: 5, analytics: true, watermark: false, posts: 0, products: 2000 },
+  { id: 'free', name: 'Gratis', price: 0, dm: 100, ai: 0, rules: 3, followup: false, persona: false, accounts: 1, analytics: false, watermark: true, posts: 10, products: 10, wa: 0 },
+  { id: 'kreator', name: 'Kreator', price: 49000, dm: 1000, ai: 50, rules: 0, followup: true, persona: false, accounts: 1, analytics: false, watermark: false, posts: 60, products: 50, wa: 0 },
+  { id: 'pro', name: 'Pro', price: 99000, dm: 5000, ai: 1000, rules: 0, followup: true, persona: true, accounts: 2, analytics: false, watermark: false, posts: 300, products: 300, wa: 0 },
+  { id: 'bisnis', name: 'Bisnis', price: 249000, dm: 20000, ai: 5000, rules: 0, followup: true, persona: true, accounts: 5, analytics: true, watermark: false, posts: 0, products: 2000, wa: 5 },
 ];
 const GRACE_MS = 3 * 24 * 3600 * 1000; // tenggang setelah masa aktif habis sebelum turun ke Gratis
 
@@ -18,21 +19,21 @@ function loadPlans(settings) {
     const p = JSON.parse(settings.plans || '');
     // Paket lama (sebelum ada field accounts/analytics/watermark) dilengkapi dari bawaan dengan id sama
     if (Array.isArray(p) && p.some(x => x && x.id === 'free')) return p.map(x => {
-      const d = DEFAULT_PLANS.find(y => y.id === x.id) || { accounts: 1, analytics: false, watermark: false, posts: 10, products: 10 };
-      return Object.assign({ accounts: d.accounts, analytics: d.analytics, watermark: d.watermark, posts: d.posts, products: d.products }, x);
+      const d = DEFAULT_PLANS.find(y => y.id === x.id) || { accounts: 1, analytics: false, watermark: false, posts: 10, products: 10, wa: 0 };
+      return Object.assign({ accounts: d.accounts, analytics: d.analytics, watermark: d.watermark, posts: d.posts, products: d.products, wa: d.wa }, x);
     });
   } catch (e) { /* pakai bawaan */ }
   return DEFAULT_PLANS;
 }
 // Free trial (setting "trial", JSON). Fitur paket `plan` selama `days` hari, kuota DM/AI/posting dibatasi supaya
 // biaya per trial tetap kecil. ip_max = trial per jaringan (IP) dalam ip_days hari.
-const DEFAULT_TRIAL = { enabled: true, days: 14, plan: 'pro', dm: 1000, ai: 100, posts: 30, ip_max: 3, ip_days: 30 };
+const DEFAULT_TRIAL = { enabled: true, days: 14, plan: 'kreator', dm: 1000, ai: 100, posts: 30, ip_max: 3, ip_days: 30 };
 function loadTrial(settings) {
   let t = {};
   try { t = JSON.parse(settings.trial || '{}') || {}; } catch (e) { t = {}; }
   const c = Object.assign({}, DEFAULT_TRIAL, t);
   const num = (v, d, lo, hi) => { const n = Math.round(Number(v)); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d; };
-  return { enabled: c.enabled !== false && c.enabled !== 'false', days: num(c.days, 14, 1, 60), plan: String(c.plan || 'pro'),
+  return { enabled: c.enabled !== false && c.enabled !== 'false', days: num(c.days, 14, 1, 60), plan: String(c.plan || 'kreator'),
     dm: num(c.dm, 1000, 0, 1e6), ai: num(c.ai, 100, 0, 1e6), posts: num(c.posts, 30, 0, 1e5),
     ip_max: num(c.ip_max, 3, 1, 1000), ip_days: num(c.ip_days, 30, 1, 365) };
 }
@@ -137,6 +138,9 @@ function effectivePlan(billing, plans, trialCfg) {
   if (!end || end + GRACE_MS < Date.now()) return free;
   return plan;
 }
+
+// Jumlah nomor WhatsApp Business yang boleh aktif di paket (0 = WhatsApp hanya untuk paket yang mengaktifkannya, bawaan Bisnis)
+const waLimit = (plan) => Math.max(0, Math.round(Number(plan && plan.wa) || 0));
 
 const isTrue = (v) => v === true || v === 'true';
 // ---- akhir lib_plans.js ----

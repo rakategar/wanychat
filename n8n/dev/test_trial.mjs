@@ -10,7 +10,7 @@ const CODE = path.join(path.dirname(new URL(import.meta.url).pathname), '..', 'c
 const require = createRequire(import.meta.url)
 const src = (f) => fs.readFileSync(path.join(CODE, f), 'utf8').replace(/^\/\/#include (\S+)$/gm, (_, g) => fs.readFileSync(path.join(CODE, g), 'utf8'))
 const lib = new Function('require', src('lib_plans.js') + src('lib_user.js') + src('lib_trial.js') +
-  '\nreturn { trialCheck, trialEmailKey, trialDeviceKey, trialIpKey, loadTrial, loadPlans, effectivePlan, joinSocial };')(require)
+  '\nreturn { trialCheck, trialEmailKey, trialDeviceKey, trialIpKey, loadTrial, loadPlans, effectivePlan, joinSocial, waPhoneKey };')(require)
 const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor
 async function runStart(req, ledger) {
   const nodes = { 'Proses Permintaan': { trial_req: req }, 'Baca Semua Trial': ledger }
@@ -110,4 +110,33 @@ await t('sinkron harian: trial yang sudah bayar ditandai converted', async () =>
     [{ id: 7, group_id: 'u_a', status: 'active' }])
   assert.deepEqual(out.find((x) => x.kind === 'trial').trial, { id: 7, status: 'converted' })
 })
+
+await t('trial bawaan = paket Kreator 14 hari, tanpa WhatsApp', () => {
+  assert.equal(cfg.plan, 'kreator'); assert.equal(cfg.days, 14)
+  const p = lib.effectivePlan({ plan: 'kreator', status: 'trial', period_end: new Date(Date.now() + DAY).toISOString() }, plans, cfg)
+  assert.equal(p.id, 'kreator'); assert.equal(p.trial, true); assert.equal(p.wa, 0)
+})
+await t('nomor WhatsApp dinormalisasi (0811 = +62 811)', () => {
+  assert.equal(lib.waPhoneKey('+62 811-2345-678'), 'wn:628112345678')
+  assert.equal(lib.waPhoneKey('0811 2345 678'), 'wn:628112345678')
+  assert.equal(lib.waPhoneKey(''), '')
+})
+await t('nomor WhatsApp yang pernah trial (ID nomor baru) ditolak', () =>
+  assert.equal(lib.trialCheck(base({ social: ['wa:2', 'wn:628112345678'], ledger: [row({ social_ids: ',wa:1,wn:628112345678,' })] })).code, 'social_used'))
+await t('sinkron harian: akun lama ditautkan saat trial grup baru -> trial dihentikan', async () => {
+  const out = await runSync([{ id: 1, account_id: 'u_b', plan: 'kreator', status: 'trial', period_end: new Date(Date.now() + 5 * DAY).toISOString(), source: 'trial' }],
+    [{ id: 3, group_id: 'u_a', status: 'ended', social_ids: ',ig:1,', started_at: new Date(Date.now() - 30 * DAY).toISOString() },
+      { id: 8, group_id: 'u_b', status: 'active', social_ids: ',ig:2,ig:1,', started_at: new Date(Date.now() - 2 * DAY).toISOString() }])
+  const b = out.find((x) => x.kind === 'billing').billing
+  assert.equal(b.plan, 'free'); assert.equal(b.status, 'trial_ended')
+  assert.ok(out.some((x) => x.kind === 'audit' && x.action === 'trial_revoked' && /ig:1/.test(x.detail)))
+  assert.deepEqual(out.find((x) => x.kind === 'trial').trial, { id: 8, status: 'ended' })
+})
+await t('sinkron harian: grup lain yang mulai belakangan tidak menghentikan trial yang lebih dulu', async () => {
+  const out = await runSync([{ id: 1, account_id: 'u_a', plan: 'kreator', status: 'trial', period_end: new Date(Date.now() + 5 * DAY).toISOString(), source: 'trial' }],
+    [{ id: 3, group_id: 'u_a', status: 'active', social_ids: ',ig:1,', started_at: new Date(Date.now() - 3 * DAY).toISOString() },
+      { id: 8, group_id: 'u_b', status: 'ended', social_ids: ',ig:1,', started_at: new Date(Date.now() - 1 * DAY).toISOString() }])
+  assert.equal(out.filter((x) => x.kind === 'billing').length, 0)
+})
+
 console.log(`\n${pass} uji lulus`)

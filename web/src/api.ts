@@ -208,6 +208,8 @@ export interface Billing {
   tt_used: number
   fb_used?: number
   wa_used?: number
+  wa_limit?: number // nomor WhatsApp yang boleh aktif; 0 = paket tanpa WhatsApp (bawaan: hanya Bisnis)
+  wa_plan?: string // paket termurah yang punya WhatsApp (untuk tombol upgrade)
   group_inactive: boolean
   is_owner: boolean
   owner_username: string

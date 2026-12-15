@@ -2,7 +2,7 @@ import { memo, useEffect, useRef, useState, type CSSProperties, type ReactNode, 
 import { SiteFooter, SiteNav } from '../components/Site'
 import { InstallButton } from '../components/Install'
 import { Icon } from '../components/Icon'
-import { DEFAULT_PLANS, DEFAULT_TOPUPS, fmt, fmtEn, loadPublicCatalog, planFeatures, planName, rupiahShort, type Plan } from '../plans'
+import { DEFAULT_PLANS, DEFAULT_TOPUPS, fmt, fmtEn, loadPublicCatalog, planFeatures, planName, rupiahShort, type Plan, type PublicTrial } from '../plans'
 import { L, useLang } from '../i18n'
 import './landing.css'
 
@@ -22,15 +22,16 @@ export const getFeatures = () => [
   { icon: '/lp/ic/balasan-ai.svg', title: L('Balasan AI', 'AI replies'), desc: L('Menjawab sesuai info produkmu.', 'Answers from your product info.') },
   { icon: '/lp/ic/follow-up.svg', title: L('Follow-up otomatis', 'Automatic follow-ups'), desc: L('Pengingat terkirim beberapa jam kemudian.', 'Reminders go out hours later.') },
   { icon: '/lp/ic/postingan.svg', title: L('Pilih postingan', 'Choose posts'), desc: L('Semua post, reels, atau post Page tertentu.', 'All posts, or specific reels and Page posts.') },
-  { icon: '/lp/ic/izin.svg', title: L('Izin resmi', 'Official access'), desc: L('Tanpa password Instagram, Facebook, atau TikTok.', 'No Instagram, Facebook, or TikTok password.') },
+  { icon: '/lp/ic/izin.svg', title: L('Izin resmi', 'Official access'), desc: L('Tanpa password Instagram, Facebook, TikTok, atau WhatsApp.', 'No Instagram, Facebook, TikTok, or WhatsApp password.') },
   { icon: '/lp/ic/analitik.svg', title: L('Analitik lead', 'Lead analytics'), desc: L('Post terlaris, jam ramai, lead terpanas.', 'Top posts, busy hours, hottest leads.') },
-  { icon: '/lp/ic/banyak-akun.svg', title: L('Banyak akun', 'Multiple accounts'), desc: L('Pro 2 akun, Bisnis 5 akun per platform.', 'Pro 2, Bisnis 5 accounts per platform.') },
+  { icon: '/lp/ic/banyak-akun.svg', title: L('Banyak akun', 'Multiple accounts'), desc: L('Pro 2 akun, Bisnis 5 akun per platform + WhatsApp.', 'Pro 2, Business 5 accounts per platform + WhatsApp.') },
 ]
 
 const compare = (pro: Plan): [string, string, string][] => [
   [L('Harga paket menengah', 'Mid-tier price'), L(`${rupiahShort(pro.price)} / bulan`, `${rupiahShort(pro.price, true)} / month`), L('± Rp 520rb / bulan (Pro, $29)', '± Rp 520k / month (Pro, $29)')],
   [L('Balasan AI', 'AI replies'), L(`Termasuk (${fmt(pro.ai)} / bulan) + top-up`, `Included (${fmtEn(pro.ai)} / month) + top-ups`), L('Add-on berbayar terpisah', 'Separate paid add-on')],
   ['Instagram, Facebook & TikTok', L(`${pro.accounts || 1} IG + ${pro.accounts || 1} Page FB + ${pro.accounts || 1} TikTok (paket ${pro.name})`, `${pro.accounts || 1} IG + ${pro.accounts || 1} FB Page${(pro.accounts || 1) > 1 ? 's' : ''} + ${pro.accounts || 1} TikTok (${planName(pro, true)} plan)`), L('Bayar per akun', 'Pay per account')],
+  ['WhatsApp Business', L('Termasuk di paket Bisnis (API resmi Meta)', 'Included in the Business plan (official Meta API)'), L('Biaya kontak tambahan', 'Extra per-contact pricing')],
   [L('Bahasa & bantuan', 'Language & support'), L('Bahasa Indonesia', 'Indonesian'), L('Bahasa Inggris', 'English')],
   [L('Mata uang', 'Currency'), 'Rupiah', L('Dolar AS (USD)', 'US dollars (USD)')],
 ]
@@ -56,22 +57,31 @@ export const getFaq = () => [
   },
   {
     q: L('Ada free trial?', 'Is there a free trial?'),
-    a: L(<>Ada. Akun baru bisa mencoba paket <b>Pro</b> gratis 14 hari: follow-up, balasan AI, dan persona AI, dengan kuota 1.000 DM dan 100 balasan AI selama trial.
+    a: L(<>Ada. Akun baru bisa mencoba paket <b>Kreator</b> gratis 14 hari: automasi tanpa batas, follow-up DM, balasan AI, dan DM tanpa tanda Wanychat, dengan kuota 1.000 DM dan 50 balasan AI selama trial.
       Daftar, hubungkan akun Instagram, Page Facebook, atau TikTok, lalu tekan <b>Mulai free trial</b> di Beranda. Tanpa kartu dan tidak ditagih otomatis.
-      Trial berlaku sekali untuk setiap akun Instagram, Page Facebook, atau TikTok, jadi akun yang sudah pernah trial tidak bisa trial lagi lewat email lain.</>,
-    <>Yes. New accounts can try the <b>Pro</b> plan free for 14 days: follow-ups, AI replies, and AI persona, with 1,000 DMs and 100 AI replies during the trial.
+      Trial berlaku sekali untuk setiap akun media sosial, jadi akun yang sudah pernah trial tidak bisa trial lagi walaupun daftar dengan email atau akun Google lain.</>,
+    <>Yes. New accounts can try the <b>Creator</b> plan free for 14 days: unlimited automations, DM follow-ups, AI replies, and DMs without the Wanychat tag, with 1,000 DMs and 50 AI replies during the trial.
       Sign up, connect an Instagram account, Facebook Page, or TikTok account, then tap <b>Start free trial</b> on Home. No card, no automatic charges.
-      Each Instagram account, Facebook Page, or TikTok account gets one trial, so an account that already had one can't start another with a different email.</>),
+      Each social media account gets one trial, so an account that already had one can't start another, even with a different email or Google account.</>),
+  },
+  {
+    q: L('Bisa untuk WhatsApp?', 'Does it work with WhatsApp?'),
+    a: L(<>Bisa, di paket <b>Bisnis</b>. Hubungkan nomor WhatsApp Business lewat WhatsApp Business Platform resmi dari Meta (tanpa aplikasi pihak ketiga dan tanpa scan QR).
+      Chat pelanggan dibalas otomatis dengan keyword, tombol, dan AI yang membaca katalog serta stokmu. AI juga bisa mencatat pesanan, mengirim QRIS, dan menerima bukti transfer untuk kamu cek.
+      Paket Bisnis bisa menghubungkan hingga 5 nomor.</>,
+    <>Yes, on the <b>Business</b> plan. Connect a WhatsApp Business number through Meta's official WhatsApp Business Platform (no third-party app, no QR scanning).
+      Customer chats are answered automatically with keywords, buttons, and AI that reads your catalog and stock. The AI can also take orders, send QRIS codes, and collect payment proofs for you to check.
+      The Business plan connects up to 5 numbers.</>),
   },
   {
     q: L('Daftarnya pakai apa?', 'How do I sign up?'),
-    a: L(<>Cukup email atau akun Google. Setelah masuk, hubungkan akun Instagram, Page Facebook, dan/atau TikTok dari dasbor.</>,
-    <>Just an email or a Google account. After you log in, connect Instagram, a Facebook Page, and/or TikTok from the dashboard.</>),
+    a: L(<>Cukup email atau akun Google. Setelah masuk, hubungkan akun Instagram, Page Facebook, TikTok, dan/atau nomor WhatsApp Business (paket Bisnis) dari dasbor.</>,
+    <>Just an email or a Google account. After you log in, connect Instagram, a Facebook Page, TikTok, and/or a WhatsApp Business number (Business plan) from the dashboard.</>),
   },
   {
     q: L('Apakah aman? Password Instagram/Facebook/TikTok saya disimpan?', 'Is it safe? Do you store my Instagram/Facebook/TikTok password?'),
-    a: L(<>Tidak. Akun dihubungkan lewat halaman izin resmi Meta (Instagram dan Facebook) dan TikTok, yang hanya memberi izin terbatas. Izin bisa dicabut kapan saja.</>,
-    <>No. Accounts are connected through the official permission pages of Meta (Instagram and Facebook) and TikTok, which only grant limited access. You can revoke it any time.</>),
+    a: L(<>Tidak. Akun dihubungkan lewat halaman izin resmi Meta (Instagram, Facebook, dan WhatsApp Business) dan TikTok, yang hanya memberi izin terbatas. Izin bisa dicabut kapan saja.</>,
+    <>No. Accounts are connected through the official permission pages of Meta (Instagram, Facebook, and WhatsApp Business) and TikTok, which only grant limited access. You can revoke it any time.</>),
   },
   {
     q: L('Kenapa harus pakai tombol di DM?', 'Why use buttons in DMs?'),
@@ -90,9 +100,9 @@ export const getFaq = () => [
   },
   {
     q: L('Bisa pakai beberapa akun?', 'Can I use several accounts?'),
-    a: L(<>Bisa. Paket <b>Pro</b> untuk 2 akun dan <b>Bisnis</b> untuk 5 akun per platform, jadi Pro bisa 2 Instagram + 2 Page Facebook + 2 TikTok. Paket Gratis pun bisa 1 Instagram + 1 Page Facebook + 1 TikTok. Tambahkan dari menu akun di dasbor.
+    a: L(<>Bisa. Paket <b>Pro</b> untuk 2 akun dan <b>Bisnis</b> untuk 5 akun per platform (plus 5 nomor WhatsApp), jadi Pro bisa 2 Instagram + 2 Page Facebook + 2 TikTok. Paket Gratis pun bisa 1 Instagram + 1 Page Facebook + 1 TikTok. Tambahkan dari menu akun di dasbor.
       Tiap akun punya automasi dan dasbor sendiri, kuota paket dipakai bersama.</>,
-    <>Yes. <b>Pro</b> covers 2 accounts and <b>Bisnis</b> 5 accounts per platform, so Pro can run 2 Instagram + 2 Facebook Pages + 2 TikTok. Even the Free plan covers 1 Instagram + 1 Facebook Page + 1 TikTok. Add them from the account menu in the dashboard.
+    <>Yes. <b>Pro</b> covers 2 accounts and <b>Business</b> 5 accounts per platform (plus 5 WhatsApp numbers), so Pro can run 2 Instagram + 2 Facebook Pages + 2 TikTok. Even the Free plan covers 1 Instagram + 1 Facebook Page + 1 TikTok. Add them from the account menu in the dashboard.
       Each account has its own automations and dashboard; the plan quota is shared.</>),
   },
   {
@@ -208,7 +218,7 @@ const easeIO = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2
 
 /* ------------------------------------------------------------- mockup HP */
 
-type Scene = 'comment' | 'reply' | 'dm' | 'link' | 'ai' | 'tt' | 'hide' | 'ms'
+type Scene = 'comment' | 'reply' | 'dm' | 'link' | 'ai' | 'tt' | 'hide' | 'ms' | 'wa'
 
 // Ikon kecil khas aplikasi (garis tipis seperti UI Instagram/TikTok)
 const IG: Record<string, string> = {
@@ -249,6 +259,7 @@ function PhoneScreen({ scene }: { scene: Scene }) {
   const tt = scene === 'tt' || scene === 'hide'
   const feed = scene === 'comment' || scene === 'reply'
   const ms = scene === 'ms'
+  const wa = scene === 'wa'
   return (
     <div className={'phone-m' + (tt ? ' dark' : '')} aria-hidden>
       <div className="phone-scr">
@@ -277,7 +288,19 @@ function PhoneScreen({ scene }: { scene: Scene }) {
           </div>
         </div>}
 
-        {!feed && !tt && <div className={'ig-app dm' + (ms ? ' ms' : '')} key={scene}>
+        {wa && <div className="ig-app dm wa" key={scene}>
+          <div className="ig-dmh"><G n="back" s={20} /><img src="/lp/av/1.webp" alt="" /><div><b>Salsa Putri</b><small>{L('online', 'online')}</small></div><span className="ig-ic"><G n="cam" /><G n="phone" /></span></div>
+          <div className="ph-body">
+            <div className="m in">{L('kak kaos hitam size L masih ada? mau 2', 'is the black tee in L still available? I want 2')}</div>
+            <div className="m typing" style={{ animationDelay: '.3s' }}><i /><i /><i /></div>
+            <div className="m out" style={{ animationDelay: '1s' }}>{L('Masih ada kak, stok 7. Pesanan dicatat ya:', 'Still in stock (7 left). Order noted:')}<br /><b>{L('2x Kaos Hitam L = Rp 178.123', '2x Black Tee L = IDR 178,123')}</b><br />{L('Bayar via QRIS di bawah sebelum besok 12.00.', 'Pay via the QRIS below before noon tomorrow.')}</div>
+            <div className="m out qris" style={{ animationDelay: '1.4s' }}><span className="qr" aria-hidden /><small>QRIS</small></div>
+            <div className="m sys" style={{ animationDelay: '1.8s' }}><Icon name="spark" size={12} /> {L('dijawab AI dari katalog & stokmu', 'answered by AI from your catalog & stock')}</div>
+          </div>
+          <div className="ig-dmin"><span className="ph">{L('Ketik pesan', 'Message')}</span><G n="cam" s={18} /><G n="mic" s={18} /></div>
+        </div>}
+
+        {!feed && !tt && !wa && <div className={'ig-app dm' + (ms ? ' ms' : '')} key={scene}>
           {ms
             ? <div className="ig-dmh"><G n="back" s={20} /><img src="/lp/av/1.webp" alt="" /><div><b>Salsa Putri</b><small>Messenger</small></div><span className="ig-ic"><G n="phone" /><G n="cam" /></span></div>
             : <div className="ig-dmh"><G n="back" s={20} /><img src="/lp/av/2.webp" alt="" /><div><b>nadia.r</b><small>{L('Aktif sekarang', 'Active now')}</small></div><span className="ig-ic"><G n="phone" /><G n="cam" /></span></div>}
@@ -345,6 +368,9 @@ const getHeroFeed = (): Ev[] => [
   { k: 'cm', app: 'Instagram', av: '/lp/av/3.webp', t: L('tika.w berkomentar di reels', 'tika.w commented on a reel'), s: L('mau 2 ya kak', 'I want 2 please') },
   { k: 'bot', app: 'Wanychat', t: L('Dibalas otomatis · 4 detik', 'Auto-replied · 4 sec'), s: L('Link pesanan 2 pcs terkirim', 'Order link for 2 pcs sent') },
   { k: 'pay', app: 'm-Banking', t: L('Uang masuk Rp 238.000', 'Received IDR 238,000'), s: L('Transfer dari TIKA W', 'Transfer from TIKA W') },
+  { k: 'cm', app: 'WhatsApp', av: '/lp/av/1.webp', t: L('Salsa Putri mengirim pesan', 'Salsa Putri sent a message'), s: L('kaos hitam L masih ada? mau 2', 'black tee in L still there? I want 2') },
+  { k: 'bot', app: 'Wanychat', t: L('Pesanan dicatat AI · 3 detik', 'Order noted by AI · 3 sec'), s: L('Ringkasan pesanan + QRIS terkirim', 'Order summary + QRIS sent') },
+  { k: 'pay', app: 'm-Banking', t: L('Uang masuk Rp 178.123', 'Received IDR 178,123'), s: L('QRIS dari SALSA P', 'QRIS from SALSA P') },
 ]
 // Posisi kartu: 0 = terbaru (paling bawah, dekat HP), lalu naik dan memudar
 const SLOT = [{ y: 0, s: 1, o: 1 }, { y: -76, s: 0.97, o: 1 }, { y: -96, s: 0.9, o: 0.4 }, { y: -108, s: 0.84, o: 0 }]
@@ -384,15 +410,15 @@ function Hero({ signedIn }: { signedIn: boolean }) {
           <span className="ln"><span>{L('Kamu tidur pulas,', 'Dream away,')}</span></span>
           <span className="ln"><span>{L('komen tetap terbalas.', 'we reply all day.')}</span></span>
         </h1>
-        <p className="lp-sub">{L('Balas komentar dan DM Instagram, Facebook & Messenger, serta komentar TikTok otomatis, 24 jam. Mulai Rp 0, bayar dalam Rupiah.', 'Auto-reply to Instagram, Facebook & Messenger comments and DMs, plus TikTok comments, 24/7. Start at IDR 0, pay in Rupiah.')}</p>
+        <p className="lp-sub">{L('Balas komentar dan DM Instagram, Facebook & Messenger, chat WhatsApp, serta komentar TikTok otomatis, 24 jam. Mulai Rp 0, bayar dalam Rupiah.', 'Auto-reply to Instagram, Facebook & Messenger comments and DMs, WhatsApp chats, and TikTok comments, 24/7. Start at IDR 0, pay in Rupiah.')}</p>
         <div className="hero-cta">
           <a className="pill pink" href={signedIn ? '#/dashboard' : '#/register'}>{signedIn ? L('Buka dasbor', 'Open dashboard') : L('Coba gratis 14 hari', 'Try free for 14 days')} <Icon name="arrow" size={16} /></a>
           <a className="pill white" href="#cara-kerja">{L('Lihat cara kerja', 'See how it works')}</a>
         </div>
       </div>
       <div className="hero-trust label">
-        <span><img src="/brand/instagram.png" alt="" /><img src="/brand/facebook.png" alt="" />{L('API resmi Meta', 'Official Meta API')}</span>
-        <span><img src="/brand/tiktok.png" alt="" />{L('API resmi TikTok', 'Official TikTok API')}</span>
+        <span><img src="/brand/instagram.png" alt="Instagram" /><img src="/brand/facebook.png" alt="Facebook" /><img src="/brand/whatsapp.png" alt="WhatsApp" />{L('API resmi Meta', 'Official Meta API')}</span>
+        <span><img src="/brand/tiktok.png" alt="TikTok" />{L('API resmi TikTok', 'Official TikTok API')}</span>
         <span><Icon name="shield" size={16} />{L('Tanpa password akunmu', 'No account passwords')}</span>
       </div>
       <a className="hero-arrow" href="#contoh" aria-label={L('Gulir ke bawah', 'Scroll down')}><Icon name="down" size={18} /></a>
@@ -478,6 +504,7 @@ const getPlatforms = () => [
   { nm: 'Instagram', img: '/brand/instagram.png', p: L('Komentar jadi DM, tombol, balasan AI, follow-up, dan balas DM masuk.', 'Comments to DMs, buttons, AI replies, follow-ups, and replies to incoming DMs.'), k: L('Komentar · DM · AI', 'Comments · DM · AI') },
   { nm: 'Facebook', img: '/brand/facebook.png', p: L('Komentar di post Page jadi DM Messenger, balas DM ber-keyword, link m.me + QR, dan sembunyikan spam.', 'Page post comments to Messenger DMs, keyword DM replies, m.me links + QR, and spam hiding.'), k: L('Komentar · Messenger', 'Comments · Messenger') },
   { nm: 'TikTok', img: '/brand/tiktok.png', p: L('Balas komentar video otomatis dan sembunyikan komentar spam dari satu tempat.', 'Auto-reply to video comments and hide spam comments from one place.'), k: L('Komentar · Moderasi', 'Comments · Moderation') },
+  { nm: 'WhatsApp', img: '/brand/whatsapp.png', p: L('Chat pelanggan dibalas otomatis, AI mencatat pesanan dan mengirim QRIS.', 'Customer chats answered automatically; AI takes orders and sends QRIS.'), k: L('Chat · Pesanan · Bisnis', 'Chat · Orders · Business') },
   { nm: 'Posting', icon: true, p: L('Unggah satu konten ke banyak akun Instagram dan TikTok, langsung atau terjadwal.', 'Publish one piece of content to many Instagram and TikTok accounts, now or scheduled.'), k: L('Multi-akun · Jadwal', 'Multi-account · Schedule') },
 ]
 
@@ -554,7 +581,7 @@ function Zoom({ desktop, still }: { desktop: boolean; still: boolean }) {
         <div className="zoom-pin">
           <img className="zoom-photo" src="/lp/hero.webp" alt="" loading="lazy" style={{ opacity: 1 - fadeIn }} />
           <div className={'zoom-reveal grid-bg' + (cards > 0.6 ? ' on' : '')} style={{ opacity: cards }}>
-            <h2 className="display" style={{ transform: `translateY(${(1 - cards) * 40}px)` }}>{L('Satu dasbor untuk Instagram, Facebook, dan TikTok', 'One dashboard for Instagram, Facebook, and TikTok')}</h2>
+            <h2 className="display" style={{ transform: `translateY(${(1 - cards) * 40}px)` }}>{L('Satu dasbor untuk Instagram, Facebook, TikTok, dan WhatsApp', 'One dashboard for Instagram, Facebook, TikTok, and WhatsApp')}</h2>
             <div style={{ transform: `translateY(${(1 - cards) * 70}px)` }}><PlatformCards /></div>
           </div>
           <svg className="zoom-svg" viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none" aria-hidden>
@@ -583,7 +610,7 @@ function Zoom({ desktop, still }: { desktop: boolean; still: boolean }) {
           <img src="/lp/hero.webp" alt="" loading="lazy" />
         </picture>
         <div className="lp-wrap">
-          <h2 className="display">{L('Satu dasbor untuk Instagram, Facebook, dan TikTok', 'One dashboard for Instagram, Facebook, and TikTok')}</h2>
+          <h2 className="display">{L('Satu dasbor untuk Instagram, Facebook, TikTok, dan WhatsApp', 'One dashboard for Instagram, Facebook, TikTok, and WhatsApp')}</h2>
           <PlatformCards />
         </div>
       </section>
@@ -646,6 +673,7 @@ const getTabs = (): { id: Scene; t: string; k: string; cap: string }[] => [
   { id: 'ai', t: L('Balasan AI', 'AI replies'), k: 'Instagram', cap: L('Tulis info produkmu sekali. Pertanyaan di luar keyword dijawab AI dengan bahasa santai, sesuai data yang kamu isi.', 'Write your product info once. Questions outside your keywords are answered by AI in a casual tone, based on what you wrote.') },
   { id: 'ms', t: L('Messenger & link m.me', 'Messenger & m.me links'), k: 'Messenger', cap: L('Pasang link m.me atau QR code-nya di meja, struk, atau bio. Yang membukanya langsung disambut pesan dan tombol, dan DM ber-keyword di Messenger dijawab otomatis.', 'Put the m.me link or its QR code on tables, receipts, or your bio. Whoever opens it is greeted with a message and buttons, and keyword DMs in Messenger are answered automatically.') },
   { id: 'tt', t: L('Balas komentar TikTok', 'Reply to TikTok comments'), k: 'TikTok', cap: L('Komentar video TikTok dibalas otomatis berdasarkan keyword, dengan beberapa variasi balasan.', 'TikTok video comments are answered automatically by keyword, with several reply variations.') },
+  { id: 'wa', t: L('Chat & pesanan WhatsApp', 'WhatsApp chats & orders'), k: 'WhatsApp', cap: L('Paket Bisnis: chat WhatsApp dijawab AI dari katalog dan stokmu. Saat pelanggan setuju beli, AI mencatat pesanan dan mengirim QRIS, kamu tinggal cek bukti bayarnya.', 'Business plan: WhatsApp chats are answered by AI from your catalog and stock. When a customer agrees to buy, the AI records the order and sends a QRIS code; you just check the payment proof.') },
   { id: 'hide', t: L('Sembunyikan spam', 'Hide spam'), k: 'TikTok · Facebook', cap: L('Komentar di TikTok dan Page Facebook berisi kata yang kamu tandai, seperti promo judi atau link aneh, langsung disembunyikan.', 'Comments on TikTok and Facebook Pages with words you flag, like gambling promos or shady links, are hidden right away.') },
 ]
 
@@ -673,7 +701,7 @@ function FeatureTabs({ signedIn }: { signedIn: boolean }) {
             {TABS.map((t, j) => (
               <button key={t.id} role="tab" aria-selected={j === i} className={'ftab' + (j === i ? ' on' : '')} onClick={() => setI(j)}>
                 <b>{t.t}</b>
-                <span className="label"><img src={t.k.startsWith('TikTok') ? '/brand/tiktok.png' : t.k === 'Messenger' ? '/brand/facebook.png' : '/brand/instagram.png'} alt="" width={12} height={12} />{t.k}</span>
+                <span className="label"><img src={t.k.startsWith('TikTok') ? '/brand/tiktok.png' : t.k === 'Messenger' ? '/brand/facebook.png' : t.k === 'WhatsApp' ? '/brand/whatsapp.png' : '/brand/instagram.png'} alt="" width={12} height={12} />{t.k}</span>
                 <span className="tbar" />
               </button>
             ))}
@@ -752,10 +780,12 @@ function ThreeSteps({ signedIn }: { signedIn: boolean }) {
                 <span className="c"><img src="/brand/facebook.png" alt="" /></span>
                 <span className="lnk"><Icon name="link" size={16} /></span>
                 <span className="c"><img src="/brand/tiktok.png" alt="" /></span>
+                <span className="lnk"><Icon name="link" size={16} /></span>
+                <span className="c"><img src="/brand/whatsapp.png" alt="" /></span>
               </div>
             </div>
             <h3>{L('1. Hubungkan akun', '1. Connect your accounts')}</h3>
-            <p>{L('Lewat halaman izin resmi Instagram, Facebook, dan TikTok. Password tidak pernah kami lihat.', 'Through the official Instagram, Facebook, and TikTok permission pages. We never see your password.')}</p>
+            <p>{L('Lewat halaman izin resmi Instagram, Facebook, TikTok, dan WhatsApp Business. Password tidak pernah kami lihat.', 'Through the official Instagram, Facebook, TikTok, and WhatsApp Business permission pages. We never see your password.')}</p>
           </article>
           <article className="step3 rv">
             <div className="vis v3" style={{ borderRadius: 20 }}>
@@ -784,36 +814,69 @@ function ThreeSteps({ signedIn }: { signedIn: boolean }) {
   )
 }
 
+// Kanal per paket: Instagram, Facebook, TikTok di semua paket; WhatsApp hanya paket dengan plan.wa > 0 (bawaan Bisnis)
+const CHANNELS: [string, string][] = [['instagram', 'Instagram'], ['facebook', 'Facebook'], ['tiktok', 'TikTok'], ['whatsapp', 'WhatsApp']]
+function PlanChannels({ p }: { p: Plan }) {
+  const wa = (p.wa || 0) > 0
+  return (
+    <div className="plan-ch">
+      {CHANNELS.map(([k, n]) => {
+        const off = k === 'whatsapp' && !wa
+        return (
+          <span key={k} className={'ch' + (off ? ' off' : '')} title={off ? L('WhatsApp khusus paket Bisnis', 'WhatsApp is on the Business plan only') : n}>
+            <img src={`/brand/${k}.png`} alt={off ? '' : n} width={20} height={20} loading="lazy" />
+          </span>
+        )
+      })}
+      <span className="ch-note">{wa ? L('+ WhatsApp', '+ WhatsApp') : L('WhatsApp di Bisnis', 'WhatsApp on Business')}</span>
+    </div>
+  )
+}
+
 function Pricing({ signedIn }: { signedIn: boolean }) {
   const [plans, setPlans] = useState<Plan[]>(DEFAULT_PLANS)
   const [topups, setTopups] = useState(DEFAULT_TOPUPS)
-  useEffect(() => { loadPublicCatalog().then((c) => { setPlans(c.plans); setTopups(c.topups) }) }, [])
+  const [trial, setTrial] = useState<PublicTrial | null>({ days: 14, plan: 'kreator', plan_name: 'Kreator', dm: 1000, ai: 50 })
+  useEffect(() => { loadPublicCatalog().then((c) => { setPlans(c.plans); setTopups(c.topups); setTrial(c.trial) }) }, [])
   const cheapest = topups.reduce((a, b) => (b.price < a.price ? b : a), topups[0])
   const pro = plans.find((p) => p.id === 'pro') || plans[plans.length - 1]
+  const waPlan = plans.find((p) => (p.wa || 0) > 0)
   const en = useLang() === 'en'
   const cta = (p: Plan) => (signedIn ? (p.price ? '#/billing?plan=' + p.id : '#/dashboard') : '#/register')
+  const trialPlan = trial ? plans.find((p) => p.id === trial.plan && p.price > 0) : undefined
   return (
     <section className="sec" id="harga" data-nav="cream" style={{ background: 'var(--stone)' }}>
       <Reveal className="lp-wrap">
         <div className="center">
           <h2 className="display lp-h2 rv">{L('Harga jujur, dalam Rupiah', 'Honest pricing, in Rupiah')}</h2>
-          <p className="lp-sub rv">{L('Mulai gratis, atau coba Pro 14 hari tanpa kartu. Naik paket kalau DM-nya sudah ramai. Tanpa tagihan otomatis.', 'Start free, or try Pro for 14 days with no card. Upgrade when your DMs get busy. No automatic charges.')}</p>
+          <p className="lp-sub rv">{trialPlan && trial
+            ? L(`Mulai gratis, atau coba ${trialPlan.name} ${trial.days} hari tanpa kartu. Naik paket kalau DM-nya sudah ramai. Tanpa tagihan otomatis.`, `Start free, or try ${planName(trialPlan, true)} for ${trial.days} days with no card. Upgrade when your DMs get busy. No automatic charges.`)
+            : L('Mulai gratis, naik paket kalau DM-nya sudah ramai. Tanpa tagihan otomatis.', 'Start free and upgrade when your DMs get busy. No automatic charges.')}</p>
         </div>
         <div className="plans">
           {plans.map((p) => {
             const look = getLook()[p.id] || { pitch: '' }
+            const isTrial = !!trialPlan && trialPlan.id === p.id && !!trial
             return (
-              <article key={p.id} className={'plan-c rv' + (look.tag ? ' hot' : '')}>
+              <article key={p.id} className={'plan-c rv' + (look.tag ? ' hot' : '') + (isTrial ? ' trial' : '')}>
                 {look.tag && <span className="tag label">{look.tag}</span>}
+                {isTrial && !look.tag && <span className="tag label">{L(`Gratis ${trial!.days} hari`, `${trial!.days} days free`)}</span>}
                 <h3>{planName(p, en)}</h3>
                 <div className="price">{rupiahShort(p.price, en)}<span>{p.price ? L('/bulan', '/month') : ''}</span></div>
                 {look.pitch && <p className="pitch">{look.pitch}</p>}
+                <PlanChannels p={p} />
                 <ul>{planFeatures(p, en).map((f) => <li key={f}><Icon name="check" size={15} stroke={2.4} />{f}</li>)}</ul>
-                <a className={'pill block ' + (look.tag ? 'ink' : 'line')} href={cta(p)}>{p.price ? L('Pilih ', 'Choose ') + planName(p, en) : L('Mulai gratis', 'Start free')}</a>
+                {isTrial
+                  ? <div className="plan-cta">
+                      <a className="pill block ink" href={signedIn ? '#/dashboard' : '#/register'}>{L(`Coba gratis ${trial!.days} hari`, `Try free for ${trial!.days} days`)}</a>
+                      <a className="plan-sub" href={signedIn ? cta(p) : '#/register'}>{L('Tanpa kartu. Atau langsung berlangganan', 'No card needed. Or subscribe now')}</a>
+                    </div>
+                  : <a className={'pill block ' + (look.tag ? 'ink' : 'line')} href={cta(p)}>{p.price ? L('Pilih ', 'Choose ') + planName(p, en) : L('Mulai gratis', 'Start free')}</a>}
               </article>
             )
           })}
         </div>
+        {waPlan && <p className="plans-note wa-note"><img src="/brand/whatsapp.png" alt="" width={16} height={16} />{L(`WhatsApp Business (API resmi Meta) tersedia di paket ${waPlan.name}, hingga ${waPlan.wa} nomor.`, `WhatsApp Business (official Meta API) is included in the ${planName(waPlan, true)} plan, up to ${waPlan.wa} numbers.`)}</p>}
         <p className="swipe-hint label" aria-hidden>{L('Geser untuk paket lain', 'Swipe for other plans')}</p>
         {cheapest && <p className="plans-note">{L(`Top-up AI mulai ${rupiahShort(cheapest.price)} untuk ${fmt(cheapest.credits)} balasan, tidak hangus.`, `AI top-ups from ${rupiahShort(cheapest.price, true)} for ${fmtEn(cheapest.credits)} replies, never expire.`)}</p>}
         <div className="vs">
@@ -874,7 +937,7 @@ export default function Landing({ signedIn }: { signedIn: boolean }) {
           <Reveal className="lp-wrap center">
             <img className="sticker" src="/lp/ic/komentar.svg" alt="" />
             <h2 className="display lp-h2 rv" style={{ maxWidth: '13em', margin: '0 auto' }}>{L('Setiap komentar adalah calon pembeli', 'Every comment is a potential buyer')}</h2>
-            <p className="lp-sub rv">{L('Wanychat membalas komentar dan DM Instagram, Facebook & Messenger, serta komentar TikTok saat kamu sibuk, tidur, atau sedang live. Kamu cukup fokus closing.', 'Wanychat answers Instagram, Facebook & Messenger comments and DMs, plus TikTok comments, while you are busy, asleep, or live. You just focus on closing.')}</p>
+            <p className="lp-sub rv">{L('Wanychat membalas komentar dan DM Instagram, Facebook & Messenger, chat WhatsApp, serta komentar TikTok saat kamu sibuk, tidur, atau sedang live. Kamu cukup fokus closing.', 'Wanychat answers Instagram, Facebook & Messenger comments and DMs, WhatsApp chats, and TikTok comments while you are busy, asleep, or live. You just focus on closing.')}</p>
           </Reveal>
         </section>
         <Story signedIn={signedIn} desktop={desktop} />

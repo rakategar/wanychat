@@ -69,7 +69,8 @@ function waActiveInGroup(w, list, plan) {
   const rows = list.filter(a => a && a.phone_number_id && a.access_token && String(a.owner_id) === gid).sort((a, b) =>
     String(a.connected_at || a.createdAt || '').localeCompare(String(b.connected_at || b.createdAt || '')) || Number(a.id) - Number(b.id));
   const i = rows.findIndex(a => String(a.phone_number_id) === String(w.phone_number_id));
-  return i >= 0 && i < Math.max(1, Number(plan.accounts) || 1);
+  // Hanya paket dengan WhatsApp (plan.wa > 0, bawaan Bisnis): di paket lain pesan masuk dicatat tapi tidak dibalas
+  return i >= 0 && i < waLimit(plan);
 }
 // Pemakaian kuota WhatsApp dicatat di baris wany_usage "<group_id>:wa" (ikut dihitung groupUsage di semua workflow)
 const waUsageKey = (gid) => String(gid) + ':wa';

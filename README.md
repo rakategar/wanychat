@@ -194,12 +194,15 @@ DeepSeek credential: create it in the n8n cloud UI (Credentials → DeepSeek), t
 6. There is no automatic recurring charge (DOKU Checkout has none); customers pay again each month.
 
 ## Plans, accounts, AI credits, analytics
-| Plan | Price | DM / month | AI replies / month | IG accounts | Extras |
-|---|---|---|---|---|---|
-| Gratis | Rp 0 | 100 | 0 (top-up only) | 1 | DMs end with the "via Wanychat" watermark |
-| Kreator | Rp 49rb | 1,000 | 50 | 1 | follow-up |
-| Pro | Rp 99rb | 5,000 | 1,000 | 2 | + AI persona |
-| Bisnis | Rp 249rb | 20,000 | 5,000 | 5 | + analytics dashboard |
+| Plan | Price | DM / month | AI replies / month | IG accounts | WhatsApp numbers | Extras |
+|---|---|---|---|---|---|---|
+| Gratis | Rp 0 | 100 | 0 (top-up only) | 1 | 0 | DMs end with the "via Wanychat" watermark |
+| Kreator | Rp 49rb | 1,000 | 50 | 1 | 0 | follow-up; 14-day free trial plan |
+| Pro | Rp 99rb | 5,000 | 1,000 | 2 | 0 | + AI persona |
+| Bisnis | Rp 249rb | 20,000 | 5,000 | 5 | 5 | + analytics dashboard, WhatsApp Business |
+
+- **WhatsApp only on Bisnis** (`plan.wa`, `waLimit()` in `lib_plans.js`): `wa.connect` / `wa.signup` refuse numbers beyond `plan.wa` (0 = "WhatsApp tersedia di paket Bisnis"), and `waActiveInGroup()` makes `wa_process.js` log but not answer messages to numbers of a plan without WhatsApp. Superadmin → Paket edits the number per plan; old `plans` settings without `wa` take the default of the plan with the same ID.
+- **Free trial** (`trial` setting, default `{"plan":"kreator","days":14}`): one trial per social account. Every IG/TikTok/FB Page/WhatsApp ID (and the WhatsApp phone number itself, `wn:628…`) in a trial group is written to `wany_trials.social_ids`; a later `trial.start` with any of them is refused, whatever the email. Accounts linked during a trial are added to the ledger on `auth.me`, and the daily billing sync ends a trial whose ledger shares a social ID with an earlier trial of another group (`trial_revoked` audit).
 
 - **Watermark** (`plan.watermark`): `withWatermark()` in `lib_plans.js` appends `watermark_text` (Teknis → Promosi) to every automatic DM, capped at 1,000 characters. Public comment replies are never watermarked.
 - **Multiple accounts** (`plan.accounts`): extra accounts get `wany_accounts.owner_id` = the subscription owner. "Akun → Tambah akun Instagram" goes through `/webhook/wany-login?link=1` (the state ends in `-link`, and the callback requires a valid session). Billing, quota (pooled across the group), and credits belong to the owner. `accounts.switch` points the current session at another account in the group. When a plan is downgraded, accounts beyond the limit stop (owner first, then by `connected_at`).

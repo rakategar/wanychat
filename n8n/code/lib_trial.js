@@ -29,6 +29,12 @@ const trialDomain = (email) => normEmail(email).split('@').pop();
 const trialIpKey = (ip) => (ip ? sha256('trial-ip:' + ip) : '');
 const trialDeviceKey = (d) => (/^[a-f0-9]{32}$/.test(String(d || '')) ? sha256('trial-dev:' + d) : '');
 const socialKey = (kind, id) => kind + ':' + String(id);
+// Nomor WhatsApp ternormalisasi ("+62 811-2345" / "0811-2345" -> "wn:628112345"), kosong bila bukan nomor
+function waPhoneKey(phone) {
+  let d = String(phone || '').replace(/\D/g, '');
+  if (d.startsWith('0')) d = '62' + d.slice(1);
+  return d.length >= 8 ? 'wn:' + d : '';
+}
 const socialList = (s) => String(s || '').split(',').filter(Boolean);
 const joinSocial = (list) => (list.length ? ',' + Array.from(new Set(list)).join(',') + ',' : '');
 
@@ -46,10 +52,10 @@ function trialCheck(r) {
   if (ledger.some(x => String(x.group_id) === gid || String(x.user_id) === String(u.uid))) return no('used', 'Akun ini sudah pernah memakai free trial.');
   if (b && b.plan && b.plan !== 'free' && b.status !== 'expired' && b.status !== 'trial_ended') return no('paid', 'Paketmu sudah aktif, free trial tidak diperlukan.');
   if (b && (b.last_order_id || ['doku', 'midtrans', 'admin'].includes(String(b.source || '')))) return no('paid_before', 'Free trial khusus untuk pengguna baru yang belum pernah berlangganan.');
-  if (!r.social.length) return no('no_account', 'Hubungkan akun Instagram atau TikTok dulu, lalu mulai free trial.');
+  if (!r.social.length) return no('no_account', 'Hubungkan akun Instagram, Page Facebook, atau TikTok dulu, lalu mulai free trial.');
   const used = new Set();
   for (const x of ledger) for (const s of socialList(x.social_ids)) used.add(s);
-  if (r.social.some(s => used.has(s))) return no('social_used', 'Akun Instagram/TikTok yang terhubung sudah pernah memakai free trial.');
+  if (r.social.some(s => used.has(s))) return no('social_used', 'Akun Instagram, Facebook, TikTok, atau nomor WhatsApp yang terhubung sudah pernah memakai free trial. Free trial berlaku sekali per akun media sosial.');
   if (r.emailKey && ledger.some(x => x.email_key === r.emailKey)) return no('email_used', 'Email ini sudah pernah memakai free trial.');
   if (r.deviceKey && ledger.some(x => x.device === r.deviceKey)) return no('device_used', 'Perangkat ini sudah pernah dipakai untuk free trial.');
   if (r.ipKey) {

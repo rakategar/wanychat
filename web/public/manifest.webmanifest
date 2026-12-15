@@ -1,7 +1,7 @@
 {
-  "name": "Wanychat · Auto-DM Instagram & TikTok",
+  "name": "Wanychat · Auto-DM Instagram, WhatsApp & TikTok",
   "short_name": "Wanychat",
-  "description": "Balas komentar & DM Instagram dan TikTok otomatis.",
+  "description": "Balas komentar & DM Instagram, Facebook, WhatsApp, dan TikTok otomatis.",
   "id": "/",
   "start_url": "/#/dashboard",
   "scope": "/",

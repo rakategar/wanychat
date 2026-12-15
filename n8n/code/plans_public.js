@@ -6,6 +6,7 @@ const plans = loadPlans(settings).map(x => ({
   id: x.id, name: x.name, price: Number(x.price) || 0, dm: Number(x.dm) || 0, ai: Number(x.ai) || 0,
   rules: Number(x.rules) || 0, followup: !!x.followup, persona: !!x.persona,
   accounts: Number(x.accounts) || 1, analytics: !!x.analytics, watermark: !!x.watermark,
+  wa: waLimit(x), // nomor WhatsApp Business (0 = tidak tersedia; bawaan hanya Bisnis)
 }));
 const tc = loadTrial(settings);
 const tp = plans.find(x => x.id === tc.plan && x.price > 0);

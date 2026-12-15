@@ -66,6 +66,8 @@ const IG = '17841400000000001'
 const CUST = '6281234567890'
 const future = new Date(Date.now() + 30 * 86400000).toISOString()
 const kreator = [{ id: 1, account_id: GID, plan: 'kreator', period_end: future }]
+// WhatsApp hanya di paket Bisnis
+const bisnis = [{ id: 1, account_id: GID, plan: 'bisnis', period_end: future }]
 const SECRET = 'b'.repeat(32)
 const S3 = [{ key: 's3_endpoint', value: 'https://acc.r2.test' }, { key: 's3_bucket', value: 'wany' }, { key: 's3_access_key', value: 'AK' },
   { key: 's3_secret_key', value: 'SK' }, { key: 's3_region', value: 'auto' }]
@@ -141,7 +143,7 @@ function waFixture({ body, rules = [aiRule()], open = [], history = [] }) {
   const raw = JSON.stringify(body)
   return {
     'Ambil Body Mentah': { raw, signature: 'sha256=' + crypto.createHmac('sha256', SECRET).update(raw).digest('hex') }, 'Baca Settings': settings,
-    'Baca WhatsApp': [wa()], 'Baca Akun IG': [], 'Baca Akun TikTok': [], 'Baca Halaman FB': [], 'Baca Rules': rules, 'Baca Billing': kreator, 'Baca Usage': [],
+    'Baca WhatsApp': [wa()], 'Baca Akun IG': [], 'Baca Akun TikTok': [], 'Baca Halaman FB': [], 'Baca Rules': rules, 'Baca Billing': bisnis, 'Baca Usage': [],
     'Baca Kredit': [], 'Baca Produk': products, 'Baca Metode Bayar': methods, 'Baca Riwayat WA': history, 'Baca Pesanan Terbuka': open,
   }
 }

@@ -51,8 +51,8 @@ export function TrialCard({ billing, hasAccount, onStarted, compact }: {
       <div className="trial-ico"><Icon name="spark" size={20} /></div>
       <div className="trial-txt">
         <b>Coba paket {t.plan_name} gratis {t.days} hari</b>
-        <p>Follow-up DM, balasan AI, dan persona AI. Kuota selama trial: {fmt(t.dm)} DM, {fmt(t.ai)} balasan AI, {fmt(t.posts)} posting.
-          Tanpa kartu, tidak ditagih otomatis. Satu kali per akun Instagram/TikTok.</p>
+        <p>Semua fitur paket {t.plan_name}: automasi tanpa batas, follow-up DM, balasan AI, dan DM tanpa tanda Wanychat. Kuota selama trial: {fmt(t.dm)} DM, {fmt(t.ai)} balasan AI, {fmt(t.posts)} posting.
+          Tanpa kartu, tidak ditagih otomatis. Satu kali per akun media sosial: akun yang sudah pernah trial tidak bisa trial lagi walau pakai email lain.</p>
         {error && <div className="trial-err"><Icon name="alert" size={14} /> {error}</div>}
       </div>
       {hasAccount

@@ -9,7 +9,7 @@ const plan = DEFAULT_PLANS[0]
 const billing: Billing = {
   plan, subscribed_plan: 'free', status: 'active', period_end: '', auto_renew: false, cancel_at_period_end: false, card_hint: '', source: '',
   usage: { dm: 62, ai: 0 }, month: '2026-12', rules_used: 2, credits: 0, accounts_limit: 1, accounts_used: 1, group_inactive: false, is_owner: true, owner_username: '', tt_used: 0,
-  trial: { active: false, ends_at: '', used: false, offer: true, days: 14, plan: 'pro', plan_name: 'Pro', dm: 1000, ai: 100, posts: 30 },
+  trial: { active: false, ends_at: '', used: false, offer: true, days: 14, plan: 'kreator', plan_name: 'Kreator', dm: 1000, ai: 50, posts: 30 },
 }
 const me: Me = {
   user: { uid: 'demo', email: 'demo@wanychat.test', name: 'Rina Demo', avatar: '', email_verified: true, has_password: true, has_google: false, onboarding: { step: 'done', done: true }, marketing_opt_in: false },

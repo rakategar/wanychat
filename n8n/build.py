@@ -1062,7 +1062,7 @@ def billing():
         dt_get("Baca Billing Sync", [440, 400], "billing", alwaysOutputData=True, executeOnce=True),
         dt_get("Baca Pembayaran Sync", [660, 400], "payments", alwaysOutputData=True, executeOnce=True),
         dt_get("Baca Kredit Sync", [770, 560], "credits", alwaysOutputData=True, executeOnce=True),
-        dt_get("Baca Trial Sync", [770, 720], "trials", filters=[("status", "eq", "active")], alwaysOutputData=True, executeOnce=True),
+        dt_get("Baca Trial Sync", [770, 720], "trials", alwaysOutputData=True, executeOnce=True),  # seluruh ledger: deteksi akun sosial yang dipakai ulang
         code_node("Sinkron Langganan", [880, 400], "billing_sync.js"),
         switch("Rute Sync", [1100, 400], "kind", ["billing", "payment", "audit", "credits", "trial"]),
         credits_write("Simpan Kredit Sync", [1340, 720], "granted"),

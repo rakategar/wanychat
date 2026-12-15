@@ -469,13 +469,13 @@ function PlansTab({ guard }: { guard: Guard }) {
     setBusy(true)
     try { await saApi('sa.plans.save', { plans }); toast('Paket tersimpan'); load() } catch (e) { guard(e) } finally { setBusy(false) }
   }
-  const NUMS: [keyof Plan, string, string][] = [['price', 'Harga / bulan (Rp)', ''], ['dm', 'DM / bulan', ''], ['ai', 'Balasan AI / bulan', '0 = tanpa AI'], ['rules', 'Maks automasi', '0 = tanpa batas'], ['accounts', 'Akun Instagram', 'kuota dibagi bersama'], ['posts', 'Posting / bulan', 'per akun tujuan; 0 = tanpa batas']]
+  const NUMS: [keyof Plan, string, string][] = [['price', 'Harga / bulan (Rp)', ''], ['dm', 'DM / bulan', ''], ['ai', 'Balasan AI / bulan', '0 = tanpa AI'], ['rules', 'Maks automasi', '0 = tanpa batas'], ['accounts', 'Akun Instagram', 'kuota dibagi bersama'], ['posts', 'Posting / bulan', 'per akun tujuan; 0 = tanpa batas'], ['wa', 'Nomor WhatsApp', '0 = WhatsApp tidak tersedia (bawaan: hanya Bisnis)']]
   return (
     <>
       <div className="page-head">
         <div><h1>Paket & harga</h1><p>Berlaku langsung untuk kuota, checkout, dan halaman harga (cache landing ±15 menit).</p></div>
         <div className="row">
-          <button className="btn" onClick={() => setPlans([...plans, { id: 'baru' + plans.length, name: 'Paket baru', price: 149000, dm: 10000, ai: 2000, rules: 0, followup: true, persona: true, accounts: 3, analytics: false, watermark: false, posts: 300 }])}>+ Paket</button>
+          <button className="btn" onClick={() => setPlans([...plans, { id: 'baru' + plans.length, name: 'Paket baru', price: 149000, dm: 10000, ai: 2000, rules: 0, followup: true, persona: true, accounts: 3, analytics: false, watermark: false, posts: 300, wa: 0 }])}>+ Paket</button>
           <button className="btn dark" disabled={busy} onClick={save}>{busy ? <Spinner /> : 'Simpan paket'}</button>
         </div>
       </div>
@@ -492,7 +492,7 @@ function PlansTab({ guard }: { guard: Guard }) {
             </Field>
             {NUMS.map(([k, label, hint]) => (
               <Field key={k} label={label} hint={hint || undefined}>
-                <input className="input" type="number" min={0} value={(k === 'posts' ? p.posts ?? DEFAULT_PLANS.find((d) => d.id === p.id)?.posts ?? 10 : p[k]) as number} disabled={k === 'price' && p.id === 'free'} onChange={(e) => set(i, k, Number(e.target.value))} />
+                <input className="input" type="number" min={0} value={(k === 'posts' || k === 'wa' ? p[k] ?? DEFAULT_PLANS.find((d) => d.id === p.id)?.[k] ?? (k === 'posts' ? 10 : 0) : p[k]) as number} disabled={k === 'price' && p.id === 'free'} onChange={(e) => set(i, k, Number(e.target.value))} />
               </Field>
             ))}
             <Switch checked={p.followup} onChange={(v) => set(i, 'followup', v)} label="Follow-up DM" />

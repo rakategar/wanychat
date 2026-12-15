@@ -42,8 +42,29 @@ for (const known of pending.slice(0, 40)) {
 
 // 2) Trial yang habis: langsung turun ke Gratis (tanpa masa tenggang), ledger ditandai selesai.
 //    Ledger tidak pernah dihapus: ID akun sosial di dalamnya tetap tidak bisa trial lagi.
+//    Node "Baca Trial Sync" membaca seluruh ledger (bukan hanya yang aktif) supaya pemakaian ulang akun sosial bisa dideteksi.
+const allTrials = $('Baca Trial Sync').all().map(i => i.json).filter(r => r && r.id);
 const trialBy = {};
-for (const t of $('Baca Trial Sync').all().map(i => i.json).filter(r => r && r.id)) trialBy[String(t.group_id)] = t;
+for (const t of allTrials) if (String(t.status || 'active') === 'active') trialBy[String(t.group_id)] = t;
+// 2a) Celah "tautkan akun lama saat trial": grup B memulai trial dengan akun sosial baru, lalu menautkan akun yang
+//     sudah pernah trial di grup lain. Akun yang ditautkan selama trial dicatat ke ledger (auth.me), jadi di sini
+//     trial B dihentikan bila satu ID akun sosialnya sudah ada di ledger grup lain yang mulai lebih dulu.
+const startedAt = (t) => new Date(t.started_at || t.createdAt || 0).getTime() || 0;
+const trialSocial = (t) => String(t.social_ids || '').split(',').filter(Boolean);
+for (const t of Object.values(trialBy)) {
+  const cur = billingBy[String(t.group_id)];
+  if (!cur || cur.status !== 'trial') continue;
+  const mine = trialSocial(t);
+  const clash = allTrials.find(o => String(o.group_id) !== String(t.group_id) && startedAt(o) < startedAt(t) && trialSocial(o).some(x => mine.includes(x)));
+  if (!clash) continue;
+  const shared = trialSocial(clash).filter(x => mine.includes(x));
+  const b = billingRow(cur, cur.account_id);
+  Object.assign(b, { plan: 'free', status: 'trial_ended', period_end: new Date(now).toISOString(), subscription_id: '', cancel_at_period_end: false,
+    note: 'free trial dihentikan: akun sosial sudah pernah trial' });
+  out.push({ json: { kind: 'billing', billing: b } });
+  billingBy[String(cur.account_id)] = b;
+  audit('trial_revoked', b.account_id, 'free trial dihentikan, akun ' + shared.join(' ') + ' sudah pernah trial di grup ' + clash.group_id);
+}
 for (const cur of Object.values(billingBy)) {
   if (cur.status !== 'trial') continue;
   const end = cur.period_end ? new Date(cur.period_end).getTime() : 0;

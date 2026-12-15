@@ -253,12 +253,17 @@ function validPlans(list) {
       id, name: String(x.name || '').trim().slice(0, 30), price: n(x.price), dm: n(x.dm), ai: n(x.ai), rules: n(x.rules),
       followup: !!x.followup, persona: !!x.persona, accounts: n(x.accounts ?? 1), analytics: !!x.analytics, watermark: !!x.watermark,
       ...(x.posts !== undefined && x.posts !== '' ? { posts: n(x.posts) } : {}),
+      ...(x.products !== undefined && x.products !== '' ? { products: n(x.products) } : {}),
+      // Nomor WhatsApp Business (0 = paket tanpa WhatsApp). Kosong = ikut bawaan paket dengan ID sama (Bisnis 5, lainnya 0)
+      ...(x.wa !== undefined && x.wa !== '' ? { wa: n(x.wa) } : {}),
     };
     if (!item.name) return 'Nama paket ' + id + ' kosong';
     for (const [k, max] of [['price', 100000000], ['dm', 10000000], ['ai', 10000000], ['rules', 1000]].concat('posts' in item ? [['posts', 100000]] : [])) {
       if (!(item[k] >= 0 && item[k] <= max)) return k + ' paket ' + id + ' tidak valid';
     }
     if (!(item.accounts >= 1 && item.accounts <= 20)) return 'Jumlah akun paket ' + id + ' harus 1-20';
+    if ('wa' in item && !(item.wa >= 0 && item.wa <= 20)) return 'Nomor WhatsApp paket ' + id + ' harus 0-20';
+    if ('products' in item && !(item.products >= 0 && item.products <= 100000)) return 'Jumlah produk paket ' + id + ' tidak valid';
     if (id !== 'free' && item.price > 0 && item.price < 1000) return 'Harga minimal Rp 1.000';
     clean.push(item);
   }

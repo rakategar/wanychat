@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Icon } from './Icon'
 import { L, setLang, useLang } from '../i18n'
+import { openConsent } from '../consent'
 
 // Header & footer halaman publik (landing, kontak). Tanpa panggilan API.
 export const COMPANY = 'PT Remotin Cloud Infrastructure'
@@ -10,7 +11,12 @@ export const ADDRESS_LINES = ['Perumahan Griya Lestari Indah 3 No.19', 'Desa/Kel
 export const ADDRESS = ADDRESS_LINES.join(', ')
 export const MAPS_QUERY = 'Perumahan Griya Lestari Indah 3, Sumurgung, Palang, Tuban, Jawa Timur 62319'
 export const MAPS_URL = 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(MAPS_QUERY)
-export const IG_URL = 'https://www.instagram.com/remot.in/'
+// Akun media sosial resmi Wanychat (Instagram @wanychat.ofc, TikTok @wanychat); @remot.in = akun perusahaan induk
+export const IG_URL = 'https://www.instagram.com/wanychat.ofc/'
+export const IG_HANDLE = '@wanychat.ofc'
+export const TT_URL = 'https://www.tiktok.com/@wanychat'
+export const TT_HANDLE = '@wanychat'
+export const REMOTIN_IG_URL = 'https://www.instagram.com/remot.in/'
 export const WEB_URL = 'https://remot.in'
 
 // Banner promo free trial 14 hari (dari aset Wanychat-Banner-Trial)
@@ -123,8 +129,12 @@ export function SiteFooter({ signedIn = false }: { signedIn?: boolean }) {
             <p className="copy">
               © {new Date().getFullYear()} {COMPANY}. {L('Wanychat adalah produk', 'Wanychat is a product of')} <a href={WEB_URL} target="_blank" rel="noopener">remot.in</a>.
               <br /><a href={MAPS_URL} target="_blank" rel="noopener noreferrer">{ADDRESS}</a>
-              <br />{L('Tidak berafiliasi dengan Instagram, Facebook, Meta, TikTok, atau ManyChat.', 'Not affiliated with Instagram, Facebook, Meta, TikTok, or ManyChat.')}
+              <br />{L('Tidak berafiliasi dengan Instagram, Facebook, WhatsApp, Meta, TikTok, atau ManyChat.', 'Not affiliated with Instagram, Facebook, WhatsApp, Meta, TikTok, or ManyChat.')}
             </p>
+            <div className="f-social" aria-label={L('Media sosial Wanychat', 'Wanychat on social media')}>
+              <a href={IG_URL} target="_blank" rel="noopener noreferrer me" aria-label={'Instagram ' + IG_HANDLE}><img src="/brand/instagram.png" alt="" width={20} height={20} />{IG_HANDLE}</a>
+              <a href={TT_URL} target="_blank" rel="noopener noreferrer me" aria-label={'TikTok ' + TT_HANDLE}><img src="/brand/tiktok.png" alt="" width={20} height={20} />{TT_HANDLE}</a>
+            </div>
           </div>
           <div className="fcols">
             <div>
@@ -139,11 +149,13 @@ export function SiteFooter({ signedIn = false }: { signedIn?: boolean }) {
               <a href="#/kontak">{L('Kontak', 'Contact')}</a>
               <a href={'mailto:' + CONTACT_EMAIL}>Email</a>
               <a href={IG_URL} target="_blank" rel="noopener noreferrer">Instagram</a>
+              <a href={TT_URL} target="_blank" rel="noopener noreferrer">TikTok</a>
             </div>
             <div>
               <h4>Legal</h4>
               <a href="/privacy.html">{L('Privasi', 'Privacy')}</a>
               <a href="/terms.html">{L('Syarat', 'Terms')}</a>
+              <button type="button" className="f-linkbtn" onClick={openConsent}>{L('Pengaturan cookie', 'Cookie settings')}</button>
               <a href={WEB_URL} target="_blank" rel="noopener">remot.in</a>
             </div>
           </div>
