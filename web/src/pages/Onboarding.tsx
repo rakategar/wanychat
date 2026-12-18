@@ -214,7 +214,7 @@ function PlanStep({ busy, back, choose }: { busy: string; back: () => void; choo
           </button>
         )}
       </div>
-      <p className="hint" style={{ margin: 0 }}>Paket berbayar dibayar per bulan lewat Virtual Account, minimarket, atau e-wallet. Tanpa tagihan otomatis.</p>
+      <p className="hint" style={{ margin: 0 }}>Paket berbayar dibayar per bulan lewat GoPay atau QRIS. Tanpa tagihan otomatis.</p>
     </>
   )
 }
