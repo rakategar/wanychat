@@ -851,7 +851,7 @@ img.avatar { background: var(--n100); }
 .auth-legal nav a:hover { text-decoration: underline; }
 .auth-legal .co { font-size: 12px; }
 @media (max-width: 860px) {
-  .auth.solo .auth-main { justify-content: flex-start; padding-top: 4px; }
+  .auth.solo .auth-main { justify-content: center; padding-top: 12px; }
   .auth.solo .auth-card { padding: 24px 20px; }
 }
 @media (max-width: 600px) {
