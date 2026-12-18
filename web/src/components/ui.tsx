@@ -1,5 +1,5 @@
 import { Icon } from './Icon'
-import { cloneElement, createContext, isValidElement, useCallback, useContext, useId, useState, type ReactElement, type ReactNode } from 'react'
+import { cloneElement, createContext, isValidElement, useCallback, useContext, useEffect, useId, useState, type CSSProperties, type ReactElement, type ReactNode } from 'react'
 
 // Label otomatis terhubung ke input tunggal di dalamnya (aksesibilitas & klik label)
 export function Field(props: { label: string; hint?: ReactNode; children: ReactNode; htmlFor?: string }) {
@@ -176,3 +176,21 @@ export function Brand({ size = 20 }: { size?: number }) {
 
 // Status log dalam bahasa manusia (bukan kode mentah ok/error)
 export const STATUS_LABEL: Record<string, string> = { ok: 'Berhasil', error: 'Gagal', skipped: 'Dilewati' }
+
+// Foto profil akun sosial. URL foto Instagram/Facebook/TikTok ditandatangani CDN dan kedaluwarsa
+// (parameter oe= / x-expires=), jadi foto akun yang jarang dibuka bisa rusak sampai backend memperbaruinya.
+// Komponen ini mencoba sumber cadangan (mis. foto publik Page Facebook) lalu jatuh ke inisial berwarna,
+// sehingga tidak pernah tampil ikon gambar rusak.
+const AV_COLORS = ['#7b5cf0', '#e0457b', '#ff9046', '#2f9e6b', '#3b82f6', '#a855f7', '#0ea5a4']
+const avColor = (seed: string) => { let h = 0; for (const c of seed) h = (h * 31 + c.charCodeAt(0)) >>> 0; return AV_COLORS[h % AV_COLORS.length] }
+export function Avatar({ src, fallback, name = '', size, className = 'avatar', style }: { src?: string; fallback?: string; name?: string; size?: number; className?: string; style?: CSSProperties }) {
+  const list = [src, fallback].filter((x): x is string => !!x)
+  const [i, setI] = useState(0)
+  useEffect(() => { setI(0) }, [src, fallback])
+  const st: CSSProperties = { ...(size ? { width: size, height: size } : {}), ...style }
+  if (i < list.length) {
+    return <img className={className} style={st} src={list[i]} alt="" referrerPolicy="no-referrer" loading="lazy" decoding="async" onError={() => setI((x) => x + 1)} />
+  }
+  const letter = name.replace(/^[@+\s]+/, '').slice(0, 1).toUpperCase()
+  return <span className={className} style={{ ...st, background: name ? avColor(name) : undefined, fontSize: size ? Math.round(size * 0.42) : undefined }} aria-hidden>{letter}</span>
+}

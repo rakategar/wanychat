@@ -102,7 +102,7 @@ export function AutomationList({ owner, billing, platform = 'instagram', pageId 
       </div>
 
       {!rules ? <Loader /> : rules.length === 0 ? (
-        <Empty art="/lp/il/coba-alur.svg" title="Belum ada automasi">
+        <Empty art="/lp/ic/tombol-dm.svg" title="Belum ada automasi">
           <p>Contoh: orang komentar <code>info</code> di post, lalu otomatis dapat DM berisi link.</p>
           <button className="btn primary" onClick={create}>Buat automasi pertama</button>
         </Empty>

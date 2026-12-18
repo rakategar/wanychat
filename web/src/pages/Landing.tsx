@@ -388,7 +388,8 @@ function Hero({ signedIn }: { signedIn: boolean }) {
     <section className="hero" data-nav="photo">
       <div className="hero-stage">
         <picture className="hero-photo">
-          <source media="(max-width: 860px)" srcSet="/lp/hero-tidur-m.webp" />
+          {/* HP & tablet tegak: foto 9:16 memenuhi satu layar */}
+          <source media="(max-width: 860px), (max-width: 1100px) and (orientation: portrait)" srcSet="/lp/hero-tidur-9x16.webp" width={1080} height={1920} />
           <img src="/lp/hero-tidur.webp" alt={L('Pemilik toko tidur nyenyak, HP di meja samping tetap menerima pesanan', 'A shop owner sleeps soundly while the phone on the nightstand keeps taking orders')} {...{ fetchpriority: 'high' }} />
         </picture>
         <div className="notifs" aria-hidden>
@@ -403,7 +404,6 @@ function Hero({ signedIn }: { signedIn: boolean }) {
             )
           })}
         </div>
-        <span className="hero-sim label">{L('Simulasi · nama dan nominal contoh', 'Simulation · sample names and amounts')}</span>
       </div>
       <div className="hero-copy">
         <h1 className="display">
@@ -413,13 +413,16 @@ function Hero({ signedIn }: { signedIn: boolean }) {
         <p className="lp-sub">{L('Balas komentar dan DM Instagram, Facebook & Messenger, chat WhatsApp, serta komentar TikTok otomatis, 24 jam. Mulai Rp 0, bayar dalam Rupiah.', 'Auto-reply to Instagram, Facebook & Messenger comments and DMs, WhatsApp chats, and TikTok comments, 24/7. Start at IDR 0, pay in Rupiah.')}</p>
         <div className="hero-cta">
           <a className="pill pink" href={signedIn ? '#/dashboard' : '#/register'}>{signedIn ? L('Buka dasbor', 'Open dashboard') : L('Coba gratis 14 hari', 'Try free for 14 days')} <Icon name="arrow" size={16} /></a>
-          <a className="pill white" href="#cara-kerja">{L('Lihat cara kerja', 'See how it works')}</a>
+          <a className="pill white" href="#cara-kerja"><span><span className="hide-xs">{L('Lihat ', 'See ')}</span>{L('cara kerja', 'how it works')}</span></a>
         </div>
       </div>
-      <div className="hero-trust label">
-        <span><img src="/brand/instagram.png" alt="Instagram" /><img src="/brand/facebook.png" alt="Facebook" /><img src="/brand/whatsapp.png" alt="WhatsApp" />{L('API resmi Meta', 'Official Meta API')}</span>
-        <span><img src="/brand/tiktok.png" alt="TikTok" />{L('API resmi TikTok', 'Official TikTok API')}</span>
-        <span><Icon name="shield" size={16} />{L('Tanpa password akunmu', 'No account passwords')}</span>
+      <div className="hero-foot">
+        <div className="hero-trust label">
+          <span><img src="/brand/instagram.png" alt="Instagram" /><img src="/brand/facebook.png" alt="Facebook" /><img src="/brand/whatsapp.png" alt="WhatsApp" />{L('API resmi Meta', 'Official Meta API')}</span>
+          <span><img src="/brand/tiktok.png" alt="TikTok" />{L('API resmi TikTok', 'Official TikTok API')}</span>
+          <span><Icon name="shield" size={16} />{L('Tanpa password akunmu', 'No account passwords')}</span>
+        </div>
+        <span className="hero-sim label">{L('Simulasi · nama dan nominal contoh', 'Simulation · sample names and amounts')}</span>
       </div>
       <a className="hero-arrow" href="#contoh" aria-label={L('Gulir ke bawah', 'Scroll down')}><Icon name="down" size={18} /></a>
     </section>

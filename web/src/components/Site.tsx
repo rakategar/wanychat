@@ -107,9 +107,14 @@ export function SiteNav({ signedIn, home }: { signedIn: boolean; home?: boolean 
         </div>
       </header>
       {open && (
-        <nav className="lp-sheet" aria-label="Menu">
+        <nav className={'lp-sheet' + (scrolled ? ' scrolled' : '')} aria-label="Menu">
           {links.map(([t, h]) => <a key={t} href={h} onClick={() => setOpen(false)}>{t}</a>)}
-          {!signedIn && <a href="#/login">{L('Masuk', 'Log in')}</a>}
+          <div className="lp-sheet-foot">
+            {langBtn}
+            {signedIn
+              ? <a className="pill ink sm" href="#/dashboard">{L('Buka dasbor', 'Open dashboard')}</a>
+              : <><a className="pill line sm" href="#/login">{L('Masuk', 'Log in')}</a><a className="pill ink sm" href="#/register">{L('Daftar gratis', 'Sign up free')}</a></>}
+          </div>
         </nav>
       )}
     </>

@@ -81,7 +81,7 @@ export function ActivityLog({ type }: { type?: 'facebook' | 'whatsapp' }) {
       <section className="card">
         {tab === 'events' ? (
           !events ? <Loader /> : shown.length === 0 ? (
-            <Empty art="/lp/il/komentar-ke-dm.svg" title="Belum ada aktivitas">Komentar di post yang punya automasi aktif akan tercatat di sini.</Empty>
+            <Empty art="/lp/ic/komentar.svg" title="Belum ada aktivitas">Komentar di post yang punya automasi aktif akan tercatat di sini.</Empty>
           ) : (
             <div className="feed">
               {shown.map((e) => {
@@ -107,7 +107,7 @@ export function ActivityLog({ type }: { type?: 'facebook' | 'whatsapp' }) {
             </div>
           )
         ) : !followups ? <Loader /> : followups.length === 0 ? (
-          <Empty art="/lp/il/follow-up.svg" title="Belum ada follow-up">Follow-up dijadwalkan setelah DM pertama terkirim di automasi yang mengaktifkan follow-up.</Empty>
+          <Empty art="/lp/ic/follow-up.svg" title="Belum ada follow-up">Follow-up dijadwalkan setelah DM pertama terkirim di automasi yang mengaktifkan follow-up.</Empty>
         ) : (
           <div className="feed">
             {followups.map((f) => (

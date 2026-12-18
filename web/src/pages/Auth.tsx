@@ -49,11 +49,11 @@ export default function AuthPage({ mode, error, onSignedIn }: { mode: AuthMode; 
   const [title, sub] = titles[mode]
 
   return (
-    <div className="auth">
-      <aside className="auth-side card tint-yellow">
+    <div className="auth solo">
+      <header className="auth-top">
         <a href="/" className="brand-link" aria-label="Wanychat, beranda"><Brand /></a>
-        <p className="small" style={{ margin: 0 }}>Wanychat · PT Remotin Cloud Infrastructure</p>
-      </aside>
+        <a href="/" className="auth-home">Beranda</a>
+      </header>
 
       <main className="auth-main">
         <div className="card auth-card stack">
@@ -89,6 +89,14 @@ export default function AuthPage({ mode, error, onSignedIn }: { mode: AuthMode; 
           </p>
         )}
       </main>
+
+      <footer className="auth-legal">
+        <p>Dengan {mode === 'register' ? 'mendaftar' : 'melanjutkan'}, kamu menyetujui <a href="/terms.html">Syarat Layanan</a> dan <a href="/privacy.html">Kebijakan Privasi</a> Wanychat.</p>
+        <nav aria-label="Legal">
+          <a href="/terms.html">Syarat Layanan</a><span aria-hidden>·</span><a href="/privacy.html">Kebijakan Privasi</a><span aria-hidden>·</span><a href="#/kontak">Kontak</a>
+        </nav>
+        <p className="co">© {new Date().getFullYear()} PT Remotin Cloud Infrastructure</p>
+      </footer>
     </div>
   )
 }
