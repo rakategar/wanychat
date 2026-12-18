@@ -17,11 +17,15 @@ const base = String(settings.public_url || '').replace(/\/$/, '');
 //#include lib_s3.js
 //#include lib_mp4.js
 //#include lib_post.js
+//#include lib_beta.js
 
 const session = $('Cari Sesi').first().json;
 const sessionValid = !!(session && session.token && session.user_id && (!session.expires_at || new Date(session.expires_at) > new Date()));
 const user = sessionValid ? latestRow($('Baca User').all().map(i => i.json), 'uid', session.user_id) : null;
 const gid = user ? String(user.group_id || user.uid) : '';
+// Mode beta: akun yang menunggu aktivasi early access tidak boleh memakai Posting API (sama dengan Admin API)
+const beta = betaState(settings, user, user ? betaRowOf($('Baca Beta').all().map(i => i.json), user.uid) : null,
+  user ? userCreatedMs($('Baca User').all().map(i => i.json), user.uid) : 0);
 const origin = String((req.headers || {}).origin || '');
 const extraOrigins = String(settings.extra_origins || '').split(',').map(s => s.trim().replace(/\/$/, '')).filter(Boolean);
 const sameOrigin = !origin || (base && origin === base) || extraOrigins.includes(origin);
@@ -123,6 +127,7 @@ function publicPost(pp) {
 if (!sameOrigin) return reply('deny', { ok: false, error: 'Permintaan ditolak' });
 if (!user) return reply('deny', { ok: false, error: 'Silakan masuk' });
 if (billing && isTrue(billing.suspended)) return reply('deny', { ok: false, error: 'Akun ini dinonaktifkan. Hubungi admin Wanychat.' });
+if (!beta.access) return fail('Akun kamu sedang menunggu aktivasi early access dari tim Wanychat.', 403, { beta_hold: true });
 const withTt = (res) => ttUpdates.length ? res.concat(ttUpdates.map(tt => ({ json: { route: 'tt_update', tt } }))) : res;
 
 switch (action) {

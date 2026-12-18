@@ -3,12 +3,13 @@ import { ApiError, saApi } from '../api'
 import { Icon } from '../components/Icon'
 import { Brand, Confirm, Field, Spinner, Switch, timeAgo, useToast } from '../components/ui'
 import { DEFAULT_PLANS, fmt, rupiah, type Plan } from '../plans'
-import type { AuditRow, Overview, PaymentRow, SettingsView, UserRow } from './types'
+import type { AuditRow, BetaRow, BetaView, Overview, PaymentRow, SettingsView, UserRow } from './types'
 
-type Tab = 'overview' | 'users' | 'payments' | 'plans' | 'settings' | 'security'
+type Tab = 'overview' | 'users' | 'beta' | 'payments' | 'plans' | 'settings' | 'security'
 const TABS: { id: Tab; label: string; icon: string }[] = [
   { id: 'overview', label: 'Ringkasan', icon: 'chart' },
   { id: 'users', label: 'Pengguna', icon: 'users' },
+  { id: 'beta', label: 'Early access', icon: 'spark' },
   { id: 'payments', label: 'Pembayaran', icon: 'card' },
   { id: 'plans', label: 'Paket', icon: 'target' },
   { id: 'settings', label: 'Teknis', icon: 'gear' },
@@ -97,6 +98,7 @@ export default function AdminApp() {
         </nav>
         {tab === 'overview' && <OverviewTab guard={guard} go={go} />}
         {tab === 'users' && <UsersTab guard={guard} />}
+        {tab === 'beta' && <BetaTab guard={guard} />}
         {tab === 'payments' && <PaymentsTab guard={guard} />}
         {tab === 'plans' && <PlansTab guard={guard} />}
         {tab === 'settings' && <SettingsTab guard={guard} />}
@@ -195,6 +197,11 @@ function OverviewTab({ guard, go }: { guard: Guard; go: (t: Tab) => void }) {
         <button className="btn sm" onClick={load}>Muat ulang</button>
       </div>
 
+      {!!o.totals.beta_pending && (
+        <div className="callout yellow" role="status" style={{ marginBottom: 16 }}>
+          <b>{o.totals.beta_pending} pendaftar early access</b> menunggu review. <button className="btn link" onClick={() => go('beta')}>Buka Early access</button>
+        </div>
+      )}
       <div className="grid stats" style={{ marginBottom: 24 }}>
         <Tile n={fmt(o.totals.users)} label="Pengguna" sub={`+${o.totals.new_this_month} bulan ini`} tint="blue" />
         <Tile n={fmt(o.totals.paid_users)} label="Berbayar" sub={`${rupiah(o.totals.mrr)} / bulan`} tint="yellow" />
@@ -299,7 +306,7 @@ function UsersTab({ guard }: { guard: Guard }) {
   const [planFilter, setPlanFilter] = useState('all')
   const [edit, setEdit] = useState<UserRow | null>(null)
   const shown = useMemo(() => (data?.users || []).filter((u) =>
-    (planFilter === 'all' || (planFilter === 'suspended' ? u.suspended : u.plan === planFilter)) &&
+    (planFilter === 'all' || (planFilter === 'suspended' ? u.suspended : planFilter === 'beta' ? BETA_HELD.includes(u.beta || '') : u.plan === planFilter)) &&
     (!q || [u.email, u.name, u.group_id, ...u.instagram.map((a) => a.username), ...u.tiktok.map((a) => a.username)].join(' ').toLowerCase().includes(q.toLowerCase()))), [data, q, planFilter])
 
   if (!data) return <Spinner />
@@ -315,6 +322,7 @@ function UsersTab({ guard }: { guard: Guard }) {
           <option value="all">Semua paket</option>
           {data.plans.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
           <option value="suspended">Dinonaktifkan</option>
+          <option value="beta">Menunggu early access</option>
         </select>
       </div>
       <div className="grid user-grid">
@@ -328,8 +336,9 @@ function UsersTab({ guard }: { guard: Guard }) {
               </div>
               <span className={'badge ' + (u.suspended ? 'red' : u.plan === 'free' ? '' : 'yellow')}>{u.suspended ? 'nonaktif' : data.plans.find((p) => p.id === u.plan)?.name || u.plan}</span>
             </div>
+            {u.beta && BETA_HELD.includes(u.beta) && <span className={'badge ' + BETA_LABEL[u.beta][1]} style={{ alignSelf: 'flex-start' }}>Early access: {BETA_LABEL[u.beta][0].toLowerCase()}</span>}
             <div className="kv small">
-              <span>Masa aktif</span><b>{u.plan === 'free' ? '-' : date(u.period_end)}{u.source === 'manual' ? ' (manual)' : ''}</b>
+              <span>Masa aktif</span><b>{u.plan === 'free' ? '-' : date(u.period_end)}{u.source === 'manual' ? ' (manual)' : u.source === 'beta' ? ' (hadiah beta)' : ''}</b>
               <span>DM bulan ini</span><b>{fmt(u.usage.dm)} / {fmt(u.limits.dm)}</b>
               <span>AI bulan ini</span><b>{fmt(u.usage.ai)} / {fmt(u.limits.ai)}</b>
               <span>Kredit AI</span><b>{fmt(u.credits)}{u.credits_used ? <span className="muted"> ({fmt(u.credits_used)} terpakai)</span> : null}</b>
@@ -409,6 +418,239 @@ function UserEditor({ user, plans, onClose, onSaved, guard }: { user: UserRow; p
       </div>
       {confirm === 'revoke' && <Confirm title="Paksa keluar?" body={`Semua sesi login @${user.username} dihapus. Automasinya tetap jalan.`} confirmLabel="Keluarkan"
         onCancel={() => setConfirm('')} onConfirm={() => { setConfirm(''); run('revoke', 'sa.user.revoke', { account_id: user.ig_user_id }, 'Sesi dicabut') }} />}
+    </div>
+  )
+}
+
+// ---------------------------------------------------------------- Early access (mode beta)
+const BETA_LABEL: Record<string, [string, string]> = {
+  pending: ['Menunggu review', 'yellow'], form: ['Belum isi form', ''], approved: ['Disetujui', 'green'], rejected: ['Ditolak', 'red'],
+  allow: ['Selalu aktif', 'blue'], legacy: ['Akun lama', ''], open: ['Terbuka', ''],
+}
+// Status yang membuat akun tertahan di layar tunggu saat mode beta menyala
+const BETA_HELD = ['form', 'pending', 'rejected']
+const BETA_PLATFORM: Record<string, string> = { instagram: 'Instagram', tiktok: 'TikTok', facebook: 'Facebook', whatsapp: 'WhatsApp', lainnya: 'Lainnya' }
+type BetaFilter = 'pending' | 'form' | 'approved' | 'rejected' | 'all'
+type BetaPlan = { id: string; name: string; price: number }
+// ISO -> nilai <input type="datetime-local"> (waktu lokal browser)
+const localInput = (iso: string) => { if (!iso) return ''; const d = new Date(iso); return isFinite(d.getTime()) ? new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16) : '' }
+const dateTime = (iso?: string) => (iso ? new Date(iso).toLocaleString('id-ID', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '-')
+
+// Tautan profil dari username yang diisi pendaftar (hanya https, username dibersihkan)
+function socialUrl(platform: string, social: string): string {
+  const s = social.trim()
+  if (/^https:\/\/[^\s"<>]+$/i.test(s)) return s
+  const h = s.replace(/^@+/, '').replace(/[^\w.]/g, '')
+  if (!h) return ''
+  if (platform === 'instagram') return 'https://www.instagram.com/' + h
+  if (platform === 'tiktok') return 'https://www.tiktok.com/@' + h
+  if (platform === 'facebook') return 'https://www.facebook.com/' + h
+  return ''
+}
+
+function BetaTab({ guard }: { guard: Guard }) {
+  const toast = useToast()
+  const { data, load } = useLoad<{ beta: BetaView; plans: BetaPlan[] }>('sa.beta', guard)
+  const [filter, setFilter] = useState<BetaFilter>('pending')
+  const [q, setQ] = useState('')
+  const [decide, setDecide] = useState<{ row: BetaRow; kind: 'approve' | 'reject' | 'pending' } | null>(null)
+  const [busy, setBusy] = useState('')
+  const shown = useMemo(() => (data?.beta.list || []).filter((r) =>
+    (filter === 'all' || r.status === filter) &&
+    (!q || [r.email, r.name, r.social, r.business].join(' ').toLowerCase().includes(q.toLowerCase()))), [data, filter, q])
+
+  if (!data) return <Spinner />
+  const b = data.beta
+  const resend = async (r: BetaRow) => {
+    setBusy('resend:' + r.uid)
+    try { await saApi('sa.beta.resend', { uid: r.uid }); toast('Email dikirim ulang ke ' + r.email) } catch (e) { guard(e) } finally { setBusy('') }
+  }
+  const FILTERS: [BetaFilter, string, number][] = [
+    ['pending', 'Menunggu review', b.counts.pending], ['form', 'Belum isi form', b.counts.form],
+    ['approved', 'Disetujui', b.counts.approved], ['rejected', 'Ditolak', b.counts.rejected], ['all', 'Semua', b.list.length],
+  ]
+
+  return (
+    <>
+      <div className="page-head">
+        <div>
+          <h1>Early access</h1>
+          <p>{b.mode ? 'Mode beta menyala: akun baru harus disetujui sebelum bisa membuka dasbor.' : 'Mode beta mati: semua akun bisa langsung memakai Wanychat.'}</p>
+        </div>
+        <button className="btn sm" onClick={load}>Muat ulang</button>
+      </div>
+
+      <BetaSettings view={b} plans={data.plans} guard={guard} onSaved={load} />
+
+      <div className="row" style={{ margin: '24px 0 12px' }}>
+        {FILTERS.map(([k, label, n]) => (
+          <button key={k} className={'chip' + (filter === k ? ' on' : '')} onClick={() => setFilter(k)}>{label} <b>{n}</b></button>
+        ))}
+        <input className="input" style={{ maxWidth: 280, marginLeft: 'auto' }} placeholder="Cari email / nama / username…" value={q} onChange={(e) => setQ(e.target.value)} />
+      </div>
+      <div className="grid user-grid">
+        {shown.map((r) => {
+          const url = socialUrl(r.platform, r.social)
+          const gift = r.billing && r.billing.source === 'beta' && r.billing.plan !== 'free' ? r.billing : null
+          return (
+            <article key={r.uid} className="card user-card">
+              <div className="row" style={{ flexWrap: 'nowrap' }}>
+                {r.avatar ? <img className="avatar" src={r.avatar} alt="" style={{ width: 40, height: 40 }} /> : <span className="avatar" style={{ width: 40, height: 40 }} />}
+                <div style={{ minWidth: 0, flex: 1 }}>
+                  <div className="ellipsis"><b>{r.name || r.email}</b></div>
+                  <div className="small muted ellipsis">{r.email}{r.google ? ' · Google' : ''}{r.email_verified ? '' : ' · email belum diverifikasi'}</div>
+                </div>
+                <span className={'badge ' + (BETA_LABEL[r.status] || ['', ''])[1]}>{(BETA_LABEL[r.status] || [r.status])[0]}</span>
+              </div>
+              {r.business ? <p className="small" style={{ margin: 0, whiteSpace: 'pre-line', overflowWrap: 'anywhere' }}>{r.business}</p>
+                : <p className="small muted" style={{ margin: 0 }}>Belum mengisi form early access.</p>}
+              <div className="kv small">
+                {r.social && <><span>{BETA_PLATFORM[r.platform] || r.platform || 'Sosmed'}</span><b>{url ? <a href={url} target="_blank" rel="noreferrer noopener">{r.social}</a> : r.social}</b></>}
+                <span>Daftar akun</span><b>{date(r.created_at)}</b>
+                {r.applied_at && <><span>Isi form</span><b>{dateTime(r.applied_at)}</b></>}
+                {r.decided_at && <><span>Diputuskan</span><b>{dateTime(r.decided_at)}</b></>}
+                {gift && <><span>Hadiah</span><b>{data.plans.find((p) => p.id === gift.plan)?.name || gift.plan} s.d. {date(gift.period_end)}</b></>}
+                {r.billing && !gift && r.billing.plan !== 'free' && <><span>Paket</span><b>{data.plans.find((p) => p.id === r.billing!.plan)?.name || r.billing.plan}{r.billing.status === 'trial' ? ' (trial)' : ''}</b></>}
+                {r.last_login_at && <><span>Login terakhir</span><b>{timeAgo(r.last_login_at)}</b></>}
+              </div>
+              {r.note && <div className="small muted">Catatan: {r.note}</div>}
+              <div className="row" style={{ marginTop: 'auto' }}>
+                {r.status !== 'approved' && <button className="btn sm dark" disabled={!!busy} onClick={() => setDecide({ row: r, kind: 'approve' })}>Setujui</button>}
+                {r.status !== 'rejected' && r.status !== 'approved' && <button className="btn sm" disabled={!!busy} onClick={() => setDecide({ row: r, kind: 'reject' })}>Tolak</button>}
+                {r.status === 'approved' && <button className="btn sm" disabled={!!busy} onClick={() => resend(r)}>{busy === 'resend:' + r.uid ? <Spinner /> : 'Kirim ulang email'}</button>}
+                {(r.status === 'approved' || r.status === 'rejected') && <button className="btn sm ghost" disabled={!!busy} onClick={() => setDecide({ row: r, kind: 'pending' })}>Tahan lagi</button>}
+              </div>
+            </article>
+          )
+        })}
+      </div>
+      {shown.length === 0 && <p className="muted">{filter === 'pending' ? 'Tidak ada pendaftar yang menunggu review.' : 'Tidak ada data yang cocok.'}</p>}
+      {decide && <BetaDecide row={decide.row} kind={decide.kind} view={b} plans={data.plans} guard={guard}
+        onClose={() => setDecide(null)} onDone={(msg) => { setDecide(null); load(); if (msg) toast(msg) }} />}
+    </>
+  )
+}
+
+function BetaSettings({ view, plans, guard, onSaved }: { view: BetaView; plans: BetaPlan[]; guard: Guard; onSaved: () => void }) {
+  const toast = useToast()
+  const init = useMemo(() => ({ beta_mode: view.mode ? 'true' : 'false', beta_since: localInput(view.since), beta_wa_link: view.wa_link, beta_plan: view.plan, beta_days: String(view.days), beta_allow: view.allow }), [view])
+  const [f, setF] = useState(init)
+  const [busy, setBusy] = useState(false)
+  const [confirm, setConfirm] = useState(false)
+  useEffect(() => setF(init), [init])
+  const set = (k: keyof typeof f, v: string) => setF((x) => ({ ...x, [k]: v }))
+  const changed = Object.fromEntries(Object.entries(f).filter(([k, v]) => v !== init[k as keyof typeof init])
+    .map(([k, v]) => [k, k === 'beta_since' ? (v ? new Date(v).toISOString() : '') : k === 'beta_allow' ? v.split(/[\s,;]+/).filter(Boolean).join(', ') : v.trim()]))
+  const n = Object.keys(changed).length
+  const save = async () => {
+    setConfirm(false)
+    setBusy(true)
+    try {
+      const r = await saApi<{ changed: string[] }>('sa.settings.save', { values: changed })
+      toast(r.changed.length ? 'Tersimpan: ' + r.changed.join(', ') : 'Tidak ada perubahan')
+      onSaved()
+    } catch (e) { guard(e) } finally { setBusy(false) }
+  }
+  const modeChanged = 'beta_mode' in changed
+  return (
+    <section className="card stack">
+      <div className="row between">
+        <div><h2 className="card-title">Pengaturan early access</h2><p className="card-sub" style={{ margin: 0 }}>Mode beta bisa dinyalakan / dimatikan kapan saja.</p></div>
+        <button className="btn dark" disabled={busy || !n} onClick={() => (modeChanged ? setConfirm(true) : save())}>{busy ? <Spinner /> : n ? `Simpan ${n} perubahan` : 'Simpan'}</button>
+      </div>
+      {view.mode && !view.wa_link && <div className="callout yellow">Link grup WhatsApp beta belum diisi: email persetujuan dikirim tanpa link grup.</div>}
+      <Switch checked={f.beta_mode === 'true'} onChange={(on) => set('beta_mode', on ? 'true' : 'false')}
+        label={f.beta_mode === 'true' ? 'Mode beta menyala: akun baru menunggu persetujuan' : 'Mode beta mati: semua akun langsung aktif'} />
+      <div className="grid two" style={{ gap: 16 }}>
+        <Field label="Link grup WhatsApp beta" hint="Dikirim lewat email ke pendaftar yang disetujui. Format https://chat.whatsapp.com/…">
+          <input className="input" type="url" placeholder="https://chat.whatsapp.com/…" value={f.beta_wa_link} onChange={(e) => set('beta_wa_link', e.target.value)} />
+        </Field>
+        <Field label="Berlaku untuk akun yang dibuat sejak" hint="Akun yang dibuat sebelum waktu ini tetap bisa masuk. Terisi otomatis saat mode beta pertama kali dinyalakan.">
+          <input className="input" type="datetime-local" value={f.beta_since} onChange={(e) => set('beta_since', e.target.value)} />
+        </Field>
+        <Field label="Paket gratis saat disetujui" hint="Bawaan di dialog Setujui, bisa diganti per pendaftar.">
+          <select className="input" value={f.beta_plan} onChange={(e) => set('beta_plan', e.target.value)}>
+            {plans.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+            <option value="none">Tanpa paket gratis</option>
+          </select>
+        </Field>
+        <Field label="Lama paket gratis (hari)">
+          <input className="input" type="number" min={1} max={365} value={f.beta_days} onChange={(e) => set('beta_days', e.target.value)} />
+        </Field>
+      </div>
+      <Field label="Email yang selalu aktif" hint={'Dipisah koma / baris baru. Selalu aktif tanpa diisi: ' + view.always.join(', ') + '.'}>
+        <textarea className="input" rows={2} value={f.beta_allow} onChange={(e) => set('beta_allow', e.target.value)} placeholder="tim@remot.in, mitra@contoh.id" />
+      </Field>
+      {confirm && <Confirm title={f.beta_mode === 'true' ? 'Nyalakan mode beta?' : 'Matikan mode beta?'} tone="primary"
+        body={f.beta_mode === 'true'
+          ? 'Akun yang dibuat sejak waktu "berlaku sejak" harus mengisi form early access dan menunggu persetujuan sebelum bisa membuka dasbor. Akun lama dan email di daftar selalu aktif tetap bisa masuk.'
+          : 'Semua akun, termasuk yang masih menunggu atau ditolak, langsung bisa membuka dasbor. Data pendaftar tetap tersimpan.'}
+        confirmLabel={f.beta_mode === 'true' ? 'Nyalakan' : 'Matikan'} onCancel={() => setConfirm(false)} onConfirm={save} />}
+    </section>
+  )
+}
+
+function BetaDecide({ row, kind, view, plans, guard, onClose, onDone }: {
+  row: BetaRow; kind: 'approve' | 'reject' | 'pending'; view: BetaView; plans: BetaPlan[]; guard: Guard; onClose: () => void; onDone: (msg: string) => void
+}) {
+  const toast = useToast()
+  const [plan, setPlan] = useState(view.plan === 'none' || plans.some((p) => p.id === view.plan) ? view.plan : plans[0]?.id || 'none')
+  const [days, setDays] = useState(String(view.days || 30))
+  const [mail, setMail] = useState(true)
+  const [note, setNote] = useState(row.note)
+  const [busy, setBusy] = useState(false)
+  const bl = row.billing
+  const paidActive = !!bl && bl.plan !== 'free' && bl.status !== 'trial' && bl.source !== 'beta' && !!bl.period_end && new Date(bl.period_end).getTime() > Date.now()
+  const gift = !!bl && bl.source === 'beta' && bl.plan !== 'free'
+  const submit = async () => {
+    const d = Math.round(Number(days))
+    if (kind === 'approve' && plan !== 'none' && !(d >= 1 && d <= 365)) { toast('Lama paket gratis 1-365 hari', 'error'); return }
+    setBusy(true)
+    try {
+      const r = await saApi<{ warning?: string; mailed?: boolean }>('sa.beta.decide', { uid: row.uid, decision: kind, plan, days: d, send_mail: mail, note })
+      onDone([kind === 'approve' ? 'Disetujui' + (r.mailed ? ', email terkirim' : '') : kind === 'reject' ? 'Pendaftar ditolak' : 'Dikembalikan ke menunggu review', r.warning].filter(Boolean).join('. '))
+    } catch (e) {
+      // Keputusan tersimpan tapi email gagal: tutup dialog, muat ulang daftar, tampilkan pesannya
+      if (e instanceof ApiError && e.data?.saved) { toast(e.message, 'error'); onDone('') } else guard(e)
+    } finally { setBusy(false) }
+  }
+  const who = row.name || row.email
+  return (
+    <div className="overlay" role="dialog" aria-modal="true" onClick={onClose}>
+      <div className="card modal stack" style={{ maxWidth: 480 }} onClick={(e) => e.stopPropagation()}>
+        <h3 className="card-title">{kind === 'approve' ? 'Setujui ' + who + '?' : kind === 'reject' ? 'Tolak ' + who + '?' : 'Tahan lagi ' + who + '?'}</h3>
+        <p className="muted" style={{ margin: 0 }}>
+          {kind === 'approve' ? <>Akun {row.email} langsung bisa membuka dasbor.</>
+            : kind === 'reject' ? <>Akun {row.email} tetap tertahan dan melihat pesan pendaftaran belum diterima.{gift && ' Paket hadiah beta-nya dihentikan.'}</>
+              : <>Akun {row.email} kembali ke layar menunggu review.{gift && ' Paket hadiah beta-nya dihentikan.'}</>}
+        </p>
+        {kind === 'approve' && <>
+          <div className="grid two" style={{ gap: 12 }}>
+            <Field label="Paket gratis">
+              <select className="input" value={plan} onChange={(e) => setPlan(e.target.value)}>
+                {plans.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                <option value="none">Tanpa paket gratis</option>
+              </select>
+            </Field>
+            {plan !== 'none' && <Field label="Lama (hari)"><input className="input" type="number" min={1} max={365} value={days} onChange={(e) => setDays(e.target.value)} /></Field>}
+          </div>
+          {paidActive && plan !== 'none' && <div className="callout yellow">Akun ini sedang berlangganan {bl!.plan} sampai {date(bl!.period_end)}. Paket berbayarnya tidak diubah.</div>}
+          {bl && bl.status === 'trial' && plan !== 'none' && <div className="callout">Free trial yang sedang berjalan diganti paket hadiah ini.</div>}
+          <label className="check-line small">
+            <input type="checkbox" checked={mail} onChange={(e) => setMail(e.target.checked)} />
+            <span>Kirim email "akses aktif"{view.wa_link ? ' berisi link grup WhatsApp beta' : ' (link grup WhatsApp belum diisi)'}</span>
+          </label>
+        </>}
+        <Field label="Catatan internal (opsional)">
+          <input className="input" maxLength={300} value={note} onChange={(e) => setNote(e.target.value)} placeholder="mis. kuliner, 12rb followers" />
+        </Field>
+        <div className="row modal-actions">
+          <button className="btn" onClick={onClose}>Batal</button>
+          <button className={'btn ' + (kind === 'reject' ? 'danger' : 'dark')} disabled={busy} onClick={submit}>
+            {busy ? <Spinner /> : kind === 'approve' ? 'Setujui' : kind === 'reject' ? 'Tolak' : 'Tahan lagi'}
+          </button>
+        </div>
+      </div>
     </div>
   )
 }

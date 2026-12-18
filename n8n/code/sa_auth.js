@@ -13,6 +13,7 @@ for (const it of $('Baca Settings').all()) if (it.json.key) settings[it.json.key
 //#include lib_doku.js
 //#include lib_midtrans.js
 //#include lib_mail.js
+//#include lib_beta.js
 const base = String(settings.public_url || '').replace(/\/$/, '');
 const ip = String(headers['x-vercel-forwarded-for'] || headers['cf-connecting-ip'] || headers['x-real-ip'] || '').split(',')[0].trim();
 const edgeIp = String(headers['cf-connecting-ip'] || '');
@@ -233,11 +234,19 @@ const EDITABLE = {
   media_public_base: { ok: (v) => v === '' || /^https:\/\/[a-z0-9.-]+(\/[\w.-]+)*\/?$/i.test(v) },
   post_max_video_mb: { ok: NUM(10, 300) },
   extra_origins: { ok: (v) => v === '' || v.split(',').every(x => /^https:\/\/[a-z0-9.-]+$/i.test(x.trim())) },
+  // Mode beta (early access): akun yang dibuat setelah beta_since menunggu persetujuan di tab Beta
+  beta_mode: { ok: BOOL },
+  beta_since: { ok: (v) => v === '' || (/^\d{4}-\d{2}-\d{2}T[\d:.]+(Z|[+-]\d{2}:\d{2})$/.test(v) && isFinite(new Date(v).getTime())) },
+  beta_wa_link: { ok: (v) => v === '' || /^https:\/\/chat\.whatsapp\.com\/[A-Za-z0-9]{8,64}(\?[\w=&.-]*)?$/.test(v) },
+  beta_plan: { ok: (v) => v === 'none' || loadPlans(settings).some(x => x.id === v && x.id !== 'free') },
+  beta_days: { ok: NUM(1, 365) },
+  beta_allow: { ok: (v) => v === '' || (v.length <= 2000 && v.split(/[\s,;]+/).filter(Boolean).every(x => /^[^\s@<>"]+@[^\s@<>"]+\.[a-z]{2,}$/i.test(x))) },
 };
 
 // ID grup langganan: akun Wanychat baru (u_...) atau grup lama berbasis ID Instagram
 const GROUP_ID = /^(\d{5,25}|u_[a-f0-9]{24})$/;
 const wanyUsers = $('Baca Users SA').all().map(i => i.json).filter(u => u && u.uid);
+const betaRows = $('Baca Beta SA').all().map(i => i.json).filter(r => r && r.id);
 const userOfGroup = (gid) => wanyUsers.filter(u => String(u.group_id || u.uid) === gid).sort((a, b) => Number(b.id) - Number(a.id))[0];
 
 function validPlans(list) {
@@ -282,6 +291,7 @@ switch (action) {
     return out;
 
   case 'sa.overview':
+  case 'sa.beta':
   case 'sa.users':
   case 'sa.payments':
   case 'sa.audit':
@@ -299,6 +309,14 @@ switch (action) {
       if (!def.ok(v)) return done(400, { ok: false, error: 'Nilai tidak valid untuk ' + k });
       if (!def.secret && v === String(settings[k] ?? '')) continue;
       pairs.push([k, v]);
+    }
+    // Mode beta menyala tanpa beta_since (pertama kali dinyalakan / dikosongkan): akun yang sudah ada sebelum saat ini
+    // tetap bisa masuk (beta_since = sekarang). Untuk menahan akun lama juga, isi beta_since dengan tanggal lampau.
+    const after = (k) => { const x = pairs.find(([kk]) => kk === k); return x ? x[1] : String(settings[k] ?? ''); };
+    if (after('beta_mode') === 'true' && !after('beta_since')) {
+      const i = pairs.findIndex(([k]) => k === 'beta_since');
+      if (i >= 0) pairs.splice(i, 1);
+      pairs.push(['beta_since', new Date(now).toISOString()]);
     }
     if (!pairs.length) return done(200, { ok: true, changed: [] });
     return saveSettings(pairs, { ok: true, changed: pairs.map(x => x[0]) }, 'settings_save',
@@ -424,6 +442,76 @@ switch (action) {
     if (list.length > 500) return done(400, { ok: false, error: 'Maksimal 500 penerima per kirim (batas SMTP). Hubungi developer untuk kirim bertahap.' });
     for (const u of list) out.push({ json: { route: 'mail', mail: mailBroadcast(u.email, u.name, u.uid, subject, text), response: { ok: true, sent: list.length } } });
     audit(p.test_to ? 'mail_broadcast_test' : 'mail_broadcast', subject, list.length + ' penerima');
+    return out;
+  }
+
+  // Early access: setujui (opsional beri paket gratis N hari + email link grup WhatsApp), tolak, atau tahan lagi (pending)
+  case 'sa.beta.decide': {
+    const uid = String(p.uid || '');
+    const decision = String(p.decision || '');
+    if (!/^u_[a-f0-9]{24}$/.test(uid)) return done(400, { ok: false, error: 'uid tidak valid' });
+    if (!['approve', 'reject', 'pending'].includes(decision)) return done(400, { ok: false, error: 'Keputusan tidak dikenal' });
+    const u = wanyUsers.filter(x => String(x.uid) === uid).sort((a, b) => Number(b.id) - Number(a.id))[0];
+    if (!u) return done(404, { ok: false, error: 'Akun tidak ditemukan' });
+    const gid = String(u.group_id || u.uid);
+    const cur = betaRowOf(betaRows, uid);
+    const nowIso = new Date(now).toISOString();
+    const status = decision === 'approve' ? 'approved' : decision === 'reject' ? 'rejected' : 'pending';
+    const note = typeof p.note === 'string' ? p.note.replace(/[\r\n]+/g, ' ').trim().slice(0, 300) : (cur && cur.note) || '';
+    const row = betaRecord(u, cur, { status, note, decided_at: nowIso });
+    const b = billingRow(billingBy[gid], gid);
+    const bEnd = b.period_end ? new Date(b.period_end).getTime() : 0;
+    // Paket berbayar yang masih berjalan (bukan trial / hadiah beta) tidak pernah diubah dari sini
+    const paidActive = b.plan !== 'free' && b.status !== 'trial' && b.source !== 'beta' && bEnd > now;
+    // Catatan billing lama dari keputusan beta sebelumnya diganti, bukan ditumpuk
+    const keepNote = /^(peserta beta|akses beta dicabut)/.test(String(b.note || '')) ? '' : String(b.note || '');
+    let billing = null;
+    let mail = null;
+    let warning = '';
+    if (decision === 'approve') {
+      const planId = String(p.plan || settings.beta_plan || 'pro');
+      const days = Math.round(Number(p.days || settings.beta_days || 30));
+      if (planId !== 'none') {
+        const plan = plans.find(x => x.id === planId && x.id !== 'free');
+        if (!plan) return done(400, { ok: false, error: 'Paket tidak dikenal' });
+        if (!(days >= 1 && days <= 365)) return done(400, { ok: false, error: 'Lama akses gratis 1-365 hari' });
+        row.plan = plan.id;
+        if (paidActive) warning = 'Paket berbayar ' + b.plan + ' yang masih aktif tidak diubah.';
+        else {
+          billing = Object.assign({}, b, { plan: plan.id, status: 'active', period_end: new Date(now + days * 86400000).toISOString(), subscription_id: '',
+            cancel_at_period_end: false, source: 'beta', note: ('peserta beta ' + days + ' hari ' + (keepNote ? '· ' + keepNote : '')).trim().slice(0, 300) });
+        }
+      } else row.plan = '';
+      if (p.send_mail !== false && u.email) {
+        const pl = plans.find(x => x.id === row.plan);
+        const end = billing ? billing.period_end : '';
+        mail = mailBetaApproved(String(u.email), row.name || u.name, { wa_link: settings.beta_wa_link || '', plan_name: billing && pl ? pl.name : '', until: end });
+      }
+      if (!settings.beta_wa_link && mail) warning = (warning + ' Link grup WhatsApp belum diisi, jadi email tidak berisi link grup.').trim();
+    } else if (b.source === 'beta' && b.plan !== 'free') {
+      // Akses dicabut: paket hadiah beta ikut berhenti (paket berbayar tidak disentuh)
+      billing = Object.assign({}, b, { plan: 'free', status: 'expired', period_end: nowIso, note: ('akses beta dicabut ' + (keepNote ? '· ' + keepNote : '')).trim().slice(0, 300) });
+    }
+    out.push({ json: { route: 'beta', beta: row, billing, mail,
+      response: { ok: true, status, plan: row.plan, billing_changed: !!billing, mailed: !!mail, warning } } });
+    audit('beta_' + decision, gid, [u.email, 'status=' + status, row.plan ? 'plan=' + row.plan : '', billing ? 'billing=' + billing.plan + '→' + (billing.period_end || '').slice(0, 10) : '', mail ? 'email' : '', note ? 'note' : ''].filter(Boolean).join(' '));
+    return out;
+  }
+
+  case 'sa.beta.resend': {
+    // Kirim ulang email "akses aktif" (mis. email pertama gagal / masuk spam)
+    const uid = String(p.uid || '');
+    if (!/^u_[a-f0-9]{24}$/.test(uid)) return done(400, { ok: false, error: 'uid tidak valid' });
+    const u = wanyUsers.filter(x => String(x.uid) === uid).sort((a, b) => Number(b.id) - Number(a.id))[0];
+    const cur = betaRowOf(betaRows, uid);
+    if (!u || !u.email) return done(404, { ok: false, error: 'Akun tidak ditemukan' });
+    if (!cur || cur.status !== 'approved') return done(400, { ok: false, error: 'Hanya untuk pendaftar yang sudah disetujui' });
+    const b = billingBy[String(u.group_id || u.uid)];
+    const beta = b && b.source === 'beta' && b.plan !== 'free' && b.period_end && new Date(b.period_end).getTime() > now ? b : null;
+    const pl = beta ? plans.find(x => x.id === beta.plan) : null;
+    out.push({ json: { route: 'mail', mail: mailBetaApproved(String(u.email), cur.name || u.name, { wa_link: settings.beta_wa_link || '', plan_name: pl ? pl.name : '', until: beta ? beta.period_end : '' }),
+      response: { ok: true, sent: 1 } } });
+    audit('beta_resend', String(u.group_id || u.uid), u.email);
     return out;
   }
 

@@ -105,6 +105,9 @@ COLUMNS = {
                'contact_name': 'string', 'items': 'string', 'subtotal': 'number', 'unique_code': 'number', 'total': 'number',
                'status': 'string', 'proof_key': 'string', 'proof_hash': 'string', 'proof_at': 'date', 'note': 'string',
                'expires_at': 'date', 'paid_at': 'date', 'created_at': 'date', 'proof_prev': 'string'},
+    # early access (mode beta): satu baris per akun Wanychat (uid). status pending | approved | rejected + isi form pendaftaran
+    'beta': {'uid': 'string', 'email': 'string', 'name': 'string', 'status': 'string', 'platform': 'string', 'social': 'string',
+             'business': 'string', 'plan': 'string', 'note': 'string', 'applied_at': 'date', 'decided_at': 'date'},
     # antrean event webhook Instagram: diputar ulang Scheduler jika eksekusi Engine terputus
     'inbox': {'key': 'string', 'raw': 'string', 'signature': 'string', 'status': 'string', 'tries': 'number',
               'error': 'string'},

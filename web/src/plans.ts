@@ -74,7 +74,8 @@ export function planFeatures(p: Plan, en = false): string[] {
 }
 
 export type PublicTrial = { days: number; plan: string; plan_name: string; plans?: string[]; dm: number; ai: number }
-type PublicPlans = { plans: Plan[]; topups: Topup[]; trial: PublicTrial | null }
+// beta: mode early access aktif (akun baru menunggu persetujuan tim); undefined = server lama / gagal dimuat
+type PublicPlans = { plans: Plan[]; topups: Topup[]; trial: PublicTrial | null; beta?: boolean }
 let cached: Promise<PublicPlans> | null = null
 // Di-cache CDN (s-maxage), jadi jarang memicu eksekusi n8n
 export function loadPublicCatalog(): Promise<PublicPlans> {
@@ -83,7 +84,7 @@ export function loadPublicCatalog(): Promise<PublicPlans> {
     .then((r) => (r.ok ? r.json() : null))
     .then((d) => (d && Array.isArray(d.plans) && d.plans.length
       // Server lama (sebelum field wa): jumlah nomor WhatsApp diambil dari paket bawaan dengan ID sama
-      ? { plans: (d.plans as Plan[]).map((p) => (p.wa === undefined ? { ...p, wa: DEFAULT_PLANS.find((x) => x.id === p.id)?.wa ?? 0 } : p)), topups: Array.isArray(d.topups) && d.topups.length ? (d.topups as Topup[]) : DEFAULT_TOPUPS, trial: (d.trial as PublicTrial) || null }
+      ? { plans: (d.plans as Plan[]).map((p) => (p.wa === undefined ? { ...p, wa: DEFAULT_PLANS.find((x) => x.id === p.id)?.wa ?? 0 } : p)), topups: Array.isArray(d.topups) && d.topups.length ? (d.topups as Topup[]) : DEFAULT_TOPUPS, trial: (d.trial as PublicTrial) || null, beta: typeof d.beta === 'boolean' ? d.beta : undefined }
       : fallback))
     .catch(() => fallback)
   return cached

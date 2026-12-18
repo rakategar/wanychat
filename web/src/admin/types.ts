@@ -28,6 +28,7 @@ export interface Overview {
   totals: {
     users: number; paid_users: number; suspended: number; active_7d: number; new_this_month: number
     mrr: number; auto_renew: number; canceled: number; past_due: number; rules: number
+    beta_pending?: number // pendaftar early access yang menunggu review
   }
   plans: { id: string; name: string; price: number; users: number }[]
   months: MonthRow[]
@@ -79,6 +80,7 @@ export interface UserRow {
   credits: number
   credits_granted: number
   credits_used: number
+  beta?: string // status early access: open | allow | legacy | approved | form | pending | rejected
 }
 
 export interface PaymentRow {
@@ -104,4 +106,39 @@ export interface SettingsView {
   plans: Plan[]
   webhooks: { meta: string; whatsapp?: string; oauth_redirect: string; google_redirect: string; tiktok_redirect: string; doku: string; midtrans: string }
   totp: boolean
+}
+
+// Early access (mode beta), aksi sa.beta
+export type BetaStatusSA = 'open' | 'allow' | 'legacy' | 'approved' | 'form' | 'pending' | 'rejected'
+export interface BetaRow {
+  uid: string
+  group_id: string
+  email: string
+  name: string
+  avatar: string
+  email_verified: boolean
+  google: boolean
+  created_at: string
+  last_login_at: string
+  status: BetaStatusSA // dihitung seolah mode beta menyala
+  access_now: boolean // bisa membuka dasbor dengan pengaturan sekarang
+  platform: string
+  social: string
+  business: string
+  applied_at: string
+  decided_at: string
+  plan: string // paket hadiah yang diberikan saat disetujui ('' = tanpa paket)
+  note: string
+  billing: { plan: string; status: string; period_end: string; source: string } | null
+}
+export interface BetaView {
+  mode: boolean
+  since: string
+  wa_link: string
+  plan: string // paket hadiah bawaan ('none' = tanpa paket)
+  days: number
+  allow: string
+  always: string[]
+  counts: { pending: number; form: number; approved: number; rejected: number }
+  list: BetaRow[]
 }

@@ -19,11 +19,16 @@ const base = String(settings.public_url || '').replace(/\/$/, '');
 //#include lib_wa.js
 //#include lib_s3.js
 //#include lib_orders.js
+//#include lib_beta.js
+//#include lib_mail.js
 
 const session = $('Cari Sesi').first().json;
 const sessionValid = !!(session && session.token && session.user_id && (!session.expires_at || new Date(session.expires_at) > new Date()));
 const user = sessionValid ? latestRow($('Baca User').all().map(i => i.json), 'uid', session.user_id) : null;
 const gid = user ? String(user.group_id || user.uid) : '';
+// Mode beta (early access): akun baru ditahan sampai disetujui superadmin (lib_beta.js)
+const betaRow = user ? betaRowOf($('Baca Beta').all().map(i => i.json), user.uid) : null;
+const beta = betaState(settings, user, betaRow, user ? userCreatedMs($('Baca User').all().map(i => i.json), user.uid) : 0);
 
 // Tolak permintaan lintas situs (CSRF): browser selalu mengirim Origin untuk POST fetch
 const origin = String((req.headers || {}).origin || '');
@@ -94,7 +99,7 @@ function trialView() {
   const active = !!(billing && billing.status === 'trial' && billing.period_end && new Date(billing.period_end) > new Date());
   // Saat trial berjalan, tampilkan paket yang sedang dicoba; kalau belum, pilihan pertama
   const tp = (active && plans.find(x => x.id === billing.plan)) || ch[0];
-  const paidBefore = !!(billing && (billing.last_order_id || ['doku', 'midtrans', 'admin'].includes(String(billing.source || ''))));
+  const paidBefore = !!(billing && (billing.last_order_id || ['doku', 'midtrans', 'admin', 'beta'].includes(String(billing.source || ''))));
   return {
     active, ends_at: active ? billing.period_end : '', used: !!trialRow || (!!billing && billing.source === 'trial'),
     offer: !!tp && trialCfg.enabled && !trialRow && !active && plan.id === 'free' && !paidBefore,
@@ -375,12 +380,16 @@ function cleanMessenger(c) {
 if (!sameOrigin) return reply('deny', { ok: false, error: 'Permintaan ditolak' });
 if (!user) return reply('deny', { ok: false, error: 'Silakan masuk' });
 if (billing && isTrue(billing.suspended)) return reply('deny', { ok: false, error: 'Akun ini dinonaktifkan. Hubungi admin Wanychat.' });
+// Akun yang menunggu aktivasi early access hanya boleh membaca statusnya, mengirim form, dan keluar
+if (!beta.access && !['auth.me', 'auth.logout', 'beta.apply'].includes(action)) {
+  return reply('direct', { ok: false, beta_hold: true, error: 'Akun kamu sedang menunggu aktivasi early access dari tim Wanychat.' }, { status: 403 });
+}
 
 switch (action) {
   case 'auth.me': {
     const res = { ok: true, user: publicUser(user), account: acc ? publicAccount() : null, tiktok: tt ? ttPublic(tt) : null, facebook: fb ? fbPublic(fb) : null,
       whatsapp: wa ? waPublic(wa) : null, accounts: listAccounts(), billing: billingView(), announcement: settings.announcement || '',
-      orders_pending: orderRows.filter(o => o.status === 'menunggu_verifikasi').length };
+      orders_pending: orderRows.filter(o => o.status === 'menunggu_verifikasi').length, beta: publicBeta(beta, betaRow, settings) };
     if (sessionStale()) return switchSession(res);
     // Akun yang ditautkan selama trial ikut dicatat di ledger, jadi tidak bisa dipakai untuk trial berikutnya
     if (trialRow && billing && billing.status === 'trial') {
@@ -389,6 +398,25 @@ switch (action) {
       if (add.length) return reply('trial_sync', res, { trial_update: { id: Number(trialRow.id), social_ids: joinSocial(have.concat(add)) } });
     }
     return reply('direct', res);
+  }
+
+  // Form early access (mode beta): disimpan sebagai pending, tim dikabari lewat email (hanya saat pertama kali dikirim)
+  case 'beta.apply': {
+    if (!beta.mode) return fail('Early access sudah dibuka untuk semua. Muat ulang halaman ini.', 409);
+    if (beta.access) return fail('Akun kamu sudah aktif. Muat ulang halaman ini.', 409);
+    if (beta.status === 'rejected') return fail('Pendaftaran early access kamu belum bisa kami terima. Hubungi contact@remot.in untuk info lebih lanjut.', 409);
+    const r = betaApplication(p, user);
+    if (r.error) return fail(r.error);
+    const first = !(betaRow && betaRow.applied_at);
+    const nowIso = new Date().toISOString();
+    const row = betaRecord(user, betaRow, Object.assign({}, r.app, { status: 'pending', applied_at: first ? nowIso : betaRow.applied_at }));
+    const created = userCreatedMs($('Baca User').all().map(i => i.json), user.uid);
+    const to = String(settings.contact_to || 'contact@remot.in').replace(/[\s<>"]/g, '');
+    const state = betaState(settings, user, row, created);
+    return reply('beta_apply', { ok: true, beta: publicBeta(state, row, settings) }, {
+      beta: row, notify: first,
+      mail: first ? mailBetaApplied(to, Object.assign({ email: user.email, registered_at: created ? new Date(created).toISOString() : '' }, r.app)) : null,
+    });
   }
 
   case 'user.update': {

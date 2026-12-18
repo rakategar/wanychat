@@ -65,6 +65,9 @@ USER_COLS = {
     "name": "string", "avatar": "string", "group_id": "string", "onboarding": "string", "marketing_opt_in": "boolean",
     "last_login_at": "dateTime",
 }
+# Early access (mode beta): satu baris per akun Wanychat (uid); status pending | approved | rejected + isi form
+BETA_COLS = {"uid": "string", "email": "string", "name": "string", "status": "string", "platform": "string", "social": "string",
+             "business": "string", "plan": "string", "note": "string", "applied_at": "dateTime", "decided_at": "dateTime"}
 OTP_COLS = {"email": "string", "purpose": "string", "code_hash": "string", "expires_at": "dateTime", "tries": "number",
             "used": "boolean", "ip": "string"}
 TT_COLS = {
@@ -259,6 +262,21 @@ def user_write(name, pos, src, **extra):
     """Simpan baris utuh wany_users (upsert per uid). src = ekspresi objek user, mis. "$json.user"."""
     return dt_write(name, pos, "users", "upsert", {c: "={{ " + src + "." + c + " }}" for c in USER_COLS}, types=USER_COLS,
                     filters=[("uid", "eq", "={{ " + src + ".uid }}")], **extra)
+
+
+def if_true(name, pos, expr):
+    """Node IF: cabang 0 bila ekspresi boolean bernilai true, cabang 1 bila tidak."""
+    return node(name, "n8n-nodes-base.if", 2.2, pos, {"conditions": {
+        "options": {"caseSensitive": True, "leftValue": "", "typeValidation": "strict", "version": 2},
+        "conditions": [{"id": nid(name), "leftValue": "={{ " + expr + " }}", "rightValue": "",
+                        "operator": {"type": "boolean", "operation": "true", "singleValue": True}}],
+        "combinator": "and"}, "options": {}})
+
+
+def beta_write(name, pos, src, **extra):
+    """Simpan baris utuh wany_beta (upsert per uid). src = ekspresi objek baris, mis. "$json.beta"."""
+    return dt_write(name, pos, "beta", "upsert", {c: "={{ " + src + "." + c + " }}" for c in BETA_COLS}, types=BETA_COLS,
+                    filters=[("uid", "eq", "={{ " + src + ".uid }}")], alwaysOutputData=True, **extra)
 
 
 def tt_write(name, pos, src, **extra):
@@ -531,7 +549,7 @@ def admin_api():
               "followups_list", "logs_clear", "payment_insert", "billing_save", "payments_list", "session_switch",
               "account_unlink", "analytics", "user_update", "tt_update", "tt_unlink", "trial_check", "trial_sync",
               "fb_update", "fb_unlink", "product_save", "product_delete", "pay_save", "pay_delete",
-              "wa_update", "wa_unlink", "order_save"]
+              "wa_update", "wa_unlink", "order_save", "beta_apply"]
     list_body = "={{ { ok: true, %s: $input.all().map(i => i.json).filter(r => r.id) } }}"
     first_resp = "={{ $('Proses Permintaan').first().json.response }}"
     rule_values = {c: "={{ $json." + c + " }}" for c in RULE_COLS}
@@ -542,6 +560,9 @@ def admin_api():
         dt_get("Cari Sesi", [440, 300], "sessions", filters=[("token", "eq", cookie_hash("Webhook API", "wany_session"))],
                alwaysOutputData=True, executeOnce=True),
         dt_get("Baca User", [550, 140], "users", filters=[("uid", "eq", "={{ " + sess + ".user_id || 'none' }}")],
+               alwaysOutputData=True, executeOnce=True),
+        # Status early access akun ini (mode beta)
+        dt_get("Baca Beta", [550, -20], "beta", filters=[("uid", "eq", "={{ " + sess + ".user_id || 'none' }}")],
                alwaysOutputData=True, executeOnce=True),
         dt_get("Baca Akun Grup", [660, -20], "accounts", filters=[("owner_id", "eq", grp), ("ig_user_id", "eq", grp)],
                match="any", alwaysOutputData=True, executeOnce=True),
@@ -675,6 +696,11 @@ def admin_api():
         dt_write("Update Stok", [1860, 4380], "products", "update", {"stock": "={{ $json.stock }}"}, types={"stock": "number"},
                  filters=[("id", "eq", "={{ $json.id }}"), ("owner_id", "eq", "={{ $json.owner_id }}")], alwaysOutputData=True),
         respond("Balas Pesanan", [2100, 4380], first_resp, executeOnce=True),
+        # --- Form early access: simpan pendaftaran, kabari tim (contact@remot.in) hanya saat pertama kali dikirim
+        beta_write("Simpan Beta", [1380, 4540], "$json.beta", executeOnce=True),
+        if_true("Kabari Tim Beta?", [1620, 4540], "$('Proses Permintaan').first().json.notify === true"),
+        mail_node("Kirim Email Beta", [1860, 4460], "$('Proses Permintaan').first().json.mail", reply=True, executeOnce=True),
+        respond("Balas Beta", [2100, 4540], first_resp, executeOnce=True),
 
         # --- Katalog produk + metode pembayaran penjual (dipakai AI semua kanal)
         dt_write("Simpan Produk", [1380, 3420], "products", "upsert", {c: "={{ $json.product." + c + " }}" for c in PRODUCT_COLS},
@@ -732,14 +758,14 @@ def admin_api():
         redirect("Tautkan Gagal", [1340, 3060], "={{ $json.location }}"),
     ]
     c = {}
-    chain(c, "Webhook API", "Baca Settings", "Cari Sesi", "Baca User", "Baca Akun Grup", "Baca TikTok Grup", "Baca Halaman FB Grup",
+    chain(c, "Webhook API", "Baca Settings", "Cari Sesi", "Baca User", "Baca Beta", "Baca Akun Grup", "Baca TikTok Grup", "Baca Halaman FB Grup",
           "Baca WhatsApp Grup", "Cari WhatsApp", "Baca Billing Akun", "Baca Usage Akun", "Baca Kredit", "Baca Trial Grup", "Baca Produk", "Baca Metode Bayar", "Baca Media Grup",
           "Baca Pesanan Grup", "Baca Rules Akun", "Proses Permintaan", "Rute API")
     targets = ["Tolak", "Balas", "Update Akun", "Hapus Sesi", "Simpan Rule", "Hapus Rule", "Baca Events",
                "Baca Follow Up", "Hapus Semua Log", "Simpan Checkout", "Simpan Billing", "Baca Pembayaran",
                "Pindah Akun", "Lepas Akun", "Baca Events Analitik", "Simpan User", "Simpan TikTok", "Lepas TikTok",
                "Baca Semua Trial", "Perbarui Trial", "Simpan Halaman FB", "Lepas Halaman FB", "Simpan Produk", "Hapus Produk",
-               "Simpan Metode Bayar", "Hapus Metode Bayar", "Simpan WhatsApp", "Lepas WhatsApp", "Simpan Pesanan"]
+               "Simpan Metode Bayar", "Hapus Metode Bayar", "Simpan WhatsApp", "Lepas WhatsApp", "Simpan Pesanan", "Simpan Beta"]
     for i, t in enumerate(targets):
         connect(c, "Rute API", t, i)
     chain(c, "Update Akun", "Balas Update Akun")
@@ -771,6 +797,10 @@ def admin_api():
     chain(c, "Hapus Metode Bayar", "Balas Hapus Metode Bayar")
     chain(c, "Simpan WhatsApp", "Balas WhatsApp")
     chain(c, "Lepas WhatsApp", "Hapus Rule WA", "Hapus Log WA", "Balas Lepas WA")
+    chain(c, "Simpan Beta", "Kabari Tim Beta?")
+    connect(c, "Kabari Tim Beta?", "Kirim Email Beta", 0)
+    connect(c, "Kabari Tim Beta?", "Balas Beta", 1)
+    chain(c, "Kirim Email Beta", "Balas Beta")
     chain(c, "Webhook Login", "Baca Settings Login", "Buat State", "Susun URL Login", "Ke Instagram")
     chain(c, "Webhook Login Callback", "Baca Settings Callback", "Baca Akun Callback", "Baca Billing Callback",
           "Cari Sesi Callback", "Baca User Callback", "Baca Semua User Callback", "Baca Kredit Callback",
@@ -1100,7 +1130,9 @@ def superadmin():
     resp = "={{ $('Cek Admin').all().map(i => i.json).find(j => j.response).response }}"
     status = "{{ $('Cek Admin').all().map(i => i.json).find(j => j.response).status || 200 }}"
     routes = ["deny", "direct", "login", "logout", "data", "settings_save", "billing_save", "revoke", "audit", "cleanup",
-              "credits_save", "mail"]
+              "credits_save", "mail", "beta"]
+    # Item keputusan early access dari sa_auth.js (satu per eksekusi)
+    beta_item = "$('Cek Admin').all().map(i => i.json).find(j => j.route === 'beta')"
     n = [
         webhook("Webhook SA", [0, 300], "POST", "wany-sa", "responseNode"),
         dt_get("Baca Settings", [220, 300], "settings", alwaysOutputData=True, executeOnce=True),
@@ -1109,6 +1141,7 @@ def superadmin():
         dt_get("Baca Billing", [660, 300], "billing", alwaysOutputData=True, executeOnce=True),
         dt_get("Baca Kredit", [770, 460], "credits", alwaysOutputData=True, executeOnce=True),
         dt_get("Baca Users SA", [770, 140], "users", alwaysOutputData=True, executeOnce=True),
+        dt_get("Baca Beta SA", [770, -20], "beta", alwaysOutputData=True, executeOnce=True),
         code_node("Cek Admin", [880, 300], "sa_auth.js"),
         switch("Rute SA", [1100, 300], "route", routes),
         respond("Tolak SA", [1380, -300], "={{ $json.response }}", "401", executeOnce=True),
@@ -1145,15 +1178,27 @@ def superadmin():
         credits_write("Simpan Kredit SA", [1380, 1260], "granted", executeOnce=True),
         respond("Balas Kredit SA", [1620, 1260], resp, executeOnce=True),
         mail_node("Kirim Email SA", [1380, 1420]),
+        # --- Early access: simpan keputusan -> (paket hadiah / cabut) -> (email "akses aktif") -> balas
+        beta_write("Simpan Beta SA", [1380, 1580], beta_item + ".beta", executeOnce=True),
+        if_true("Ubah Paket Beta?", [1620, 1580], "!!(" + beta_item + ").billing"),
+        dt_write("Simpan Billing Beta SA", [1860, 1500], "billing", "upsert",
+                 {c: "={{ (" + beta_item + ").billing." + c + " }}" for c in BILLING_COLS}, types=BILLING_COLS,
+                 filters=[("account_id", "eq", "={{ (" + beta_item + ").billing.account_id }}")], executeOnce=True, alwaysOutputData=True),
+        if_true("Email Beta?", [2100, 1580], "!!(" + beta_item + ").mail"),
+        mail_node("Kirim Email Beta SA", [2340, 1500], "(" + beta_item + ").mail", executeOnce=True),
+        respond("Balas Beta SA", [2580, 1580],
+                "={{ $json.error ? Object.assign({}, (" + beta_item + ").response, { ok: false, saved: true, error: 'Keputusan tersimpan, tapi email gagal terkirim: ' + ($json.error.message || $json.error) + '. Coba Kirim ulang email.' }) : (" + beta_item + ").response }}",
+                executeOnce=True),
         respond("Balas Email SA", [1620, 1420],
                 "={{ $input.all().some(i => i.json.error) ? { ok: false, error: 'Sebagian/semua email gagal: ' + $input.all().find(i => i.json.error).json.error.message } : " + resp[4:-3] + " }}",
                 executeOnce=True),
     ]
     c = {}
-    chain(c, "Webhook SA", "Baca Settings", "Cari Sesi Admin", "Baca Billing", "Baca Kredit", "Baca Users SA", "Cek Admin", "Rute SA")
+    chain(c, "Webhook SA", "Baca Settings", "Cari Sesi Admin", "Baca Billing", "Baca Kredit", "Baca Users SA", "Baca Beta SA",
+          "Cek Admin", "Rute SA")
     for i, t in enumerate(["Tolak SA", "Balas SA", "Simpan Sesi Admin", "Hapus Sesi Admin", "Baca Akun SA",
                            "Simpan Setting", "Simpan Billing SA", "Cabut Sesi User", "Catat Audit SA",
-                           "Hapus Sesi Kedaluwarsa", "Simpan Kredit SA", "Kirim Email SA"]):
+                           "Hapus Sesi Kedaluwarsa", "Simpan Kredit SA", "Kirim Email SA", "Simpan Beta SA"]):
         connect(c, "Rute SA", t, i)
     chain(c, "Simpan Sesi Admin", "Balas Login")
     chain(c, "Hapus Sesi Admin", "Balas Logout SA")
@@ -1164,6 +1209,13 @@ def superadmin():
     chain(c, "Cabut Sesi User", "Balas Cabut Sesi")
     chain(c, "Simpan Kredit SA", "Balas Kredit SA")
     chain(c, "Kirim Email SA", "Balas Email SA")
+    chain(c, "Simpan Beta SA", "Ubah Paket Beta?")
+    connect(c, "Ubah Paket Beta?", "Simpan Billing Beta SA", 0)
+    connect(c, "Ubah Paket Beta?", "Email Beta?", 1)
+    chain(c, "Simpan Billing Beta SA", "Email Beta?")
+    connect(c, "Email Beta?", "Kirim Email Beta SA", 0)
+    connect(c, "Email Beta?", "Balas Beta SA", 1)
+    chain(c, "Kirim Email Beta SA", "Balas Beta SA")
     return workflow("WanySuperAdmin01", "Wanychat · Superadmin", n, c)
 
 
@@ -1186,6 +1238,8 @@ def posting():
         dt_get("Cari Sesi", [440, 300], "sessions", filters=[("token", "eq", cookie_hash("Webhook Posting", "wany_session"))],
                alwaysOutputData=True, executeOnce=True),
         dt_get("Baca User", [660, 300], "users", filters=[("uid", "eq", "={{ " + sess + ".user_id || 'none' }}")],
+               alwaysOutputData=True, executeOnce=True),
+        dt_get("Baca Beta", [770, 460], "beta", filters=[("uid", "eq", "={{ " + sess + ".user_id || 'none' }}")],
                alwaysOutputData=True, executeOnce=True),
         dt_get("Baca Akun Grup", [880, 140], "accounts", filters=[("owner_id", "eq", grp), ("ig_user_id", "eq", grp)],
                match="any", alwaysOutputData=True, executeOnce=True),
@@ -1249,7 +1303,7 @@ def posting():
         if x["name"] == "Proses Antrean":
             x["parameters"]["jsCode"] = x["parameters"]["jsCode"].replace("$('Baca Settings')", "$('Baca Settings Worker')")
     c = {}
-    chain(c, "Webhook Posting", "Baca Settings", "Cari Sesi", "Baca User", "Baca Akun Grup", "Baca TikTok Grup", "Baca Billing",
+    chain(c, "Webhook Posting", "Baca Settings", "Cari Sesi", "Baca User", "Baca Beta", "Baca Akun Grup", "Baca TikTok Grup", "Baca Billing",
           "Baca Posting", "Baca Target", "Baca Media", "Proses Posting", "Rute Posting")
     for i, t in enumerate(["Tolak", "Balas", "Simpan Media", "Update Media", "Simpan Posting", "Pecah Update Target", "Simpan TikTok"]):
         connect(c, "Rute Posting", t, i)

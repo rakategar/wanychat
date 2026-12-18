@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
-import { accountLabel, api, ApiError, avatarFallback, channelPref, switchAccount, type Me, type SocialAccount, type User } from './api'
+import { accountLabel, api, ApiError, avatarFallback, BETA_HOLD_EVENT, channelPref, switchAccount, type BetaInfo, type Me, type SocialAccount, type User } from './api'
 import { Avatar, Loader, scrollTop, Spinner, useToast } from './components/ui'
 import { Icon, type IconName } from './components/Icon'
 import { fmt } from './plans'
@@ -22,6 +22,7 @@ import PostingPage from './pages/Posting'
 import CatalogPage from './pages/Catalog'
 import OrdersPage from './pages/Orders'
 import WhatsAppPage, { WhatsAppConnect } from './pages/WhatsApp'
+import { BetaGate, BetaLanding, BetaWelcome } from './pages/Beta'
 
 // Dasbor superadmin dimuat terpisah: tidak ikut terunduh oleh pengguna biasa
 const AdminApp = lazy(() => import('./admin/AdminApp'))
@@ -87,9 +88,11 @@ const readHash = () => {
   }
   return { path, params: new URLSearchParams(query) }
 }
-const KNOWN = new Set<string>([...PAGES, ...AUTH_MODES, 'onboarding', 'kontak', 'facebook'])
+const KNOWN = new Set<string>([...PAGES, ...AUTH_MODES, 'onboarding', 'kontak', 'facebook', 'beta'])
 const isPanel = (path: string) => PAGES.includes(path as Page)
 const needsSession = (path: string) => isPanel(path) || path === 'onboarding'
+// #/beta (form early access) publik, tapi kalau browser ini pernah login, status akunnya dicek dulu tanpa memaksa login
+const softSession = (path: string) => path === 'beta'
 const pageFromHash = (): Page => {
   const { path } = readHash()
   return isPanel(path) ? (path as Page) : 'dashboard'
@@ -123,7 +126,7 @@ function UserApp() {
   // Ganti bahasa = render ulang halaman publik dari awal (teksnya dibaca saat render)
   const lang = useLang()
   const [rail, setRail] = useRail()
-  const [auth, setAuth] = useState<'checking' | 'out' | 'in'>(() => (needsSession(readHash().path) ? 'checking' : 'out'))
+  const [auth, setAuth] = useState<'checking' | 'out' | 'in'>(() => (needsSession(readHash().path) || (softSession(readHash().path) && hint.get()) ? 'checking' : 'out'))
 
   const loadMe = useCallback(async () => {
     const r = await api<Me>('auth.me')
@@ -156,14 +159,19 @@ function UserApp() {
         hint.set(true)
         setAuth('in')
         const { path } = readHash()
-        // User yang belum menyelesaikan onboarding selalu diarahkan ke sana dulu
-        if (!r.user.onboarding.done && path !== 'onboarding') window.location.hash = '/onboarding'
+        // Akun yang menunggu aktivasi early access tetap di halamannya (App menampilkan layar tunggu)
+        if (r.beta && !r.beta.access) return
+        // User yang belum menyelesaikan onboarding selalu diarahkan ke sana dulu (#/beta menampilkan tombol ke dasbor)
+        if (!r.user.onboarding.done && path !== 'onboarding' && !softSession(path)) window.location.hash = '/onboarding'
         else flash()
       })
       .catch((e) => {
-        hint.set(false)
+        const soft = softSession(readHash().path)
+        if (!(soft && !(e instanceof ApiError && e.status === 401))) hint.set(false)
         setMe(null)
         setAuth('out')
+        // #/beta tetap terbuka untuk tamu: sesi habis / server bermasalah tidak mengalihkan halaman
+        if (soft) return
         if (e instanceof ApiError && e.status === 401) window.location.hash = '/login'
         else { toast(e.message, 'error'); window.history.replaceState(null, '', '#/') }
       })
@@ -179,13 +187,21 @@ function UserApp() {
       const r = readHash()
       const cur = meRef.current
       setRoute(r)
-      if (needsSession(r.path) && !cur) checkAuth()
+      if ((needsSession(r.path) || (softSession(r.path) && hint.get())) && !cur) checkAuth()
+      else if (cur?.beta && !cur.beta.access) return // layar tunggu early access untuk semua halaman panel
       else if (isPanel(r.path) && cur && !cur.user.onboarding.done) window.location.hash = '/onboarding'
       else if (isPanel(r.path)) flash()
     }
     window.addEventListener('hashchange', onHash)
     return () => window.removeEventListener('hashchange', onHash)
   }, [checkAuth, flash])
+
+  // Server menolak permintaan karena akun ditahan mode beta (mis. mode beta baru dinyalakan / akses dicabut): muat ulang status
+  useEffect(() => {
+    const onHold = () => { if (meRef.current) loadMe().catch(() => {}) }
+    window.addEventListener(BETA_HOLD_EVENT, onHold)
+    return () => window.removeEventListener(BETA_HOLD_EVENT, onHold)
+  }, [loadMe])
 
   const go = (p: Page) => { window.location.hash = '/' + p; scrollTop() }
   const logout = async () => {
@@ -202,14 +218,27 @@ function UserApp() {
     checkAuth()
   }
   const setUser = (u: User) => { if (meRef.current) setMe({ ...meRef.current, user: u }) }
+  const setBeta = (b: BetaInfo) => { if (meRef.current) setMe({ ...meRef.current, beta: b }) }
+  // Cek ulang status early access: begitu disetujui, lanjut ke onboarding / dasbor
+  const recheckBeta = async () => {
+    const r = await loadMe()
+    if (r.beta && !r.beta.access) return
+    const to = r.user.onboarding.done ? '/dashboard' : '/onboarding'
+    if (window.location.hash !== '#' + to) window.location.hash = to
+  }
 
   const { path, params } = route
   if (path === 'kontak') return <Contact key={lang} signedIn={!!me || hint.get()} />
+  if (path === 'beta' && auth !== 'checking') return me && me.beta && !me.beta.access
+    ? <BetaGate me={me} onBeta={setBeta} onReload={recheckBeta} logout={logout} />
+    : <BetaLanding me={auth === 'in' ? me : null} />
   if (AUTH_MODES.includes(path as AuthMode)) return <AuthPage mode={path as AuthMode} error={params.get('error') || ''} onSignedIn={signedIn} />
   // Hash route tak dikenal (#/xyz) = 404. Jangkar landing (#cara-kerja) tanpa "/" tetap ke landing.
   if (path && window.location.hash.startsWith('#/') && !KNOWN.has(path)) return <NotFound key={lang} signedIn={!!me || hint.get()} />
   if (auth === 'checking') return <Loader full />
   if (auth === 'out' || !me || !needsSession(path)) return <Landing key={lang} signedIn={!!me || hint.get()} />
+  // Mode beta: akun yang belum disetujui hanya melihat form / layar menunggu aktivasi, di halaman panel mana pun
+  if (me.beta && !me.beta.access) return <BetaGate me={me} onBeta={setBeta} onReload={recheckBeta} logout={logout} />
   if (path === 'onboarding') return <Onboarding key={params.get('step') || ''} me={me} onUser={setUser} onDone={(to) => { loadMe().catch(() => {}); window.location.hash = to }} />
 
   const { user, account, billing, accounts } = me
@@ -259,6 +288,7 @@ function UserApp() {
       </header>
 
       <main className="main" id="main">
+        {page === 'dashboard' && <BetaWelcome beta={me.beta} />}
         {!!me.orders_pending && page === 'dashboard' && (
           <div className="callout green announce" role="status">
             {me.orders_pending} bukti bayar menunggu dicek. <a href="#/orders">Buka Pesanan</a>

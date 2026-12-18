@@ -156,7 +156,27 @@ export interface WhatsAppNumber {
   app_id?: string
 }
 
+// Mode beta (early access): akun baru ditahan sampai disetujui tim. access=false -> panel menampilkan layar menunggu aktivasi
+export type BetaStatus = 'open' | 'allow' | 'legacy' | 'approved' | 'form' | 'pending' | 'rejected'
+export interface BetaApp {
+  name: string
+  platform: string
+  social: string
+  business: string
+  applied_at: string
+  decided_at: string
+}
+export interface BetaInfo {
+  mode: boolean
+  status: BetaStatus
+  access: boolean
+  applied: boolean
+  app: BetaApp | null
+  wa_link: string // link grup WhatsApp peserta beta (hanya untuk yang sudah disetujui)
+}
+
 export interface Me {
+  beta?: BetaInfo
   user: User
   account: Account | null
   tiktok: TikTokAccount | null
@@ -287,6 +307,8 @@ export const FB_CONNECT_URL = '/webhook/wany-fb-start'
 export const connectUrl = (type: SocialAccount['type'], from?: 'onboarding') =>
   type === 'whatsapp' ? '#/whatsapp' : (type === 'tiktok' ? TT_CONNECT_URL : type === 'facebook' ? FB_CONNECT_URL : IG_CONNECT_URL) + (from ? '?from=' + from : '')
 
+export const BETA_HOLD_EVENT = 'wany-beta-hold'
+
 export class ApiError extends Error {
   data?: Record<string, unknown>
   constructor(message: string, public status: number) { super(message) }
@@ -325,6 +347,8 @@ async function post<T>(url: string, headers: Record<string, string>, action: str
   } catch {
     throw new ApiError(`Server sedang bermasalah (HTTP ${res.status}). Coba lagi sebentar lagi.`, res.status)
   }
+  // Akun ditahan mode beta (mis. akses dicabut saat panel masih terbuka): App memuat ulang status dan menampilkan layar tunggu
+  if (!data.ok && data.beta_hold && url !== '/sa-api') window.dispatchEvent(new Event(BETA_HOLD_EVENT))
   if (!data.ok) throw Object.assign(new ApiError(data.error || 'Permintaan gagal', res.status), { data })
   return data as T
 }

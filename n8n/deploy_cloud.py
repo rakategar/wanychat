@@ -76,13 +76,17 @@ def update(client, wid, wf):
 
 
 def main():
-    client = Client(CLOUD['mcp'])
     only = sys.argv[1:]
-    for f in sorted((ROOT / 'dist' / 'cloud').glob('*.json')):
+    files = [f for f in sorted((ROOT / 'dist' / 'cloud').glob('*.json')) if not only or f.stem in only]
+    # Tabel yang belum dibuat di target (mis. wany_beta) ter-build sebagai "MISSING": workflow itu akan error di produksi
+    missing = [f.stem for f in files if '"value": "MISSING"' in f.read_text()]
+    if missing:
+        sys.exit('Batal: ada Data Table yang belum dibuat di cloud (' + ', '.join(missing) + '). '
+                 'Jalankan `python3 tables.py cloud`, lalu `TARGET=cloud python3 build.py` lagi.')
+    client = Client(CLOUD['mcp'])
+    for f in files:
         wf = json.loads(f.read_text())
         key = f.stem
-        if only and key not in only:
-            continue
         wid = CLOUD['workflows'].get(key)
         if wid:
             update(client, wid, wf)

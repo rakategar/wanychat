@@ -1,7 +1,7 @@
 // Mode demo khusus pengembangan (VITE_DEMO=1): data palsu agar tampilan dasbor bisa dicek tanpa login.
 // Tidak ikut ke build produksi: api.ts hanya mengimpor file ini di cabang import.meta.env.VITE_DEMO.
 import { DEFAULT_PLANS } from './plans'
-import type { Billing, EventRow, Me, Rule } from './api'
+import type { BetaInfo, BetaStatus, Billing, EventRow, Me, Rule } from './api'
 
 const now = Date.now()
 const ago = (min: number) => new Date(now - min * 60000).toISOString()
@@ -34,11 +34,21 @@ const rules: Rule[] = [
   { id: 2, name: 'Jam buka', active: false, channel: 'comment', post_ids: '*', keywords: 'buka, jam', match_mode: 'contains', comment_replies: 'Buka jam 10 pagi kak', dm_message: '', dm_button_title: '', dm_content: '', followup_enabled: false, followup_delay_min: 60, followup_message: '', ai_fallback: false, ai_context: '' } as Rule,
 ]
 
+// Simulasi early access: localStorage.wany_demo_beta = form | pending | rejected | approved (kosong = mode beta mati)
+const demoBeta = (): string => { try { return localStorage.getItem('wany_demo_beta') || '' } catch { return '' } }
+function betaInfo(): BetaInfo {
+  const st = demoBeta()
+  if (!['form', 'pending', 'rejected', 'approved'].includes(st)) return { mode: false, status: 'open', access: true, applied: false, app: null, wa_link: '' }
+  const app = st === 'form' ? null : { name: 'Rina Demo', platform: 'instagram', social: 'warungsenja', business: 'Warung makan rumahan, ingin balas DM pesanan otomatis.', applied_at: ago(90), decided_at: st === 'pending' ? '' : ago(10) }
+  return { mode: true, status: st as BetaStatus, access: st === 'approved', applied: !!app, app, wa_link: st === 'approved' ? 'https://chat.whatsapp.com/DemoBetaGroup01' : '' }
+}
+
 export async function demo(action: string): Promise<Record<string, unknown>> {
   await new Promise((r) => setTimeout(r, 150))
   const base = { ok: true }
   switch (action) {
-    case 'auth.me': return { ...base, ...me }
+    case 'auth.me': return { ...base, ...me, beta: betaInfo() }
+    case 'beta.apply': try { localStorage.setItem('wany_demo_beta', 'pending') } catch { /* mode privat */ } return { ...base, beta: betaInfo() }
     case 'events.list': return { ...base, events }
     case 'followups.list': return { ...base, followups: [] }
     case 'rules.list': return { ...base, rules }

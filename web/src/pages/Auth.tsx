@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { ApiError, authApi, GOOGLE_URL, type User } from '../api'
 import { Brand, Spinner } from '../components/ui'
+import { loadPublicCatalog } from '../plans'
 
 export type AuthMode = 'login' | 'register' | 'verify' | 'forgot' | 'reset'
 type Next = 'onboarding' | 'dashboard'
@@ -13,11 +14,16 @@ const pending = {
   set: (v: string) => { try { sessionStorage.setItem(KEY, v) } catch { /* mode privat */ } },
 }
 const go = (mode: AuthMode) => { window.location.hash = '/' + mode }
+// Dipakai halaman early access (#/beta) yang mendaftarkan akun sendiri lalu membuka #/verify
+export const rememberAuthEmail = (email: string) => pending.set(email)
 
 export default function AuthPage({ mode, error, onSignedIn }: { mode: AuthMode; error?: string; onSignedIn: (next: Next) => void }) {
   const [email, setEmail] = useState(pending.get)
   const [notice, setNotice] = useState('')
   const [err, setErr] = useState(error || '')
+  // Mode beta: akun baru menunggu persetujuan tim, jadi halaman daftar mengarahkan ke form early access
+  const [beta, setBeta] = useState(false)
+  useEffect(() => { if (mode === 'register') loadPublicCatalog().then((c) => setBeta(!!c.beta)) }, [mode])
   useEffect(() => { setErr(error || '') }, [error])
   useEffect(() => { setNotice(''); if (!error) setErr('') }, [mode]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -64,6 +70,12 @@ export default function AuthPage({ mode, error, onSignedIn }: { mode: AuthMode; 
           </div>
           {err && <div className="callout pink" role="alert">{err}</div>}
           {notice && !err && <div className="callout yellow" role="status">{notice}</div>}
+          {mode === 'register' && beta && (
+            <div className="callout blue" role="note">
+              <b>Wanychat sedang early access.</b> Akun baru aktif setelah pendaftaranmu disetujui tim.{' '}
+              <a href="#/beta">Lihat benefit & isi form early access</a>
+            </div>
+          )}
 
           {mode === 'login' && <LoginForm email={email} setEmail={setEmail} submit={submit} />}
           {mode === 'register' && <RegisterForm email={email} setEmail={setEmail} submit={submit} />}
@@ -258,7 +270,7 @@ function ResetForm({ email, setEmail, submit }: FormProps) {
   )
 }
 
-function GoogleIcon() {
+export function GoogleIcon() {
   return (
     <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden>
       <path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.9 1.2 8 3.1l5.7-5.7C34.1 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z" />
