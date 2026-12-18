@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { Page } from '../App'
-import { api, connectUrl, FB_TEMPLATES, pendingTemplate, type Billing, type FacebookPage, type SocialAccount } from '../api'
-import { Spinner, timeAgo, useToast } from '../components/ui'
+import { api, avatarFallback, connectUrl, FB_TEMPLATES, pendingTemplate, type Billing, type FacebookPage, type SocialAccount } from '../api'
+import { Avatar, Spinner, timeAgo, useToast } from '../components/ui'
 import { Icon } from '../components/Icon'
 import { ChannelLogo } from '../components/Connect'
 import { AutomationList } from './Automations'
@@ -67,7 +67,7 @@ function Dashboard({ page, go }: { page: FacebookPage; go: (p: Page) => void }) 
       <div className="stack" style={{ gap: 20 }}>
         <section className="card tt-profile">
           <div className="row" style={{ flexWrap: 'nowrap', gap: 14 }}>
-            {p.avatar ? <img className="avatar" style={{ width: 64, height: 64 }} src={p.avatar} alt="" /> : <span className="avatar" style={{ width: 64, height: 64 }} />}
+            <Avatar src={p.avatar} fallback={avatarFallback({ type: 'facebook', id: p.page_id })} name={p.name} size={64} />
             <div style={{ minWidth: 0 }}>
               <div style={{ fontWeight: 700, fontSize: 22, letterSpacing: '-0.02em' }} className="ellipsis">{p.name}</div>
               <div className="muted small row" style={{ gap: 6 }}><ChannelLogo type="facebook" size={14} /> {p.category || 'Page Facebook'}</div>

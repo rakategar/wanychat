@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api, channelPref, emptyRule, emptyTtRule, type Me, type MatchMode, type Rule } from '../api'
 import { ChannelLogo, CHANNEL } from '../components/Connect'
-import { Confirm, Empty, Field, scrollTop, Segmented, Loader, Spinner, Switch, timeAgo, useToast } from '../components/ui'
+import { Avatar, Confirm, Empty, Field, scrollTop, Segmented, Loader, Spinner, Switch, timeAgo, useToast } from '../components/ui'
 import { Icon } from '../components/Icon'
 import {
   captionStats, checkTarget, faststart, fmtMb, inspectMp4, planImage, postApi, publishAuthUrl, sniffFile, toJpeg, uploadPut,
@@ -193,7 +193,7 @@ function Composer() {
       {!cfg.ready && <div className="callout pink" style={{ marginBottom: 16 }}>Penyimpanan media belum disiapkan admin Wanychat, jadi posting belum bisa dikirim.</div>}
       {!dests.length && (
         <section className="card" style={{ marginBottom: 20 }}>
-          <Empty art="/lp/il/tiga-langkah.svg" title="Belum ada akun">Hubungkan akun Instagram atau TikTok di menu <a href="#/settings">Akun</a> dulu.</Empty>
+          <Empty art="/lp/ic/banyak-akun.svg" title="Belum ada akun">Hubungkan akun Instagram atau TikTok di menu <a href="#/settings">Akun</a> dulu.</Empty>
         </section>
       )}
 
@@ -292,7 +292,7 @@ function Composer() {
                     <div key={d.id} className={'dest' + (on ? ' on' : '') + (d.can_publish ? '' : ' off')}>
                       <label className="row" style={{ flexWrap: 'nowrap', cursor: d.can_publish ? 'pointer' : 'default', flex: 1, minWidth: 0 }}>
                         <input type="checkbox" checked={on} disabled={!d.can_publish || !!busy} onChange={() => toggle(d)} />
-                        {d.avatar ? <img className="avatar" src={d.avatar} alt="" referrerPolicy="no-referrer" /> : <span className="avatar" />}
+                        <Avatar src={d.avatar} name={d.username || d.id} />
                         <span style={{ minWidth: 0 }}>
                           <b className="ellipsis" style={{ display: 'block' }}>@{d.username || d.id}</b>
                           <span className="small muted">{d.quota ? `${d.quota.used}/${d.quota.total} posting 24 jam` : ''}</span>

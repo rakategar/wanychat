@@ -1,6 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
-import { accountLabel, api, ApiError, channelPref, switchAccount, type Me, type SocialAccount, type User } from './api'
-import { Loader, scrollTop, Spinner, useToast } from './components/ui'
+import { accountLabel, api, ApiError, avatarFallback, channelPref, switchAccount, type Me, type SocialAccount, type User } from './api'
+import { Avatar, Loader, scrollTop, Spinner, useToast } from './components/ui'
 import { Icon, type IconName } from './components/Icon'
 import { fmt } from './plans'
 import { useLang } from './i18n'
@@ -253,6 +253,7 @@ function UserApp() {
       </aside>
 
       <header className="mobile-bar">
+        <a className="mb-logo" href="#/" aria-label="Wanychat, ke halaman utama"><img src="/brand/logo-icon.png" alt="" width={32} height={32} /></a>
         <WorkspaceSwitcher accounts={accounts} channel={channel} go={go} compact />
         <button className={'badge ' + (free ? 'green' : 'dark')} style={{ flex: 'none', height: 26 }} onClick={() => go('billing')}>{free ? 'Upgrade' : planName}</button>
       </header>
@@ -373,7 +374,7 @@ function MeMenu({ user, go, logout }: { user: User; go: (p: Page) => void; logou
   return (
     <div className="me-menu" ref={ref}>
       <button className="nav-item" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
-        {user.avatar ? <img className="avatar-dot" src={user.avatar} alt="" referrerPolicy="no-referrer" /> : <span className="avatar-dot">{initial}</span>}
+        {user.avatar ? <Avatar className="avatar-dot" src={user.avatar} name={user.name || user.email} /> : <span className="avatar-dot">{initial}</span>}
         <span>Profil saya</span><span className="tip" aria-hidden>Profil saya</span>
       </button>
       {open && (
@@ -423,7 +424,7 @@ function WorkspaceSwitcher({ accounts, channel, go, compact }: { accounts: Socia
     <div className={'ws' + (compact ? ' compact' : '')} ref={ref}>
       <button className="ws-current" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
         <span className="ws-avatar">
-          {cur?.avatar ? <img src={cur.avatar} alt="" /> : <span className="avatar">{cur ? (cur.username || '?').slice(0, 1).toUpperCase() : <Icon name="plus" size={14} />}</span>}
+          {cur ? <Avatar key={cur.type + cur.id} src={cur.avatar} fallback={avatarFallback(cur)} name={accountLabel(cur)} /> : <span className="avatar"><Icon name="plus" size={14} /></span>}
           {cur && <span className="ws-badge"><ChannelLogo type={cur.type} size={16} /></span>}
         </span>
         <span className="ws-text">
@@ -441,7 +442,7 @@ function WorkspaceSwitcher({ accounts, channel, go, compact }: { accounts: Socia
                 const on = a.type === channel && a.current
                 return (
                   <button key={a.id} role="menuitem" className={'ws-item' + (on ? ' on' : '')} disabled={!!busy} onClick={() => pick(a)}>
-                    {a.avatar ? <img className="avatar" src={a.avatar} alt="" /> : <span className="avatar" />}
+                    <Avatar src={a.avatar} fallback={avatarFallback(a)} name={accountLabel(a)} />
                     <span className="ellipsis">{accountLabel(a)}</span>
                     {busy === a.type + a.id ? <Spinner /> : on ? <span aria-label="sedang dibuka" style={{ display: "grid" }}><Icon name="check" size={16} /></span> : !a.active ? <span className="badge orange">nonaktif</span> : null}
                   </button>

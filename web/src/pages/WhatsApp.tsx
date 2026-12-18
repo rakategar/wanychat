@@ -221,7 +221,7 @@ function WaAutomations({ billing }: { billing: Billing | null }) {
         </div>
       )}
       {!rules ? <Loader /> : rules.length === 0 ? (
-        <Empty art="/lp/il/coba-alur.svg" title="Belum ada automasi">
+        <Empty art="/lp/ic/tombol-dm.svg" title="Belum ada automasi">
           <p>Contoh: pelanggan kirim <code>harga</code>, lalu otomatis dapat daftar harga dan tombol "Lihat katalog".</p>
           <button className="btn primary" onClick={() => create()}>Buat automasi pertama</button>
         </Empty>

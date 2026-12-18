@@ -163,6 +163,9 @@ img.avatar-dot { display: inline-block; }
     display: flex; position: sticky; top: 0; z-index: 20; align-items: center; justify-content: space-between; gap: 10px;
     padding: calc(8px + env(safe-area-inset-top)) var(--gutter) 8px; background: var(--surface); border-bottom: 1px solid var(--line);
   }
+  .mb-logo { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 10px; }
+  .mb-logo img { width: 32px; height: 32px; display: block; }
+  .mb-logo:active { transform: scale(.94); }
   .tabbar {
     position: fixed; bottom: 0; left: 0; right: 0; z-index: 20; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr;
     background: var(--surface); border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom);
@@ -393,8 +396,8 @@ button.badge { cursor: pointer; font-family: inherit; }
 
 /* ===================== Empty state (ilustrasi > judul > teks > tombol) ===================== */
 .empty { text-align: center; padding: 48px 24px; background: var(--surface); border-radius: var(--r); display: flex; flex-direction: column; align-items: center; }
-.empty .big { display: grid; place-items: center; width: 200px; max-width: 100%; color: var(--brand); }
-.empty .big img { width: 200px; height: auto; border-radius: 10px; }
+.empty .big { display: grid; place-items: center; max-width: 100%; color: var(--brand); }
+.empty .big img { width: 72px; height: 72px; display: block; }
 .empty .big .ico { width: 44px; height: 44px; }
 .empty h3 { margin: 16px 0 4px; font-size: 18px; line-height: 24px; font-weight: 600; }
 .empty .muted { max-width: 380px; }
@@ -601,20 +604,15 @@ img.tt-cover { width: 100%; object-fit: cover; display: block; }
 .tpl-card .d { margin-top: 6px; color: var(--muted); font-size: 13px; line-height: 18px; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .tpl-card .foot { margin-top: auto; padding-top: 16px; display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
 .disc-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; }
-.disc-card { display: flex; flex-direction: column; background: var(--surface); border-radius: var(--r); overflow: hidden; text-decoration: none; color: inherit; border: 1px solid transparent; transition: border-color .15s; }
+.disc-card { display: flex; align-items: center; gap: 16px; padding: 18px 20px; background: var(--surface); border-radius: var(--r); text-decoration: none; color: inherit; border: 1px solid transparent; transition: border-color .15s, transform .25s; min-width: 0; }
 .disc-card:hover { border-color: var(--line); color: inherit; }
-.disc-card .h { padding: 16px 20px 14px; }
+.disc-card .art { flex: none; width: 64px; height: 64px; border-radius: 18px; display: grid; place-items: center; background: linear-gradient(160deg, #f6f2ff 0%, #fff7ec 100%); }
+.disc-card .art img { width: 44px; height: 44px; display: block; transition: transform .35s cubic-bezier(.34,1.56,.64,1); }
+.disc-card:hover .art img { transform: scale(1.08) rotate(-4deg); }
+.disc-card .h { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .disc-card .k { font-size: 12px; color: var(--muted); }
-.disc-card .t { font-size: 15px; font-weight: 500; color: var(--n900); margin-top: 2px; }
-.disc-card .art {
-  flex: 1; display: grid; place-items: center; padding: 18px 22px 0; min-height: 200px;
-  background: linear-gradient(180deg, #ffffff 0%, #efeaff 100%);
-  background-image: linear-gradient(180deg, rgba(255,255,255,1) 0%, rgba(255,255,255,0) 40%), linear-gradient(#ffffff00 0, #ffffff00 0),
-    repeating-linear-gradient(0deg, rgba(123,92,240,.10) 0 1px, transparent 1px 24px), repeating-linear-gradient(90deg, rgba(123,92,240,.10) 0 1px, transparent 1px 24px),
-    linear-gradient(180deg, #ffffff 0%, #ece6ff 100%);
-}
-.disc-card .art img { width: 100%; max-width: 420px; border-radius: 12px 12px 0 0; transition: transform .35s cubic-bezier(.43,.195,.02,1); }
-.disc-card:hover .art img { transform: translateY(-6px); }
+.disc-card .t { font-size: 15px; font-weight: 500; color: var(--n900); margin-top: 2px; line-height: 20px; }
+.disc-card .go { flex: none; color: var(--n500); display: grid; }
 @media (max-width: 1100px) { .action-cards, .tpl-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 700px) { .action-cards, .tpl-cards, .disc-cards { grid-template-columns: 1fr; gap: 12px; } .tpl-card { min-height: 0; } }
 
@@ -661,9 +659,10 @@ img.tt-cover { width: 100%; object-fit: cover; display: block; }
 .auth { min-height: 100vh; display: grid; grid-template-columns: minmax(300px, 44%) 1fr; background: var(--bg); }
 .auth .auth-side {
   position: relative; margin: 0; border-radius: 0; display: flex; flex-direction: column; justify-content: space-between; gap: 32px;
-  padding: 36px clamp(24px, 4vw, 56px); background: #171615 url('/lp/pemilik.webp') center 30% / cover no-repeat; color: #fff; overflow: hidden;
+  padding: 36px clamp(24px, 4vw, 56px); color: #fff; overflow: hidden;
+  background: radial-gradient(120% 70% at 15% 0%, rgba(191,155,245,.55) 0%, rgba(191,155,245,0) 60%), radial-gradient(90% 60% at 100% 100%, rgba(195,229,73,.35) 0%, rgba(195,229,73,0) 60%), #241b33;
 }
-.auth-side::before { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(23,22,21,.55) 0%, rgba(23,22,21,.05) 35%, rgba(23,22,21,.2) 55%, rgba(23,22,21,.88) 100%); }
+.auth-side::before { content: ''; position: absolute; inset: 0; background: url('/brand/maskot-bening.webp') right -40px bottom -30px / 260px auto no-repeat; opacity: .16; }
 .auth-side > * { position: relative; }
 .auth-side .brand { color: #fff; }
 .auth-pitch h2 { font-family: var(--heading); font-weight: 900; font-size: clamp(30px, 3.2vw, 46px); line-height: 1; letter-spacing: -0.02em; margin: 0 0 16px; color: #fff; max-width: 13ch; }
@@ -740,8 +739,10 @@ img.tt-cover { width: 100%; object-fit: cover; display: block; }
 .ok-ico { color: var(--success); } .bad-ico { color: var(--danger); }
 .ico.push { margin-left: auto; color: var(--n500); }
 .connect-hero { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 24px; align-items: center; padding: 24px; }
-.connect-art { width: 100%; border-radius: 12px; }
-@media (max-width: 860px) { .connect-hero { grid-template-columns: 1fr; padding: 16px; } }
+.connect-art { display: grid; grid-template-columns: repeat(2, 72px); gap: 14px; justify-content: center; align-content: center; padding: 24px; border-radius: 16px; background: linear-gradient(160deg, #f6f2ff 0%, #fff7ec 100%); }
+.connect-art img { width: 72px; height: 72px; display: block; }
+.connect-art img:nth-child(even) { transform: translateY(14px); }
+@media (max-width: 860px) { .connect-hero { grid-template-columns: 1fr; padding: 16px; } .connect-art { display: none; } }
 .auth-pitch .ob-icon { margin-bottom: 20px; }
 .auth-mascot { width: 56px; height: 56px; display: block; margin: 0 0 14px; }
 .auth-pitch > p { color: rgba(255,255,255,.85); }
@@ -803,3 +804,58 @@ img.tt-cover { width: 100%; object-fit: cover; display: block; }
   .cat-table td:last-child { flex: 1 1 100%; text-align: left !important; margin-left: 40px; }
 }
 .avatar.wa-avatar { background: #e7f8ee; display: grid; place-items: center; flex: none; }
+
+/* ===================== Kenyamanan HP & tablet (audit Des 2026) ===================== */
+img.avatar { background: var(--n100); }
+@media (max-width: 700px) {
+  /* Kartu aksi: panah sejajar teks, tidak memakan satu baris sendiri */
+  .action-card { flex-direction: row; align-items: center; gap: 12px; min-height: 0; }
+  .action-card .go { align-self: center; margin-top: 0; flex: none; }
+  .tpl-card { padding: 16px 18px; }
+  .section-head h2 { font-size: 18px; line-height: 24px; }
+}
+@media (max-width: 640px) {
+  .trial-card { align-items: flex-start; padding: 16px; gap: 12px; }
+  .trial-ico { width: 34px; height: 34px; border-radius: 10px; }
+}
+@media (max-width: 860px) {
+  .promo { gap: 10px; }
+  .promo-text { gap: 6px 10px; font-size: 13px; line-height: 18px; }
+  .promo .btn { height: 30px; }
+  .tabbar button { font-size: 10.5px; padding: 8px 1px 9px; }
+  .tabbar button { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .hello { font-size: 22px; line-height: 28px; }
+  /* Target sentuh minimal ±40px */
+  .btn.sm { min-height: 34px; }
+  .ws.compact .ws-current { height: 40px; }
+}
+@media (min-width: 861px) and (max-width: 1100px) {
+  .action-cards, .tpl-cards { gap: 16px; }
+  .disc-cards { gap: 16px; }
+}
+
+/* Masuk / daftar: satu kolom, tanpa foto, tautan legal di bawah */
+.auth.solo { display: flex; flex-direction: column; min-height: 100vh; min-height: 100svh;
+  background: radial-gradient(70% 50% at 0% 0%, #efe6ff 0%, rgba(239,230,255,0) 70%), radial-gradient(60% 45% at 100% 100%, #f2fbd6 0%, rgba(242,251,214,0) 70%), var(--bg); }
+.auth-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 18px clamp(16px, 4vw, 40px); padding-top: max(18px, env(safe-area-inset-top)); }
+.auth-top .brand { color: var(--n900); font-size: 20px; }
+.auth-top .brand-link { text-decoration: none; }
+.auth-home { font-size: 14px; font-weight: 500; color: var(--n700, #444); text-decoration: none; padding: 8px 12px; border-radius: 999px; background: rgba(255,255,255,.7); border: 1px solid var(--line); }
+.auth-home:hover { color: var(--n900); background: #fff; }
+.auth.solo .auth-main { flex: 1; justify-content: center; padding: 12px var(--gutter) 28px; }
+.auth.solo .auth-card { margin-top: 0; box-shadow: 0 1px 2px rgba(20,16,40,.04), 0 18px 48px rgba(60,40,120,.08); border-radius: 18px; }
+.auth-legal { padding: 20px var(--gutter) calc(24px + env(safe-area-inset-bottom)); text-align: center; font-size: 13px; line-height: 19px; color: var(--muted); display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.auth-legal p { margin: 0; max-width: 440px; }
+.auth-legal nav { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 4px 10px; }
+.auth-legal nav a { color: var(--n800); font-weight: 500; text-decoration: none; }
+.auth-legal nav a:hover { text-decoration: underline; }
+.auth-legal .co { font-size: 12px; }
+@media (max-width: 860px) {
+  .auth.solo .auth-main { justify-content: center; padding-top: 12px; }
+  .auth.solo .auth-card { padding: 24px 20px; }
+}
+@media (max-width: 600px) {
+  /* Banner upgrade lebih ringkas di HP: satu ajakan saja */
+  .promo a.link { display: none; }
+  .promo-text > span { flex: 1 1 100%; }
+}

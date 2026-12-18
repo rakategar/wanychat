@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
-import { accountLabel, api, pendingTemplate, RULE_TEMPLATES, switchAccount, type Account, type Billing, type EventRow, type Me, type Profile, type Rule } from '../api'
+import { accountLabel, avatarFallback, api, pendingTemplate, RULE_TEMPLATES, switchAccount, type Account, type Billing, type EventRow, type Me, type Profile, type Rule } from '../api'
 import { CHANNEL, ChannelLogo, ConnectButtons } from '../components/Connect'
 import type { Page } from '../App'
-import { EVENT_META, Loader, timeAgo } from '../components/ui'
+import { Avatar, EVENT_META, Loader, timeAgo } from '../components/ui'
 import { TrialCard } from '../components/Trial'
 import { Icon, type IconName } from '../components/Icon'
 import { Meter } from './Billing'
@@ -36,7 +36,9 @@ function StartDashboard({ me, go, reload }: { me: Me; go: (p: Page) => void; rel
               <ConnectButtons />
               <p className="hint">Instagram harus akun Profesional (Kreator/Bisnis). Paket {billing.plan.name}: {billing.accounts_limit} Instagram + {billing.accounts_limit} TikTok + {billing.accounts_limit} Page Facebook{(billing.wa_limit ?? 0) > 0 ? <> + {billing.wa_limit} nomor WhatsApp</> : <>. WhatsApp Business khusus paket Bisnis</>}.</p>
             </div>
-            <img src="/lp/il/tiga-langkah.svg" alt="" className="connect-art" />
+            <div className="connect-art" aria-hidden>
+              {['komentar', 'tombol-dm', 'balasan-ai', 'izin'].map((n) => <img key={n} src={`/lp/ic/${n}.svg`} alt="" />)}
+            </div>
           </div>
         </section>
 
@@ -45,7 +47,7 @@ function StartDashboard({ me, go, reload }: { me: Me; go: (p: Page) => void; rel
           <section className="card">
             {accounts.map((a) => (
               <div key={a.type + a.id} className="member-row">
-                {a.avatar ? <img className="avatar" src={a.avatar} alt="" /> : <span className="avatar" />}
+                <Avatar src={a.avatar} fallback={avatarFallback(a)} name={accountLabel(a)} />
                 <div><div className="ellipsis" style={{ fontWeight: 500 }}>{accountLabel(a)}</div><div className="small muted row" style={{ gap: 4 }}><ChannelLogo type={a.type} size={14} /> {CHANNEL[a.type].label}</div></div>
                 <button className="btn sm" onClick={() => { if (a.type === 'facebook') window.location.hash = '/facebook'; else if (a.type === 'whatsapp') switchAccount(a).catch(() => {}); else go(a.type === 'tiktok' ? 'tiktok' : 'dashboard') }}>Buka</button>
               </div>
@@ -240,13 +242,13 @@ function ActionCard({ icon, title, desc, onClick }: { icon: IconName; title: str
   )
 }
 
-// "Pelajari lebih lanjut": kartu edukasi besar dengan ilustrasi (pola Discover di Home ManyChat)
+// "Pelajari lebih lanjut": kartu edukasi dengan ikon kaca pastel yang sama dengan landing
 function Discover() {
   const items = [
-    { k: 'Yang perlu diketahui', t: 'Cara komentar berubah jadi DM', art: '/lp/il/komentar-ke-dm.svg', href: '/#cara-kerja' },
-    { k: 'Mulai dari sini', t: 'Balasan AI dari info produkmu', art: '/lp/il/balasan-ai.svg', href: '/#fitur' },
-    { k: 'Praktik terbaik', t: 'Follow-up yang tidak terasa spam', art: '/lp/il/follow-up.svg', href: '/#faq' },
-    { k: 'Analitik', t: 'Lihat post mana yang paling banyak lead', art: '/lp/il/analitik-lead.svg', href: '#/analytics' },
+    { k: 'Yang perlu diketahui', t: 'Cara komentar berubah jadi DM', art: '/lp/ic/komentar.svg', href: '/#cara-kerja' },
+    { k: 'Mulai dari sini', t: 'Balasan AI dari info produkmu', art: '/lp/ic/balasan-ai.svg', href: '/#fitur' },
+    { k: 'Praktik terbaik', t: 'Follow-up yang tidak terasa spam', art: '/lp/ic/follow-up.svg', href: '/#faq' },
+    { k: 'Analitik', t: 'Lihat post mana yang paling banyak lead', art: '/lp/ic/analitik.svg', href: '#/analytics' },
   ]
   return (
     <>
@@ -254,8 +256,9 @@ function Discover() {
       <div className="disc-cards">
         {items.map((d) => (
           <a key={d.t} className="disc-card" href={d.href}>
-            <div className="h"><div className="k">{d.k}</div><div className="t">{d.t}</div></div>
-            <div className="art"><img src={d.art} alt="" loading="lazy" /></div>
+            <span className="art"><img src={d.art} alt="" width={44} height={44} loading="lazy" /></span>
+            <span className="h"><span className="k">{d.k}</span><span className="t">{d.t}</span></span>
+            <span className="go" aria-hidden><Icon name="right" size={16} /></span>
           </a>
         ))}
       </div>

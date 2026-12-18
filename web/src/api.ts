@@ -486,3 +486,7 @@ export interface Order {
   proof_duplicate: boolean
 }
 export interface OrderAction { ok: true; status: OrderStatus; warning: string; notified: boolean; notify_error: string }
+
+// Cadangan foto profil: Page Facebook punya alamat foto publik yang tidak kedaluwarsa
+export const avatarFallback = (a: Pick<SocialAccount, 'type' | 'id'>) =>
+  a.type === 'facebook' && /^\d+$/.test(a.id) ? `https://graph.facebook.com/${a.id}/picture?type=square&width=96&height=96` : undefined

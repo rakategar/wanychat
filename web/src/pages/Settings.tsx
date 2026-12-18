@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { accountLabel, api, connectUrl, switchAccount, type Account, type Billing, type FacebookPage, type Me, type Profile, type SocialAccount } from '../api'
-import { Confirm, Field, Spinner, Switch, useToast } from '../components/ui'
+import { accountLabel, api, avatarFallback, connectUrl, switchAccount, type Account, type Billing, type FacebookPage, type Me, type Profile, type SocialAccount } from '../api'
+import { Avatar, Confirm, Field, Spinner, Switch, useToast } from '../components/ui'
 import { Icon } from '../components/Icon'
 import { InstallCard } from '../components/Install'
 import { CHANNEL, ChannelLogo } from '../components/Connect'
@@ -124,7 +124,7 @@ function InstagramSection({ account, billing, reload }: { account: Account; bill
     <>
       <section className="card stack">
         <div className="row" style={{ flexWrap: 'nowrap', gap: 14 }}>
-          {account.avatar ? <img className="avatar" style={{ width: 56, height: 56 }} src={account.avatar} alt="" /> : <span className="avatar" style={{ width: 56, height: 56 }} />}
+          <Avatar src={account.avatar} name={account.username} size={56} />
           <div style={{ minWidth: 0 }}>
             <div style={{ fontWeight: 700, fontSize: 20, letterSpacing: '-0.02em' }}><span className="row" style={{ gap: 8 }}><ChannelLogo type="instagram" size={22} />@{account.username}</span></div>
             <div className="muted" style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{account.name}</div>
@@ -247,7 +247,7 @@ function LinkedAccounts({ me, channel, reload }: { me: Me; channel: string; relo
         {accounts.length === 0 && <p className="muted" style={{ margin: 0 }}>Belum ada akun terhubung.</p>}
         {accounts.map((a) => (
           <div key={a.type + a.id} className="member-row">
-            {a.avatar ? <img className="avatar" src={a.avatar} alt="" /> : <span className="avatar" />}
+            <Avatar src={a.avatar} fallback={avatarFallback(a)} name={accountLabel(a)} />
             <div>
               <div className="ellipsis" style={{ fontWeight: 700 }}>{accountLabel(a)}</div>
               <div className="small muted">

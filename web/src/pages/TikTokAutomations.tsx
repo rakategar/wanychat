@@ -59,7 +59,7 @@ export function TtAutomations({ tiktok, billing, videos }: { tiktok: TikTokAccou
       </div>
 
       {!rules ? <Loader /> : rules.length === 0 ? (
-        <Empty art="/lp/il/coba-alur.svg" title="Belum ada automasi TikTok">
+        <Empty art="/lp/ic/tombol-dm.svg" title="Belum ada automasi TikTok">
           <p>Contoh: orang komentar <code>harga</code> di video, lalu otomatis dibalas "Cek link di bio ya!". Atau sembunyikan komentar promosi judi otomatis.</p>
           <div className="row" style={{ justifyContent: 'center' }}>
             <button className="btn primary" onClick={() => create()}>Buat automasi balasan</button>
@@ -297,7 +297,7 @@ export function TtActivity() {
         </div>
       </div>
       {!events ? <Loader /> : shown.length === 0 ? (
-        <Empty art="/lp/il/komentar-ke-dm.svg" title="Belum ada aktivitas">Komentar di video yang punya automasi aktif akan tercatat di sini.</Empty>
+        <Empty art="/lp/ic/komentar.svg" title="Belum ada aktivitas">Komentar di video yang punya automasi aktif akan tercatat di sini.</Empty>
       ) : (
         <div className="feed">
           {shown.map((e) => {

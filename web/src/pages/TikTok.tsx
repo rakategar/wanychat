@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { Page } from '../App'
 import { api, connectUrl, type Billing, type SocialAccount, type TikTokAccount } from '../api'
-import { Confirm, Empty, Loader, Spinner, timeAgo, useToast } from '../components/ui'
+import { Avatar, Confirm, Empty, Loader, Spinner, timeAgo, useToast } from '../components/ui'
 import { Icon } from '../components/Icon'
 import { compact, ttDate, TT_SCOPES, type TtComment, type TtProfile, type TtVideo } from '../tiktok'
 import { TtActivity, TtAutomations } from './TikTokAutomations'
@@ -98,8 +98,7 @@ function Connected({ tiktok, billing, inactive, view, go }: { tiktok: TikTokAcco
     <div className="stack" style={{ gap: 20 }}>
       {view === 'dashboard' && <section className="card tt-profile">
         <div className="row" style={{ flexWrap: 'nowrap', gap: 14 }}>
-          {(profile?.profile_image || tiktok.avatar) ? <img className="avatar" style={{ width: 64, height: 64 }} src={profile?.profile_image || tiktok.avatar} alt="" />
-            : <span className="avatar" style={{ width: 64, height: 64 }} />}
+          <Avatar src={profile?.profile_image || tiktok.avatar} fallback={profile?.profile_image ? tiktok.avatar : undefined} name={tiktok.username || tiktok.display_name} size={64} />
           <div style={{ minWidth: 0 }}>
             <div style={{ fontWeight: 700, fontSize: 22, letterSpacing: '-0.02em' }} className="ellipsis">@{profile?.username || tiktok.username}</div>
             <div className="muted small ellipsis">{profile?.display_name || tiktok.display_name}</div>
@@ -214,7 +213,7 @@ function Comments({ video }: { video: TtVideo }) {
             return (
               <article key={c.comment_id} className={'tt-comment' + (hidden ? ' hidden' : '')}>
                 <div className="row" style={{ flexWrap: 'nowrap', alignItems: 'flex-start', gap: 10 }}>
-                  {c.profile_image ? <img className="avatar" src={c.profile_image} alt="" /> : <span className="avatar" />}
+                  <Avatar src={c.profile_image} name={c.display_name || c.username || ''} />
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div className="small"><b>{c.display_name || c.username || 'Pengguna TikTok'}</b>{c.owner && <span className="badge" style={{ marginLeft: 6 }}>kamu</span>}
                       <span className="muted"> · {timeAgo(ttDate(c.create_time))}</span>{hidden && <span className="badge orange" style={{ marginLeft: 6 }}>disembunyikan</span>}</div>
