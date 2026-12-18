@@ -181,7 +181,7 @@ DeepSeek credential: create it in the n8n cloud UI (Credentials → DeepSeek), t
 6. Deploy: `python3 tables.py cloud` (adds `wany_orders`, `rules.ai_orders`, `wany_wa_accounts` incl. `app_id`/`app_secret`, `wany_products`, `wany_pay_methods`, `sessions.wa_phone_id`), then `TARGET=cloud python3 build.py && python3 deploy_cloud.py`.
 
 ## Superadmin (`https://wanychat.remot.in/#/admin`)
-- Users (plan, active period, suspend, force logout), subscription analytics, revenue/profit, AI token usage (estimate), plans & prices, technical settings (Meta, DOKU, AI, maintenance mode, announcement), password + 2FA (TOTP), audit log.
+- Users (plan, active period, suspend, force logout), subscription analytics, revenue/profit, AI token usage (estimate), plans & prices, technical settings (Meta, DOKU/Midtrans, AI, maintenance mode, announcement), password + 2FA (TOTP), audit log.
 - Initial login: `SA_USER=... SA_PASSWORD=... python3 n8n/sa_setup.py`. **Change the password and turn on 2FA** from the Keamanan tab after your first login.
 - Security: scrypt password, 12-hour HttpOnly + SameSite=Strict cookie (Path=/sa-api) tied to the User-Agent, session stored as SHA-256 only, 30-minute idle logout, login limits (5/IP, 20/edge IP, 30 global per 15 minutes), CSRF header + Origin check, every action logged to `wany_audit`.
 
@@ -192,6 +192,14 @@ DeepSeek credential: create it in the n8n cloud UI (Credentials → DeepSeek), t
 4. Flow: the user picks a plan + payment method in `#/billing` → `billing.checkout` computes the total (plan price + DOKU fee + 11% VAT on the fee, grossed up and rounded up to Rp 100, so the net received ≥ plan price) → DOKU Checkout (`/checkout/v1/payment`, only that method) → HTTP notification → signature (HMAC-SHA256 over the raw body, Request-Target `/webhook/wany-doku`) is checked and logged, then the status is re-fetched from `GET /orders/v1/status/{invoice}` + amount check → plan active for 1 month (paying again extends from the current end date). The daily 04.00 sync re-checks pending orders from the last 3 days; 3 days after the period ends without payment, the plan drops to Gratis.
 5. Fee table (DOKU list prices, before VAT) lives in `n8n/code/lib_doku.js`; override per method with the `doku_fees` setting (JSON `{"METHOD": [percent, rupiah]}`) if DOKU gives you different rates. `doku_fee_to_customer=false` stops charging fees to customers.
 6. There is no automatic recurring charge (DOKU Checkout has none); customers pay again each month.
+
+## Midtrans payments (Snap, prepaid, 1 month per payment)
+Gateway for new checkouts is picked by the `payment_provider` setting (`doku` | `midtrans`); old orders are always checked at the gateway that created them.
+1. Superadmin → Teknis → Pembayaran: `Gateway aktif` = `midtrans`, `Mode` = `sandbox` (or `production` after Midtrans approves the merchant).
+2. Sandbox: dashboard.sandbox.midtrans.com → Settings → Access Keys → Server Key (`SB-Mid-server-…`) → `Server key sandbox`. Production keys are stored separately (`Server key produksi`), so switching modes keeps both.
+3. Midtrans dashboard → Settings → Payment → Notification URL: `https://wanychat.remot.in/webhook/wany-midtrans` (also sent per transaction as `X-Override-Notification`). Finish redirect: `https://wanychat.remot.in/#/billing?paid=1`.
+4. Flow is the same as DOKU: plan + method in `#/billing` → total incl. Midtrans fee + VAT → Snap redirect limited to that method → notification (SHA-512 signature) → status re-fetched from Core API `/v2/{order_id}/status` + amount check → plan active 1 month.
+5. Sandbox test payments: use the Midtrans simulator (simulator.sandbox.midtrans.com) for QRIS / VA / GoPay; nothing is charged.
 
 ## Plans, accounts, AI credits, analytics
 | Plan | Price | DM / month | AI replies / month | IG accounts | WhatsApp numbers | Extras |
