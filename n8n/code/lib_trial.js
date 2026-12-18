@@ -51,7 +51,7 @@ function trialCheck(r) {
   const ledger = (r.ledger || []).filter(x => x && x.id);
   if (ledger.some(x => String(x.group_id) === gid || String(x.user_id) === String(u.uid))) return no('used', 'Akun ini sudah pernah memakai free trial.');
   if (b && b.plan && b.plan !== 'free' && b.status !== 'expired' && b.status !== 'trial_ended') return no('paid', 'Paketmu sudah aktif, free trial tidak diperlukan.');
-  if (b && (b.last_order_id || ['doku', 'midtrans', 'admin'].includes(String(b.source || '')))) return no('paid_before', 'Free trial khusus untuk pengguna baru yang belum pernah berlangganan.');
+  if (b && (b.last_order_id || ['doku', 'midtrans', 'admin', 'beta'].includes(String(b.source || '')))) return no('paid_before', 'Free trial khusus untuk pengguna baru yang belum pernah berlangganan.');
   if (!r.social.length) return no('no_account', 'Hubungkan akun Instagram, Page Facebook, atau TikTok dulu, lalu mulai free trial.');
   const used = new Set();
   for (const x of ledger) for (const s of socialList(x.social_ids)) used.add(s);

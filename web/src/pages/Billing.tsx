@@ -131,7 +131,7 @@ export default function BillingPage({ billing: initial, reload }: { billing: Bil
           <div className="small">
             {!paid && 'Paket gratis selamanya. Upgrade kapan saja untuk kuota lebih besar, follow-up, dan AI.'}
             {paid && billing.trial?.active && <>Free trial sampai <b>{date(billing.period_end)}</b>, lalu kembali ke Gratis. Berlangganan {plan.name} sekarang tidak menghapus sisa trial: 1 bulan dihitung setelah trial selesai.</>}
-            {paid && !billing.trial?.active && <>Aktif sampai <b>{date(billing.period_end)}</b>.{billing.source !== 'manual' && ' Bayar lagi sebelum tanggal itu untuk memperpanjang 1 bulan (sisa masa aktif tidak hilang).'}</>}
+            {paid && !billing.trial?.active && <>Aktif sampai <b>{date(billing.period_end)}</b>.{billing.source === 'beta' && ' Hadiah peserta early access Wanychat.'}{billing.source !== 'manual' && ' Bayar lagi sebelum tanggal itu untuk memperpanjang 1 bulan (sisa masa aktif tidak hilang).'}</>}
             {billing.accounts_limit > 1 && <div style={{ marginTop: 6 }}>{billing.accounts_used} dari {billing.accounts_limit} akun Instagram terpakai. <a href="#/settings">Kelola akun</a></div>}
             {!billing.is_owner && billing.owner_username && <div style={{ marginTop: 6 }}>Langganan grup milik <b>@{billing.owner_username}</b>. Pembayaran dari akun ini memperpanjang paket grup.</div>}
             {billing.status === 'past_due' && <div className="callout pink" style={{ marginTop: 10 }}>Tagihan bulan ini gagal. Perbarui pembayaran supaya paket tidak turun ke Gratis.</div>}

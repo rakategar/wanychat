@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { accountLabel, api, connectUrl, type Me, type Onboarding as Ob, type User } from '../api'
+import { accountLabel, api, connectUrl, type Billing, type Me, type Onboarding as Ob, type User } from '../api'
 import { Brand, Loader, Spinner, useToast } from '../components/ui'
 import { Icon } from '../components/Icon'
 import { ChannelLogo } from '../components/Connect'
@@ -135,7 +135,7 @@ export default function Onboarding({ me, onUser, onDone }: { me: Me; onUser: (u:
           {step === 'source' && <SourceStep initial={ob.heard_from || []} busy={busy === 'source'} back={() => goStep('about')}
             next={(list) => run('source', async () => { await save({ heard_from: list, step: 'plan' }); goStep('plan') })} />}
 
-          {step === 'plan' && <PlanStep busy={busy} back={() => goStep('source')}
+          {step === 'plan' && <PlanStep busy={busy} back={() => goStep('source')} gift={me.billing.source === 'beta' && me.billing.plan.price > 0 ? me.billing : null}
             choose={(plan) => run(plan.id, async () => { await save({ step: 'done', done: true }); onDone(plan.price ? '/billing?plan=' + plan.id : '/dashboard') })} />}
         </div>
       </main>
@@ -178,12 +178,30 @@ function SourceStep({ initial, busy, back, next }: { initial: string[]; busy: bo
   )
 }
 
-function PlanStep({ busy, back, choose }: { busy: string; back: () => void; choose: (p: Plan) => void }) {
+// gift = paket hadiah early access yang sedang aktif: tidak perlu memilih / membayar paket
+function PlanStep({ busy, back, choose, gift }: { busy: string; back: () => void; choose: (p: Plan) => void; gift?: Billing | null }) {
   const [plans, setPlans] = useState<Plan[] | null>(null)
   const [trial, setTrial] = useState<PublicTrial | null>(null)
   useEffect(() => { loadPublicCatalog().then((c) => { setPlans(c.plans); setTrial(c.trial) }) }, [])
   if (!plans) return <Loader />
   const free = plans.find((p) => p.price === 0)
+  if (gift && free) {
+    const until = gift.period_end ? new Date(gift.period_end).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' }) : ''
+    return (
+      <>
+        <h1 className="auth-title">Paket {gift.plan.name} kamu sudah aktif</h1>
+        <div className="callout green ob-trial">
+          <Icon name="spark" size={18} />
+          <span><b>Hadiah peserta early access.</b> Kamu memakai paket {gift.plan.name} gratis{until && <> sampai <b>{until}</b></>}. Tidak perlu memilih atau membayar paket sekarang.</span>
+        </div>
+        <div className="row between">
+          <button className="btn ghost sm" onClick={back}><Icon name="back" size={15} /> Kembali</button>
+          {/* Paket gratis hanya dipakai untuk menutup onboarding (langsung ke Beranda); billing hadiah tidak berubah */}
+          <button className="btn primary" disabled={!!busy} onClick={() => choose(free)}>{busy === free.id ? <Spinner /> : 'Masuk ke dasbor'}</button>
+        </div>
+      </>
+    )
+  }
   return (
     <>
       <h1 className="auth-title">Pilih paket kamu</h1>

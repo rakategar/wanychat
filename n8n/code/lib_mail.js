@@ -87,4 +87,53 @@ function mailContact(to, m) {
     'Dikirim otomatis dari form kontak Wanychat · PT Remotin Cloud Infrastructure.');
   return { from: mailFrom(), to, subject: subject.slice(0, 150), text, html, reply_to: m.email };
 }
+
+// Notifikasi ke tim: ada pendaftar early access baru (Reply-To = pendaftar, jadi tinggal tekan Balas)
+// a = { name, email, platform, social, business, registered_at }
+const BETA_PLATFORM_NAMES = { instagram: 'Instagram', tiktok: 'TikTok', facebook: 'Facebook', whatsapp: 'WhatsApp', lainnya: 'Lainnya' };
+function mailBetaApplied(to, a) {
+  const clean = (v) => String(v || '').replace(/[\r\n]+/g, ' ').trim();
+  const subject = '[Wanychat Beta] Pendaftar baru: ' + clean(a.name) + ' (' + clean(a.social) + ')';
+  const reg = a.registered_at ? new Date(a.registered_at).toLocaleString('id-ID', { timeZone: 'Asia/Jakarta', dateStyle: 'medium', timeStyle: 'short' }) + ' WIB' : '-';
+  const rows = [['Nama', clean(a.name)], ['Email', clean(a.email)], ['Platform', BETA_PLATFORM_NAMES[a.platform] || clean(a.platform)],
+    ['Username', clean(a.social)], ['Akun dibuat', reg]];
+  const review = mailBase() + '/#/admin/beta';
+  const text = 'Pendaftar early access baru:\n\n' + rows.map(r => r[0] + ': ' + r[1]).join('\n') + '\n\nBisnis:\n' + String(a.business || '')
+    + '\n\nReview & aktifkan di superadmin: ' + review + '\n\n— dikirim otomatis dari form early access Wanychat';
+  const html = mailLayout(subject, '<p><b>Ada pendaftar early access baru.</b> Tekan Balas untuk menghubungi pendaftar langsung.</p>'
+    + '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border-collapse:collapse;margin:14px 0">'
+    + rows.map(r => '<tr><td style="padding:6px 0;border-bottom:1px solid #ddd;color:#555;width:40%">' + escHtml(r[0]) + '</td><td style="padding:6px 0;border-bottom:1px solid #ddd;font-weight:700">' + escHtml(r[1]) + '</td></tr>').join('')
+    + '</table><p style="margin:0 0 6px;color:#555">Bisnis yang dimiliki / ingin dikembangkan:</p>'
+    + '<div style="white-space:pre-wrap;background:#f6f6f6;border:2px solid #111;border-radius:10px;padding:12px">' + escHtml(a.business) + '</div>'
+    + mailButton(review, 'Review di Superadmin'),
+    'Dikirim otomatis dari form early access Wanychat · PT Remotin Cloud Infrastructure.');
+  return { from: mailFrom(), to, subject: subject.slice(0, 150), text, html, reply_to: clean(a.email) };
+}
+
+// Ke pendaftar: akses early access aktif + link grup WhatsApp beta. o = { wa_link, plan_name, until }
+function mailBetaApproved(to, name, o) {
+  o = o || {};
+  const hi = 'Halo ' + (String(name || '').replace(/[\r\n]+/g, ' ').trim() || 'kak') + ',';
+  const subject = 'Akses early access Wanychat kamu sudah aktif';
+  const until = o.until ? new Date(o.until).toLocaleDateString('id-ID', { timeZone: 'Asia/Jakarta', dateStyle: 'long' }) : '';
+  const login = mailBase() + '/#/login';
+  const wa = /^https:\/\/chat\.whatsapp\.com\//.test(String(o.wa_link || '')) ? String(o.wa_link) : '';
+  const gift = o.plan_name ? 'Sebagai peserta beta, kamu dapat paket ' + o.plan_name + ' gratis' + (until ? ' sampai ' + until : '') + '.' : '';
+  const rules = ['Unggah konten di media sosial minimal 2 post per minggu, dengan fitur automasi Wanychat aktif.',
+    'Berikan feedback: fitur yang membantu, yang membingungkan, dan bug yang kamu temukan.'];
+  const text = hi + '\n\nSelamat, pendaftaran early access kamu disetujui. Dasbor Wanychat kamu sudah bisa dibuka.\n'
+    + (gift ? '\n' + gift + '\n' : '')
+    + (wa ? '\nGabung grup WhatsApp peserta beta (diskusi langsung dengan tim Wanychat):\n' + wa + '\n' : '')
+    + '\nMasuk ke dasbor: ' + login + '\n\nSelama masa beta, peserta wajib:\n' + rules.map((r, i) => (i + 1) + '. ' + r).join('\n')
+    + '\n\nTerima kasih sudah ikut membangun Wanychat!\n\n— Tim Wanychat\n' + mailBase();
+  const html = mailLayout(subject, '<p>' + escHtml(hi) + '</p><p>Selamat, pendaftaran <b>early access</b> kamu disetujui. Dasbor Wanychat kamu sudah bisa dibuka. 🎉</p>'
+    + (gift ? '<p style="background:#e8f8ee;border:2px solid #111;border-radius:10px;padding:10px 12px;font-weight:700">' + escHtml(gift) + '</p>' : '')
+    + (wa ? '<p>Gabung grup WhatsApp peserta beta untuk diskusi langsung dengan tim Wanychat:</p>' + mailButton(wa, 'Gabung grup WhatsApp beta')
+      + '<p style="font-size:13px;color:#555;word-break:break-all">' + escHtml(wa) + '</p>' : '')
+    + mailButton(login, 'Masuk ke dasbor')
+    + '<p style="margin-bottom:6px"><b>Selama masa beta, peserta wajib:</b></p><ol style="margin-top:0;padding-left:20px">'
+    + rules.map(r => '<li style="margin-bottom:4px">' + escHtml(r) + '</li>').join('') + '</ol>'
+    + '<p>Terima kasih sudah ikut membangun Wanychat!</p>');
+  return { from: mailFrom(), to, subject, text, html, reply_to: '' };
+}
 // ---- akhir lib_mail.js ----

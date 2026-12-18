@@ -75,10 +75,10 @@ for (const cur of Object.values(billingBy)) {
   billingBy[String(cur.account_id)] = b;
   audit('trial_ended', b.account_id, 'free trial ' + cur.plan + ' selesai ' + new Date(end || now).toISOString().slice(0, 10));
 }
-// Ledger yang billing-nya sudah bukan trial lagi (habis atau sudah bayar) ditandai selesai
+// Ledger yang billing-nya sudah bukan trial lagi (habis atau sudah bayar) ditandai selesai; hadiah early access bukan konversi
 for (const t of Object.values(trialBy)) {
   const b = billingBy[String(t.group_id)];
-  if (!b || b.status !== 'trial') out.push({ json: { kind: 'trial', trial: { id: Number(t.id), status: b && b.status === 'active' ? 'converted' : 'ended' } } });
+  if (!b || b.status !== 'trial') out.push({ json: { kind: 'trial', trial: { id: Number(t.id), status: b && b.status === 'active' && b.source !== 'beta' ? 'converted' : 'ended' } } });
 }
 
 // 3) Paket berbayar yang lewat masa aktif + tenggang turun ke Gratis

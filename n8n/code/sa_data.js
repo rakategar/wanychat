@@ -1,5 +1,6 @@
 // Data dasbor superadmin: ringkasan bisnis, pengguna, pembayaran, audit, setelan (rahasia disamarkan).
 //#include lib_plans.js
+//#include lib_beta.js
 const { action, params } = $('Cek Admin').first().json;
 const settings = {};
 for (const it of $('Baca Settings').all()) if (it.json.key) settings[it.json.key] = it.json.value ?? '';
@@ -40,6 +41,11 @@ const userBy = {};
 for (const u of wanyUsers.sort((a, b) => Number(a.id) - Number(b.id))) userBy[String(u.group_id || u.uid)] = u;
 const linked = accounts.filter(a => a.access_token && a.owner_id !== 'unlinked');
 const gids = [...new Set(Object.keys(userBy).concat(linked.map(groupOf)).concat(ttAll.map(a => String(a.owner_id))))];
+// Early access: baris wany_beta + waktu akun dibuat (baris wany_users paling awal per uid)
+const betaRows = rows('Baca Beta SA');
+const userRowsByUid = {};
+for (const u of wanyUsers) (userRowsByUid[String(u.uid)] = userRowsByUid[String(u.uid)] || []).push(u);
+const betaOf = (w) => betaState(settings, w, betaRowOf(betaRows, w.uid), userCreatedMs(userRowsByUid[String(w.uid)], w.uid));
 const users = gids.map(gid => {
   const w = userBy[gid] || null;
   const b = billingBy[gid] || null;
@@ -68,6 +74,7 @@ const users = gids.map(gid => {
     rules: ig.reduce((t, a) => t + (ruleCount[a.ig_user_id] || 0), 0), last_event_at: last ? new Date(last).toISOString() : '',
     owner_id: '', owner_username: '', group_size: ig.length + tt.length, active: true,
     credits: creditBalance(c), credits_granted: num(c.granted), credits_used: num(c.used),
+    beta: w ? betaOf(w).status : '',
   };
 });
 const createdIn = (m) => users.filter(x => x.created_at && monthKey(x.created_at) === m).length;
@@ -107,6 +114,7 @@ function overview() {
       mrr, auto_renew: users.filter(x => x.auto_renew).length,
       canceled: users.filter(x => x.status === 'canceled').length, past_due: users.filter(x => x.status === 'past_due').length,
       rules: rules.length,
+      beta_pending: users.filter(x => x.beta === 'pending').length,
     },
     plans: plans.map(p => ({ id: p.id, name: p.name, price: num(p.price), users: users.filter(x => x.plan === p.id).length })),
     months: byMonth,
@@ -162,8 +170,41 @@ function settingsView() {
   };
 }
 
+// Daftar early access: semua pendaftar (punya baris wany_beta) + akun baru yang belum mengisi form.
+// Status dihitung seolah mode beta menyala, supaya daftar tetap bisa dikelola saat mode beta dimatikan sementara.
+function betaView() {
+  const sim = Object.assign({}, settings, { beta_mode: 'true' });
+  const list = [];
+  for (const [uid, urows] of Object.entries(userRowsByUid)) {
+    const w = urows.slice().sort((a, b) => Number(b.id) - Number(a.id))[0];
+    const row = betaRowOf(betaRows, uid);
+    const created = userCreatedMs(urows, uid);
+    const st = betaState(sim, w, row, created);
+    if (!row && !(settings.beta_since && st.status === 'form')) continue;
+    const gid = String(w.group_id || w.uid);
+    const b = billingBy[gid] || null;
+    list.push({
+      uid, group_id: gid, email: w.email || '', name: (row && row.name) || w.name || '', avatar: w.avatar || '',
+      email_verified: isTrue(w.email_verified), google: !!w.google_sub, created_at: created ? new Date(created).toISOString() : '',
+      last_login_at: w.last_login_at || '', status: st.status, access_now: betaState(settings, w, row, created).access,
+      platform: row ? row.platform || '' : '', social: row ? row.social || '' : '', business: row ? row.business || '' : '',
+      applied_at: row ? row.applied_at || '' : '', decided_at: row ? row.decided_at || '' : '', plan: row ? row.plan || '' : '', note: row ? row.note || '' : '',
+      billing: b ? { plan: b.plan || 'free', status: b.status || '', period_end: b.period_end || '', source: b.source || '' } : null,
+    });
+  }
+  list.sort((a, b) => String(b.applied_at || b.created_at).localeCompare(String(a.applied_at || a.created_at)));
+  const count = (k) => list.filter(x => x.status === k).length;
+  return {
+    mode: betaOn(settings), since: settings.beta_since || '', wa_link: settings.beta_wa_link || '', plan: settings.beta_plan || 'pro',
+    days: Number(settings.beta_days) || 30, allow: settings.beta_allow || '', always: BETA_ALWAYS,
+    counts: { pending: count('pending'), form: count('form'), approved: count('approved'), rejected: count('rejected') },
+    list,
+  };
+}
+
 let response;
-if (action === 'sa.overview') response = { ok: true, overview: overview() };
+if (action === 'sa.beta') response = { ok: true, beta: betaView(), plans: plans.filter(x => x.id !== 'free').map(x => ({ id: x.id, name: x.name, price: num(x.price) })) };
+else if (action === 'sa.overview') response = { ok: true, overview: overview() };
 else if (action === 'sa.users') response = { ok: true, users: users.sort((a, b) => String(b.created_at).localeCompare(String(a.created_at))), plans };
 else if (action === 'sa.payments') {
   const names = Object.fromEntries(accounts.map(a => [String(a.ig_user_id), a.username]).concat(users.map(u => [u.group_id, u.email || u.username])));

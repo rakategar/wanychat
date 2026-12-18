@@ -12,4 +12,5 @@ const tc = loadTrial(settings);
 const ch = trialChoices(plans, tc);
 const tp = ch[0];
 const trial = tc.enabled && tp ? { days: tc.days, plan: tp.id, plan_name: tp.name, plans: ch.map(x => x.id), dm: tc.dm, ai: tc.ai } : null;
-return [{ json: { ok: true, plans, topups: loadTopups(settings), trial, signup_open: settings.signup_open !== 'false' } }];
+// beta = mode early access: akun baru menunggu persetujuan tim sebelum bisa membuka dasbor
+return [{ json: { ok: true, plans, topups: loadTopups(settings), trial, signup_open: settings.signup_open !== 'false', beta: settings.beta_mode === 'true' } }];

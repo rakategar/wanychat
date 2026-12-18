@@ -4,6 +4,8 @@
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
   "rewrites": [
+    { "source": "/beta", "destination": "/beta.html" },
+    { "source": "/early-access", "destination": "/beta.html" },
     { "source": "/api", "destination": "https://n8n.remot.in/webhook/wany-api" },
     { "source": "/post-api", "destination": "https://n8n.remot.in/webhook/wany-post" },
     { "source": "/auth", "destination": "https://n8n.remot.in/webhook/wany-auth" },

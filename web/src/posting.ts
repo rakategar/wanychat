@@ -1,4 +1,4 @@
-import { ApiError } from './api'
+import { ApiError, BETA_HOLD_EVENT } from './api'
 
 // Posting multi-platform: klien untuk workflow n8n "Wanychat · Posting" (/post-api), pengolahan media di browser
 // (foto -> JPEG, cek MP4, "faststart"), unggah langsung ke bucket R2, dan aturan format yang sama dengan n8n/code/lib_post.js.
@@ -98,6 +98,7 @@ export async function postApi<T = Record<string, unknown>>(action: string, paylo
   }
   let data: { ok?: boolean; error?: string } & Record<string, unknown>
   try { data = await res.json() } catch { throw new ApiError(`Server sedang bermasalah (HTTP ${res.status}). Coba lagi sebentar lagi.`, res.status) }
+  if (!data.ok && data.beta_hold) window.dispatchEvent(new Event(BETA_HOLD_EVENT))
   if (!data.ok) throw Object.assign(new ApiError(data.error || 'Permintaan gagal', res.status), { data })
   return data as T
 }

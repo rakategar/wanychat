@@ -130,6 +130,7 @@ function fake() {
 }
 
 async function run(file, nodes, http) {
+  nodes = Object.assign({ 'Baca Beta': [] }, nodes) // mode beta: tanpa baris early access
   const $ = (name) => {
     if (!(name in nodes)) throw new Error('node tidak ada di fixture: ' + name)
     const items = (Array.isArray(nodes[name]) ? nodes[name] : [nodes[name]]).map((json) => ({ json }))
