@@ -95,8 +95,8 @@ export const getFaq = () => [
   },
   {
     q: L('Bisa berhenti kapan saja?', 'Can I stop any time?'),
-    a: L(<>Bisa. Tidak ada tagihan otomatis: tiap pembayaran (Virtual Account, minimarket, atau e-wallet lewat payment gateway resmi) berlaku 1 bulan. Kalau tidak diperpanjang, paket kembali ke Gratis setelah masa aktif habis.</>,
-    <>Yes. There are no automatic charges: each payment (Virtual Account, convenience store, or e-wallet through an official payment gateway) lasts 1 month. If you don't renew, you go back to the Free plan when it ends.</>),
+    a: L(<>Bisa. Tidak ada tagihan otomatis: tiap pembayaran (GoPay atau QRIS lewat payment gateway resmi Midtrans) berlaku 1 bulan. Kalau tidak diperpanjang, paket kembali ke Gratis setelah masa aktif habis.</>,
+    <>Yes. There are no automatic charges: each payment (GoPay or QRIS through the official Midtrans payment gateway) lasts 1 month. If you don't renew, you go back to the Free plan when it ends.</>),
   },
   {
     q: L('Bisa pakai beberapa akun?', 'Can I use several accounts?'),

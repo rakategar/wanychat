@@ -172,7 +172,7 @@ export default function BillingPage({ billing: initial, reload }: { billing: Bil
         </div>
       )}
       <p className="hint" style={{ marginTop: 12 }}>
-        Pembayaran diproses {gateway || 'payment gateway'} (Virtual Account, minimarket, e-wallet). Tiap pembayaran = 1 bulan, tanpa tagihan otomatis.
+        Pembayaran diproses {gateway || 'payment gateway'} (GoPay & QRIS). Tiap pembayaran = 1 bulan, tanpa tagihan otomatis.
         Biaya layanan metode bayar ditambahkan ke total. Ganti paket berlaku langsung tanpa prorata.
       </p>
 
