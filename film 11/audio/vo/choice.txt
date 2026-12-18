@@ -1,0 +1,16 @@
+Voice: Wany IVC gGQApqsLkY7V00c9n386, model eleven_v4, lang id. Tags [sighs]/[worried]/[excited] accepted, not spoken (v2 has a real sigh, Scribe marks it [menghela napas]).
+Film 11 (Bimo, anjing pemilik toko kue). v1-v4 storyteller lembut, v5+ ceria. v5 seed 1/2/4 gagal di "Weni chat", dipakai seed 3.
+
+v1  v1_s2  4.32s  | Ini Bimo. Kuenya enak. Tokonya buka dari pagi.
+v2  v2_s2  4.21s  | [menghela napas] Tapi sampai sore yang mampir cuma angin.
+v3  v3_s2  2.78s  | Coba jualan online, sepi juga.
+v4  v4_s2  5.46s  | Sekalinya ada yang nanya harga, Bimo telat balas, pembelinya kabur.
+v5  v5_s3  3.69s  | Makanya, sekarang Bimo dibantu Wenny chat.
+v6  v6_s2  4.56s  | Sekali posting, tayang di Instagram dan TikTok. Bisa dijadwal juga.
+v7  v7_s2  5.23s  | Yang komen harga, Kak, langsung aku balas. Daftar harganya aku kirim ke DM.
+v8  v8_s2  3.92s  | Pesanan aku catat. Bimo tinggal cek dan bikin kuenya.
+v9  v9_s2  4.18s  | Sekarang enggak ada yang nunggu lama. Bimo, sibuk bungkus pesanan.
+v10 v10_s1 5.03s  | Mau tokomu kayak Bimo? Ikut akses awal semua paket gratis sebulan.
+v11 v11_s2 3.69s  | Komen akses. Nanti aku kirim link-nya ke DM kamu.
+
+Total VO: 47.07s (11 lines)
