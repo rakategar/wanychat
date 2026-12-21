@@ -1,5 +1,6 @@
+import { useState, type ReactNode } from 'react'
 import { connectUrl, type SocialAccount } from '../api'
-import { Empty } from './ui'
+import { Empty, Spinner } from './ui'
 
 export const CHANNEL: Record<SocialAccount['type'], { label: string }> = {
   instagram: { label: 'Instagram' },
@@ -19,11 +20,59 @@ const BTN: Record<SocialAccount['type'], string> = { instagram: 'ig-btn', tiktok
 export function ConnectButtons({ only }: { only?: SocialAccount['type'] }) {
   return (
     <div className="row">
-      {(only ? [only] : (['instagram', 'tiktok', 'facebook', 'whatsapp'] as const)).map((t) => (
+      {(only ? [only] : (['instagram', 'tiktok', 'facebook', 'whatsapp'] as const)).map((t) => t === 'facebook' ? (
+        <FbConnect key={t} className={'btn ' + BTN[t]}><ChannelLogo type={t} size={20} /> Hubungkan {CHANNEL[t].label}</FbConnect>
+      ) : (
         <a key={t} className={'btn ' + BTN[t]} href={connectUrl(t)}>
           <ChannelLogo type={t} size={20} /> Hubungkan {CHANNEL[t].label}
         </a>
       ))}
+    </div>
+  )
+}
+
+// Tombol hubungkan / hubungkan ulang Page Facebook: tampilkan panduan dulu, baru ke dialog izin Facebook
+export function FbConnect({ className, children }: { className: string; children: ReactNode }) {
+  const [open, setOpen] = useState(false)
+  return (
+    <>
+      <a className={className} href={connectUrl('facebook')} onClick={(e) => { e.preventDefault(); setOpen(true) }}>{children}</a>
+      {open && <FbGuide onClose={() => setOpen(false)} />}
+    </>
+  )
+}
+
+// Panduan sebelum dialog Facebook. Facebook Login selalu masuk sebagai orang (profil pribadi admin Page), bukan sebagai Page,
+// lalu Page dipilih di dialog. Tanpa penjelasan ini user mengira Wanychat menghubungkan profil pribadinya.
+// onContinue (onboarding): simpan langkah dulu; kalau gagal, tetap di halaman ini.
+export function FbGuide({ from, onClose, onContinue }: { from?: 'onboarding'; onClose: () => void; onContinue?: () => Promise<unknown> }) {
+  const [busy, setBusy] = useState(false)
+  const go = async () => {
+    setBusy(true)
+    try {
+      if (onContinue) await onContinue()
+      window.location.href = connectUrl('facebook', from)
+    } catch { setBusy(false) }
+  }
+  return (
+    <div className="overlay" role="dialog" aria-modal="true" aria-labelledby="fb-guide-title" onClick={busy ? undefined : onClose}>
+      <div className="card modal stack fb-guide" onClick={(e) => e.stopPropagation()}>
+        <h3 className="card-title row" id="fb-guide-title" style={{ gap: 8 }}><ChannelLogo type="facebook" size={22} /> Hubungkan Page Facebook</h3>
+        <ol className="fb-guide-steps">
+          <li><b>Masuk dengan akun Facebook pribadi yang menjadi admin Page.</b> Page tidak bisa login sendiri, jadi kalau Facebook meminta
+            beralih ke profil pemilik Page (&quot;Switching accounts&quot;), lanjutkan saja.</li>
+          <li><b>Centang Page yang mau diotomasi</b>, lalu izinkan semua akses sampai kembali ke Wanychat.</li>
+          <li>Yang diotomasi adalah <b>Page</b>: komentar di post Page dan Messenger. Profil pribadi tidak bisa diotomasi karena dibatasi Meta.</li>
+        </ol>
+        <p className="hint" style={{ margin: 0 }}>
+          Satu Page hanya bisa terhubung ke satu akun Wanychat. Kalau Facebook menampilkan &quot;Feature unavailable&quot;, akun Facebook itu
+          belum terdaftar di masa akses awal: kirim nama akunnya ke <a href="mailto:contact@remot.in">contact@remot.in</a>.
+        </p>
+        <div className="row modal-actions">
+          <button className="btn" onClick={onClose} disabled={busy}>Batal</button>
+          <button className="btn fb-btn" onClick={go} disabled={busy} autoFocus>{busy ? <Spinner /> : <><ChannelLogo type="facebook" size={18} /> Lanjut ke Facebook</>}</button>
+        </div>
+      </div>
     </div>
   )
 }

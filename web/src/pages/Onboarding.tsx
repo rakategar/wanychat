@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { accountLabel, api, connectUrl, type Billing, type Me, type Onboarding as Ob, type User } from '../api'
 import { Brand, Loader, Spinner, useToast } from '../components/ui'
 import { Icon } from '../components/Icon'
-import { ChannelLogo } from '../components/Connect'
+import { ChannelLogo, FbGuide } from '../components/Connect'
 import { inAppBrowser } from '../inapp'
 import { loadPublicCatalog, planFeatures, rupiahShort, type Plan, type PublicTrial } from '../plans'
 
@@ -44,6 +44,7 @@ export default function Onboarding({ me, onUser, onDone }: { me: Me; onUser: (u:
   const connected = params.get('connected') as 'instagram' | 'tiktok' | 'facebook' | null
   const CH_NAME = { instagram: 'Instagram', tiktok: 'TikTok', facebook: 'Page Facebook' } as const
   const [busy, setBusy] = useState('')
+  const [fbGuide, setFbGuide] = useState(false)
   const ob = me.user.onboarding
 
   useEffect(() => {
@@ -98,7 +99,7 @@ export default function Onboarding({ me, onUser, onDone }: { me: Me; onUser: (u:
                   {ob.channel === 'instagram'
                     ? 'Pastikan akunmu Profesional (di Instagram: Pengaturan > Jenis akun > Kreator atau Bisnis), lalu coba lagi dan tekan "Izinkan" sampai kembali ke halaman ini.'
                     : ob.channel === 'facebook'
-                    ? 'Coba lagi, centang Page yang ingin dihubungkan, dan izinkan semua akses yang diminta sampai kembali ke halaman ini. Kamu harus admin Page tersebut.'
+                    ? 'Coba lagi: masuk dengan akun Facebook pribadi yang menjadi admin Page, centang Page yang ingin dihubungkan, dan izinkan semua akses yang diminta sampai kembali ke halaman ini.'
                     : 'Coba lagi dan tekan "Izinkan" sampai kembali ke halaman ini.'}
                   {inApp && ` Kalau gagal di browser bawaan ${inApp}, buka Wanychat di Chrome/Safari.`}
                   {' '}Masih gagal? Email <a href="mailto:contact@remot.in">contact@remot.in</a>, atau lanjut lihat-lihat dulu.
@@ -109,7 +110,11 @@ export default function Onboarding({ me, onUser, onDone }: { me: Me; onUser: (u:
               <ChannelCard icon={<ChannelLogo type="tiktok" size={44} />} title="TikTok" desc="Kelola komentar video TikTok: balas dan sembunyikan spam dari satu tempat." busy={busy === 'tiktok'}
                 onClick={() => run('tiktok', async () => { await save({ channel: 'tiktok', step: 'channel' }); window.location.href = connectUrl('tiktok', 'onboarding') })} />
               <ChannelCard icon={<ChannelLogo type="facebook" size={44} />} title="Facebook & Messenger" desc="Komentar di post Page jadi DM Messenger, balas DM ber-keyword, link m.me + QR, dan sembunyikan spam otomatis." busy={busy === 'facebook'}
-                onClick={() => run('facebook', async () => { await save({ channel: 'facebook', step: 'channel' }); window.location.href = connectUrl('facebook', 'onboarding') })} />
+                onClick={() => setFbGuide(true)} />
+              {fbGuide && (
+                <FbGuide from="onboarding" onClose={() => setFbGuide(false)}
+                  onContinue={async () => { try { await save({ channel: 'facebook', step: 'channel' }) } catch (e) { toast((e as Error).message, 'error'); throw e } }} />
+              )}
               <button className="btn ghost" disabled={!!busy} onClick={() => run('explore', async () => { await save({ channel: ob.channel || 'explore', step: 'about' }); goStep('about') })}>
                 {linked ? 'Lanjut' : 'Lihat-lihat dulu tanpa menghubungkan'}
               </button>

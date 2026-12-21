@@ -158,6 +158,8 @@ check('regresi IG: private reply tanpa messaging_type', igDm && igDm.host === 'i
 
 console.log('OAuth callback: tautkan Page')
 const U = { id: 1, uid: GID, group_id: GID, email: 'a@x.id', onboarding: '{}' }
+const GID_B = 'u_' + 'b'.repeat(24)
+const UB = { id: 2, uid: GID_B, group_id: GID_B, email: 'budi@toko.id', onboarding: '{}' }
 const oauthGraph = (pages, perms = ['pages_show_list', 'pages_messaging', 'pages_manage_metadata', 'pages_read_engagement', 'pages_manage_engagement'], extra = {}) => fakeGraph({
   'GET /oauth/access_token': (o) => ({ statusCode: 200, body: { access_token: o.qs.grant_type === 'fb_exchange_token' ? 'long' : 'short' } }),
   'GET /me/accounts': { statusCode: 200, body: { data: pages } },
@@ -165,11 +167,11 @@ const oauthGraph = (pages, perms = ['pages_show_list', 'pages_messaging', 'pages
   ...extra,
 })
 const gPage = (id, name) => ({ id, name, access_token: 'pt' + id.slice(-1), category: 'Toko', tasks: ['MODERATE', 'MESSAGING', 'MANAGE'], picture: { data: { url: 'https://scontent.fbcdn.net/' + id } } })
-function cbFixture({ state = 'st1', cookie = 'st1', session = true, all = [], billing = [], query } = {}) {
+function cbFixture({ state = 'st1', cookie = 'st1', session = true, all = [], billing = [], users = [U, UB], query } = {}) {
   return {
     'Webhook FB Callback': { query: query || { code: 'c', state }, headers: { cookie: 'wany_fstate=' + cookie } },
     'Baca Settings FB': settings, 'Cari Sesi FB': session ? { token: 'h', user_id: GID, expires_at: future } : {}, 'Baca User FB': session ? U : {},
-    'Baca Semua Halaman FB': all, 'Baca Billing FB': billing,
+    'Baca Semua Halaman FB': all, 'Baca Semua User FB': users, 'Baca Billing FB': billing,
   }
 }
 api = oauthGraph([gPage(PAGE, 'Toko 1')])
@@ -180,9 +182,35 @@ check('kembali ke #/facebook?linked=facebook&pages=1', /#\/facebook\?linked=face
 check('token tukar memakai fb_app_id + fb_app_secret + redirect wany-fb-cb', api.calls[0].qs.client_secret === FB_SECRET
   && api.calls[0].qs.redirect_uri === 'https://wanychat.test/webhook/wany-fb-cb', api.calls[0])
 
+api = oauthGraph([gPage(PAGE, 'Toko 1')], undefined, { 'GET /me': { statusCode: 200, body: { id: PAGE } } })
+r = (await run('fb_callback.js', cbFixture({ all: [page(PAGE, { owner_id: GID_B })] }), api.http))[0]
+check('Page milik akun Wanychat lain (token masih hidup) -> ditolak', !r.ok && /akun Wanychat lain/.test(decodeURIComponent(r.location)), r)
+check('pesan konflik menyebut email pemilik yang disamarkan + cara melepas', /bu\*\*\*@toko\.id/.test(decodeURIComponent(r.location))
+  && !/budi@/.test(decodeURIComponent(r.location)) && /menu Pengaturan/.test(decodeURIComponent(r.location)), decodeURIComponent(r.location))
+check('token pemilik lama dicek langsung ke Graph API', api.find('GET', /^\/me$/).some((c) => c.qs.access_token === 'ptok1'), api.calls)
+
+// Ambil alih: admin Page baru saja memberi izin, dan koneksi di akun lama sudah mati
+async function takeover(name, pg, opts = {}, extra = {}) {
+  const a = oauthGraph([gPage(PAGE, 'Toko 1')], undefined, extra)
+  const res = (await run('fb_callback.js', cbFixture({ all: [pg], ...opts }), a.http))[0]
+  check(name, res.ok && res.pages.length === 1 && res.pages[0].owner_id === GID && res.pages[0].access_token === 'pt1'
+    && JSON.stringify(res.takeover) === JSON.stringify([PAGE]) && res.pages[0].ai_persona === '' && res.pages[0].connected_at !== '2026-01-01T00:00:00Z', res)
+}
+const old = { owner_id: GID_B, connected_at: '2026-01-01T00:00:00Z', ai_persona: 'gaya lama' }
+await takeover('token pemilik lama berisi token_error -> diambil alih, data lama tidak terbawa', page(PAGE, { ...old, token_error: 'Izin Facebook tidak berlaku lagi' }))
+await takeover('token pemilik lama mati (cek langsung kode 190) -> diambil alih', page(PAGE, old), {},
+  { 'GET /me': { statusCode: 400, body: { error: { message: 'Error validating access token: The session has been invalidated because the user changed their password', code: 190 } } } })
+await takeover('Page lama tanpa token -> diambil alih', page(PAGE, { ...old, access_token: '' }))
+await takeover('akun pemilik lama sudah dihapus -> diambil alih', page(PAGE, old), { users: [U] }, { 'GET /me': { statusCode: 200, body: { id: PAGE } } })
+
+api = oauthGraph([gPage(PAGE, 'Toko 1')], undefined, { 'GET /me': { statusCode: 500, body: { error: { message: 'An unexpected error has occurred', code: 2 } } } })
+r = (await run('fb_callback.js', cbFixture({ all: [page(PAGE, { owner_id: GID_B })] }), api.http))[0]
+check('galat Graph API sementara saat cek token lama -> tetap ditolak (tidak diambil alih)', !r.ok && /akun Wanychat lain/.test(decodeURIComponent(r.location)), r)
+r = (await run('fb_callback.js', cbFixture({ all: [page(PAGE, { owner_id: GID_B })], users: [UB] }), api.http))[0]
+check('daftar user tidak lengkap -> pemilik dianggap masih ada (tidak diambil alih)', !r.ok, r)
 api = oauthGraph([gPage(PAGE, 'Toko 1')])
-r = (await run('fb_callback.js', cbFixture({ all: [page(PAGE, { owner_id: 'u_' + 'b'.repeat(24) })] }), api.http))[0]
-check('Page milik akun Wanychat lain -> ditolak', !r.ok && /akun Wanychat lain/.test(decodeURIComponent(r.location)), r)
+r = (await run('fb_callback.js', cbFixture({ all: [page(PAGE, { owner_id: 'unlinked', access_token: '' })] }), api.http))[0]
+check('Page yang sudah dilepas (unlinked) -> ditautkan tanpa daftar ambil alih', r.ok && r.pages[0].owner_id === GID && r.takeover.length === 0, r)
 
 api = oauthGraph([gPage(PAGE, 'Toko 1'), gPage(PAGE2, 'Toko 2')])
 r = (await run('fb_callback.js', cbFixture(), api.http))[0]
@@ -191,7 +219,7 @@ check('Gratis + 2 Page -> 1 ditautkan, sisanya diberi peringatan', r.ok && r.pag
 api = oauthGraph([gPage(PAGE, 'Toko 1'), gPage(PAGE2, 'Toko 2')])
 r = (await run('fb_callback.js', cbFixture({ all: [page(PAGE2, { connected_at: '2026-01-01T00:00:00Z', ai_persona: 'ramah' })] }), api.http))[0]
 check('hubungkan ulang Page sendiri tidak memakan slot & data lama dipertahankan', r.ok && r.pages.length === 1 && r.pages[0].page_id === PAGE2
-  && r.pages[0].connected_at === '2026-01-01T00:00:00Z' && r.pages[0].ai_persona === 'ramah', r)
+  && r.pages[0].connected_at === '2026-01-01T00:00:00Z' && r.pages[0].ai_persona === 'ramah' && r.takeover.length === 0, r)
 
 api = oauthGraph([gPage(PAGE, 'Toko 1')], ['pages_show_list'])
 r = (await run('fb_callback.js', cbFixture(), api.http))[0]

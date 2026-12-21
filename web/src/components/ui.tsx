@@ -103,7 +103,8 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const push = useCallback((text: string, kind: Toast['kind'] = 'ok') => {
     const id = Date.now() + Math.random()
     setToasts((t) => [...t, { id, text, kind }])
-    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), kind === 'error' ? 6000 : 3000)
+    // Galat panjang (mis. alasan Page Facebook tidak dihubungkan) butuh waktu baca lebih lama: ±60 md per huruf, 6–15 detik
+    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), kind === 'error' ? Math.min(15000, Math.max(6000, text.length * 60)) : 3000)
   }, [])
   return (
     <ToastCtx.Provider value={push}>
