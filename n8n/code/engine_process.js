@@ -4,6 +4,7 @@
 // supaya urutan & fallback mudah diatur.
 //#include lib_plans.js
 //#include lib_catalog.js
+//#include lib_priority.js
 const crypto = require('crypto');
 const helpers = this.helpers;
 const body = $('Webhook IG Event').first().json.body || {};
@@ -289,7 +290,7 @@ for (const entry of body.entry || []) {
     u.comments++; u.changed = true;
     const cand = rules.filter(r => (r.channel || 'comment') === 'comment' && postMatch(r, media))
       // automasi khusus post didahulukan di atas automasi "semua post"
-      .sort((a, b) => Number(String(a.post_ids || '*').includes('*')) - Number(String(b.post_ids || '*').includes('*')));
+      .sort((a, b) => Number(allPostsRule(a)) - Number(allPostsRule(b)));
 
     // Moderasi (Facebook): komentar yang cocok rule "sembunyikan" disembunyikan dan tidak dibalas
     if (isPage) {
@@ -306,7 +307,11 @@ for (const entry of body.entry || []) {
       const r = await api.likeComment(cid);
       log({ type: 'fb_like', status: r.ok ? 'ok' : 'error', rule, uid, username, ref: cid, media, error: r.error });
     };
-    const rule = replyRules.find(r => kwMatch(r, text));
+    // Automasi post ini dulu (keyword, lalu AI-nya), baru automasi "semua post" (lib_priority.js)
+    const aiReady = !!text.trim() && account.ai_enabled !== false && account.ai_enabled !== 'false' && settings.gemini_enabled !== 'false';
+    const aiLeft = () => g.ai < Number(plan.ai || 0) || creditBalance(g) > 0;
+    const picked = pickCommentRule(replyRules, text, () => aiReady && aiLeft());
+    const rule = picked.rule;
 
     if (rule) {
       await like(rule);
@@ -327,8 +332,9 @@ for (const entry of body.entry || []) {
       continue;
     }
 
-    const aiRule = replyRules.find(r => r.ai_fallback === true || r.ai_fallback === 'true');
-    if (aiRule && account.ai_enabled !== false && account.ai_enabled !== 'false' && settings.gemini_enabled !== 'false' && text.trim()) {
+    // Kuota AI habis di semua tingkat: rule AI pertama dipakai untuk mencatat log kuota
+    const aiRule = picked.aiRule || replyRules.find(r => isTrue(r.ai_fallback));
+    if (aiRule && aiReady) {
       // Kuota AI paket dulu, lalu kredit top-up (tidak hangus)
       if (g.ai < Number(plan.ai || 0)) { u.ai++; g.ai++; }
       else if (creditBalance(g) > 0) { g.used++; g.changed = true; }

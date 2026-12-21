@@ -14,10 +14,11 @@ const billing: Billing = {
 const me: Me = {
   user: { uid: 'demo', email: 'demo@wanychat.test', name: 'Rina Demo', avatar: '', email_verified: true, has_password: true, has_google: false, onboarding: { step: 'done', done: true }, marketing_opt_in: false },
   account: { ig_user_id: '1784', username: 'warungsenja', name: 'Warung Senja', avatar: '/lp/av/5.webp', token_expires_at: '', token_refresh_error: '', ai_enabled: false, ai_persona: '', connected_at: ago(9000), owner_id: 'demo' },
-  tiktok: null,
+  tiktok: { open_id: 'tt-demo', username: 'warungsenja', display_name: 'Warung Senja', avatar: '/lp/av/5.webp', connected_at: ago(2000), token_refresh_error: '' },
   facebook: { page_id: '1029', name: 'Warung Senja Official', avatar: '/lp/av/5.webp', category: 'Restoran', token_error: '', connected_at: ago(3000), ai_enabled: false, ai_persona: '' },
   whatsapp: { phone_number_id: '1060', waba_id: '2000', display_phone: '+62 811-2233-4455', verified_name: 'Warung Senja', token_error: '', connected_at: ago(1500), quality: 'GREEN', ai_enabled: true, ai_persona: '' },
   accounts: [{ type: 'instagram', id: '1784', username: 'warungsenja', name: 'Warung Senja', avatar: '/lp/av/5.webp', current: true, active: true, connected_at: ago(9000), token_refresh_error: '' },
+    { type: 'tiktok', id: 'tt-demo', username: 'warungsenja', name: 'Warung Senja', avatar: '/lp/av/5.webp', current: true, active: true, connected_at: ago(2000), token_refresh_error: '' },
     { type: 'facebook', id: '1029', username: 'Warung Senja Official', name: 'Warung Senja Official', avatar: '/lp/av/5.webp', current: true, active: true, connected_at: ago(3000), token_refresh_error: '' },
     { type: 'whatsapp', id: '1060', username: '+62 811-2233-4455', name: 'Warung Senja', avatar: '/brand/whatsapp.png', current: true, active: true, connected_at: ago(1500), token_refresh_error: '' }],
   billing, announcement: '', orders_pending: 1,
@@ -84,6 +85,11 @@ export async function demo(action: string): Promise<Record<string, unknown>> {
         proof_url: '/lp/kuliner.webp', proof_duplicate: false },
     ] }
     case 'orders.confirm': case 'orders.reject': case 'orders.cancel': return { ...base, status: 'lunas', warning: '', notified: true, notify_error: '' }
+    case 'tiktok.status': return { ...base, profile: null, profile_error: '' }
+    case 'tiktok.videos': return { ...base, has_more: false, cursor: '', videos: [
+      { item_id: '7001', caption: 'Nasi goreng level 5 🔥', thumbnail_url: '/lp/kuliner.webp', comments: 12, likes: 230, video_views: 5400, create_time: Math.floor(now / 1000) - 7200 },
+      { item_id: '7002', caption: 'Es kopi susu aren', thumbnail_url: '/lp/av/5.webp', comments: 3, likes: 41, video_views: 900, create_time: Math.floor(now / 1000) - 86400 },
+    ] }
     case 'wa.setup': return { ...base, ready: true, webhook_url: 'https://wanychat.remot.in/webhook/wany-wa', verify_token: 'wany-wa-3f9a1c0d7b2e4a6f8c1d0e9b', wanychat_app_id: '4227152544202744' }
     case 'trial.start': throw new Error('Akun Instagram/TikTok yang terhubung sudah pernah memakai free trial.')
     default: return base

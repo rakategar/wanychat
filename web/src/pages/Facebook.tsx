@@ -32,7 +32,7 @@ export default function FacebookPage({ page, accounts, billing, view, go }: {
       Naikkan paket atau lepas Page lain. <a href="#/billing">Lihat paket</a>
     </div>
   )
-  if (view === 'automations') return <>{banner}<AutomationList key={page.page_id} owner={page.name} billing={billing} platform="facebook" pageId={page.page_id} /></>
+  if (view === 'automations') return <>{banner}<AutomationList key={page.page_id} owner={page.name} avatar={page.avatar} billing={billing} platform="facebook" pageId={page.page_id} /></>
   if (view === 'activity') return <>{banner}<ActivityLog key={page.page_id} type="facebook" /></>
   if (view === 'messenger') return <>{banner}<MessengerSettings key={page.page_id} page={page} /></>
   if (view === 'analytics') return <>{banner}<AnalyticsView key={page.page_id} billing={billing} go={go} type="facebook" /></>

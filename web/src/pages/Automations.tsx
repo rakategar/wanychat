@@ -4,15 +4,16 @@ import { api, emptyFbRule, emptyRule, FB_TEMPLATES, mmeLink, pendingTemplate, RU
 import { Confirm, Empty, Loader, Switch, useToast } from '../components/ui'
 import { Icon } from '../components/Icon'
 import RuleEditor from './RuleEditor'
+import { TemplateText, VARS } from '../components/TemplateInput'
 import { NeedInstagram } from '../components/Connect'
 
 export default function Automations({ account, billing }: { account: Account | null; billing: Billing | null }) {
   if (!account) return <><div className="page-head"><div><h1>Automasi</h1><p>Keyword komentar & DM Instagram jadi balasan otomatis.</p></div></div><NeedInstagram what="Automasi komentar & DM" /></>
-  return <AutomationList owner={account.username} billing={billing} />
+  return <AutomationList owner={account.username} avatar={account.avatar} billing={billing} />
 }
 
 // Daftar automasi komentar; platform facebook = Page Facebook yang sedang dibuka (payload type: 'facebook')
-export function AutomationList({ owner, billing, platform = 'instagram', pageId = '' }: { owner: string; billing: Billing | null; platform?: 'instagram' | 'facebook'; pageId?: string }) {
+export function AutomationList({ owner, avatar, billing, platform = 'instagram', pageId = '' }: { owner: string; avatar?: string; billing: Billing | null; platform?: 'instagram' | 'facebook'; pageId?: string }) {
   const toast = useToast()
   const fb = platform === 'facebook'
   const scope = fb ? { type: 'facebook' } : {}
@@ -75,6 +76,7 @@ export function AutomationList({ owner, billing, platform = 'instagram', pageId 
         media={media}
         mediaError={mediaError}
         username={owner}
+        avatar={avatar}
         platform={platform}
         pageId={pageId}
         plan={billing?.plan || null}
@@ -163,7 +165,7 @@ export function AutomationList({ owner, billing, platform = 'instagram', pageId 
                 )}
 
                 <p className="small muted" style={{ margin: 0, overflow: 'hidden', textOverflow: 'ellipsis', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical' }}>
-                  {r.hide_comment ? <><Icon name="eyeoff" size={14} /> Komentar yang cocok disembunyikan</> : <><Icon name="mail" size={14} /> {r.dm_message || '(tanpa DM)'}</>}
+                  {r.hide_comment ? <><Icon name="eyeoff" size={14} /> Komentar yang cocok disembunyikan</> : <><Icon name="mail" size={14} /> {r.dm_message ? <TemplateText text={r.dm_message} vars={fb ? VARS.fb : VARS.igDm} /> : '(tanpa DM)'}</>}
                 </p>
 
                 <div className="row" style={{ marginTop: 'auto' }}>

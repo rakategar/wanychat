@@ -1,8 +1,10 @@
 import { useState, type KeyboardEvent, type ReactNode } from 'react'
 import { api, mmeLink, type Channel, type MatchMode, type Media, type Rule } from '../api'
-import { Field, Segmented, Loader, Spinner, Switch, useToast } from '../components/ui'
+import { Avatar, Field, Segmented, Loader, Spinner, Switch, useToast } from '../components/ui'
 import { Icon } from '../components/Icon'
 import { QrButton } from '../components/QrLink'
+import { TemplateInput, VARS } from '../components/TemplateInput'
+import { CommentPreview } from '../components/CommentPreview'
 import type { Plan } from '../plans'
 
 interface Props {
@@ -10,6 +12,7 @@ interface Props {
   media: Media[] | null
   mediaError: string
   username: string
+  avatar?: string
   plan: Plan | null
   credits?: number
   // facebook = automasi Page: komentar (+ sukai / sembunyikan), keyword DM Messenger, atau link m.me (ref)
@@ -26,10 +29,14 @@ const FB_DEFAULT_MSG: Partial<Record<Channel, string>> = {
   ref: 'Halo {nama}! Makasih sudah mampir. Tekan tombol di bawah ya, nanti aku kirim detailnya.',
 }
 
-export default function RuleEditor({ initial, media, mediaError, username, plan, credits = 0, platform = 'instagram', pageId = '', onCancel, onSaved }: Props) {
+export default function RuleEditor({ initial, media, mediaError, username, avatar, plan, credits = 0, platform = 'instagram', pageId = '', onCancel, onSaved }: Props) {
   const fb = platform === 'facebook'
   const toast = useToast()
   const [r, setR] = useState<Rule>(initial)
+  // Pratinjau mengikuti kolom yang sedang diisi: balasan komentar -> tampilan kolom komentar, pesan DM -> tampilan chat
+  const [view, setView] = useState<'comment' | 'dm'>('comment')
+  const showComments = () => setView('comment')
+  const showDm = () => setView('dm')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const set = <K extends keyof Rule>(k: K, v: Rule[K]) => setR((x) => ({ ...x, [k]: v }))
@@ -77,6 +84,10 @@ export default function RuleEditor({ initial, media, mediaError, username, plan,
   const who = fb ? 'Budi' : '@pembeli'
   const sample = (tpl: string) => tpl.replace(/\{username\}/gi, who).replace(/\{nama\}/gi, fb ? 'Budi' : 'pembeli')
   const firstKeyword = r.keywords.split(',')[0]?.trim() || 'info'
+  const sampleComment = r.match_mode === 'any' ? 'mau dong kak' : r.match_mode === 'exact' ? firstKeyword : `kak ${firstKeyword} dong`
+  const commentVars = fb ? VARS.fb : VARS.igComment
+  const dmVars = fb ? VARS.fb : VARS.igDm
+  const firstPost = !allPosts && selected.length ? media?.find((m) => m.id === selected[0]) : undefined
   const canFollowup = !plan || plan.followup
   const canAi = !plan || plan.ai > 0 || credits > 0
   const locked = (what: string) => <p className="hint"><span className="badge orange">Kreator+</span> {what} tersedia mulai paket Kreator. <a href="#/billing">Lihat paket</a></p>
@@ -165,6 +176,9 @@ export default function RuleEditor({ initial, media, mediaError, username, plan,
                 <button type="button" className={'chip' + (allPosts ? ' on' : '')} onClick={() => setSpecific(false)}>Semua post</button>
                 <button type="button" className={'chip' + (!allPosts ? ' on' : '')} onClick={() => setSpecific(true)}>Pilih post tertentu {selected.length > 0 && `(${selected.length})`}</button>
               </div>
+              <p className="hint">{allPosts
+                ? 'Post yang punya automasi khusus tetap ditangani automasi khususnya lebih dulu; automasi ini jadi cadangan untuk komentar yang tidak dijawabnya.'
+                : 'Automasi khusus post didahulukan di atas automasi "Semua post": komentar di post ini ditangani automasi ini dulu (keyword, lalu balasan AI).'}</p>
               {!allPosts && (
                 media === null ? <Loader label="Memuat post…" /> : mediaError ? <div className="callout pink">{mediaError}</div> : (
                   <div className="posts">
@@ -193,8 +207,8 @@ export default function RuleEditor({ initial, media, mediaError, username, plan,
 
           {r.channel === 'comment' && !hide && (
             <Section n={3} title="Balas komentar (publik)">
-              <Field label="Variasi balasan" hint={'Satu balasan per baris; dipilih acak supaya tidak terlihat seperti bot. Kosongkan jika tidak ingin membalas di kolom komentar. ' + (fb ? '{nama} = nama profil yang komentar.' : 'Pakai {username} untuk mention.')}>
-                <textarea className="input" rows={4} value={r.comment_replies} onChange={(e) => set('comment_replies', e.target.value)} />
+              <Field label="Variasi balasan" hint="Satu balasan per baris; dipilih acak supaya tidak terlihat seperti bot. Kosongkan jika tidak ingin membalas di kolom komentar.">
+                <TemplateInput label="Variasi balasan" rows={4} value={r.comment_replies} vars={commentVars} onChange={(v) => set('comment_replies', v)} onFocus={showComments} />
               </Field>
               {fb && (
                 <label className="check" style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
@@ -207,18 +221,18 @@ export default function RuleEditor({ initial, media, mediaError, username, plan,
 
           {!hide && <>
           <Section n={r.channel === 'comment' ? 4 : 2} title={r.channel === 'comment' ? 'DM pertama (private reply)' : 'Balasan DM'}>
-            <Field label="Pesan" hint={r.channel === 'comment' ? `Terkirim ke siapa pun yang komentar, walau belum pernah ${fb ? 'chat di Messenger' : 'DM'}. Hanya 1 pesan per komentar. {nama} = ${fb ? 'nama profil' : 'username'}.`
-              : ref ? 'Terkirim saat orang membuka link (juga orang yang belum pernah chat: lewat tombol Mulai). {nama} = nama profil.' : fb ? '{nama} = nama profil pengirim.' : '{nama} = username pengirim.'}>
-              <textarea className="input" rows={3} value={r.dm_message} onChange={(e) => set('dm_message', e.target.value)} />
+            <Field label="Pesan" hint={r.channel === 'comment' ? `Terkirim ke siapa pun yang komentar, walau belum pernah ${fb ? 'chat di Messenger' : 'DM'}. Hanya 1 pesan per komentar.`
+              : ref ? 'Terkirim saat orang membuka link (juga orang yang belum pernah chat: lewat tombol Mulai).' : undefined}>
+              <TemplateInput label="Pesan" value={r.dm_message} vars={dmVars} onChange={(v) => set('dm_message', v)} onFocus={showDm} />
             </Field>
             <div className="grid two" style={{ gap: 14 }}>
               <Field label="Judul tombol (opsional)" hint={`${r.dm_button_title.length}/20 karakter`}>
-                <input className="input" maxLength={20} value={r.dm_button_title} onChange={(e) => set('dm_button_title', e.target.value)} placeholder="Kirim linknya" />
+                <input className="input" maxLength={20} value={r.dm_button_title} onChange={(e) => set('dm_button_title', e.target.value)} onFocus={showDm} placeholder="Kirim linknya" />
               </Field>
             </div>
             {r.dm_button_title && (
               <Field label="Pesan setelah tombol ditekan" hint="Biasanya berisi link / katalog. Saat tombol ditekan, jendela chat 24 jam terbuka.">
-                <textarea className="input" rows={3} value={r.dm_content} onChange={(e) => set('dm_content', e.target.value)} placeholder="Ini linknya kak: https://…" />
+                <TemplateInput label="Pesan setelah tombol ditekan" value={r.dm_content} vars={dmVars} onChange={(v) => set('dm_content', v)} onFocus={showDm} placeholder="Ini linknya kak: https://…" />
               </Field>
             )}
             {fb && (
@@ -244,7 +258,7 @@ export default function RuleEditor({ initial, media, mediaError, username, plan,
                   <input className="input" type="number" min={1} max={1380} value={r.followup_delay_min} onChange={(e) => set('followup_delay_min', Number(e.target.value))} style={{ maxWidth: 160 }} />
                 </Field>
                 <Field label="Pesan follow-up">
-                  <textarea className="input" rows={2} value={r.followup_message} onChange={(e) => set('followup_message', e.target.value)} />
+                  <TemplateInput label="Pesan follow-up" rows={2} value={r.followup_message} vars={dmVars} onChange={(v) => set('followup_message', v)} onFocus={showDm} />
                 </Field>
                 <p className="hint">Hanya terkirim jika orangnya sudah menekan tombol / membalas DM dalam 24 jam terakhir. Kalau tidak, statusnya jadi "expired".</p>
               </>
@@ -280,30 +294,34 @@ export default function RuleEditor({ initial, media, mediaError, username, plan,
 
         <aside className="preview-col">
           <div className="label" style={{ marginBottom: 10 }}>Pratinjau</div>
+          {r.channel === 'comment' && !hide && (
+            <div className="preview-tabs">
+              <Segmented<'comment' | 'dm'> value={view} onChange={setView}
+                options={[{ value: 'comment', label: 'Kolom komentar' }, { value: 'dm', label: fb ? 'Messenger' : 'DM' }]} />
+            </div>
+          )}
+          {r.channel === 'comment' && (hide || view === 'comment') ? (
+            <CommentPreview platform={fb ? 'facebook' : 'instagram'} owner={username} ownerAvatar={avatar}
+              commenter={fb ? 'Budi' : 'pembeli'} comment={hide ? `${firstKeyword} 88 gacor cek bio` : sampleComment}
+              replies={variants.map(sample)} ai={r.ai_fallback && !variants.length} hidden={hide} liked={fb && !!r.like_comment}
+              post={firstPost ? { thumb: firstPost.thumbnail_url || firstPost.media_url, caption: firstPost.caption || '' } : null} />
+          ) : (
           <div className="phone">
             <div className="phone-top">
-              <span className="avatar" />
+              <Avatar src={avatar} name={username} />
               <div><div style={{ fontWeight: 700 }}>{fb ? username : '@' + username}</div><div className="small muted">{fb ? 'Facebook · Messenger' : 'Instagram'}</div></div>
             </div>
             <div className="phone-body">
               {r.channel === 'comment' ? (
-                <>
-                  <div className="sys">Komentar di post</div>
-                  <div className="bubble comment"><b>{who}</b> {r.match_mode === 'any' ? 'mau dong kak' : `kak ${firstKeyword} dong`}</div>
-                  {hide ? <div className="sys"><Icon name="eyeoff" size={13} /> Komentar disembunyikan</div> : <>
-                    {fb && r.like_comment && <div className="sys"><Icon name="heart" size={13} /> Disukai {username}</div>}
-                    {variants[0] && <div className="bubble comment" style={{ marginLeft: 18 }}><b>{fb ? username : '@' + username}</b> {sample(variants[0])}</div>}
-                    <div className="sys">{fb ? 'Messenger' : 'Direct Message'}</div>
-                  </>}
-                </>
+                <div className="sys"><Icon name="reply" size={13} /> Membalas komentar {who}: “{sampleComment}”</div>
               ) : ref ? (
                 <div className="sys"><Icon name="link" size={13} /> Membuka link m.me{r.keywords ? ` (${r.keywords})` : ''}</div>
               ) : (
                 <div className="bubble them">{r.match_mode === 'any' ? 'halo kak' : firstKeyword}</div>
               )}
-              {!hide && r.dm_message && <div className="bubble me">{sample(r.dm_message)}</div>}
-              {!hide && r.dm_message && !linkOnContent && linkBtn}
-              {!hide && r.dm_button_title && r.dm_content && (
+              {r.dm_message && <div className="bubble me">{sample(r.dm_message)}</div>}
+              {r.dm_message && !linkOnContent && linkBtn}
+              {r.dm_button_title && r.dm_content && (
                 <>
                   <div className="quick">{r.dm_button_title}</div>
                   <div className="bubble them">{r.dm_button_title}</div>
@@ -311,14 +329,16 @@ export default function RuleEditor({ initial, media, mediaError, username, plan,
                   {linkBtn}
                 </>
               )}
-              {!hide && r.followup_enabled && r.followup_message && (
+              {r.followup_enabled && r.followup_message && (
                 <>
                   <div className="sys"><Icon name="clock" size={13} /> {r.followup_delay_min} menit kemudian</div>
                   <div className="bubble me">{sample(r.followup_message)}</div>
                 </>
               )}
+              {r.channel === 'comment' && !r.dm_message && <div className="sys">Tidak mengirim DM</div>}
             </div>
           </div>
+          )}
         </aside>
       </div>
     </>

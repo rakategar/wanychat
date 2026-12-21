@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Page } from '../App'
 import { api, emptyRule, switchAccount, type Billing, type Rule, type SocialAccount, type WhatsAppNumber } from '../api'
 import { Confirm, Empty, Field, Loader, Segmented, Spinner, Switch, timeAgo, useToast } from '../components/ui'
+import { TemplateInput, TemplateText, VARS } from '../components/TemplateInput'
 import { Icon } from '../components/Icon'
 import { ChannelLogo } from '../components/Connect'
 import { ActivityLog } from './Activity'
@@ -253,7 +254,7 @@ function WaAutomations({ billing }: { billing: Billing | null }) {
                   )}
                 </div>
                 <p className="small muted" style={{ margin: 0, overflow: 'hidden', textOverflow: 'ellipsis', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical' }}>
-                  {r.dm_message ? <><Icon name="mail" size={14} /> {r.dm_message}</> : <><Icon name="spark" size={14} /> Dijawab AI dari katalog{r.ai_context ? ': ' + r.ai_context : ''}</>}
+                  {r.dm_message ? <><Icon name="mail" size={14} /> <TemplateText text={r.dm_message} vars={VARS.wa} /></> : <><Icon name="spark" size={14} /> Dijawab AI dari katalog{r.ai_context ? ': ' + r.ai_context : ''}</>}
                 </p>
                 <div className="row" style={{ marginTop: 'auto' }}>
                   <button className="btn sm" onClick={() => setEditing(r)}>Edit</button>
@@ -281,6 +282,7 @@ function WaRuleEditor({ initial, billing, onCancel, onSaved }: { initial: Rule; 
   const aiOnly = r.ai_fallback && !r.dm_message.trim()
   const aiAllowed = !billing || billing.plan.ai > 0 || (billing.credits || 0) > 0
   const save = async () => {
+    if (r.dm_message.length > 1000 || r.dm_content.length > 1000) return toast('Balasan maksimal 1000 karakter.', 'error')
     setBusy(true)
     try { await api('rules.save', { type: 'whatsapp', rule: r }); toast('Automasi tersimpan'); onSaved() }
     catch (e) { toast((e as Error).message, 'error') } finally { setBusy(false) }
@@ -301,8 +303,8 @@ function WaRuleEditor({ initial, billing, onCancel, onSaved }: { initial: Rule; 
         <label className="row small" style={{ gap: 8 }}>
           <input type="checkbox" checked={r.match_mode === 'exact'} onChange={(e) => set({ match_mode: e.target.checked ? 'exact' : 'contains' })} /> Pesan harus persis sama dengan keyword
         </label>
-        <Field label="Balasan" hint="Kosongkan bila hanya ingin dijawab AI. {nama} diganti nama profil WhatsApp pelanggan.">
-          <textarea className="input" rows={4} maxLength={1000} value={r.dm_message} onChange={(e) => set({ dm_message: e.target.value })} placeholder="Halo {nama}, ini daftar harga kami..." />
+        <Field label="Balasan" hint={`Kosongkan bila hanya ingin dijawab AI. ${r.dm_message.length}/1000 karakter.`}>
+          <TemplateInput label="Balasan" rows={4} value={r.dm_message} vars={VARS.wa} onChange={(v) => set({ dm_message: v })} placeholder="Halo kak, ini daftar harga kami…" />
         </Field>
         {!!r.dm_message.trim() && (
           <div className="grid two">
@@ -310,7 +312,7 @@ function WaRuleEditor({ initial, billing, onCancel, onSaved }: { initial: Rule; 
               <input className="input" value={r.dm_button_title} maxLength={20} onChange={(e) => set({ dm_button_title: e.target.value })} placeholder="Lihat katalog" />
             </Field>
             <Field label="Pesan setelah tombol ditekan">
-              <textarea className="input" rows={2} maxLength={1000} value={r.dm_content} disabled={!r.dm_button_title} onChange={(e) => set({ dm_content: e.target.value })} placeholder="https://toko.id/katalog" />
+              <TemplateInput label="Pesan setelah tombol ditekan" rows={2} value={r.dm_content} vars={VARS.wa} disabled={!r.dm_button_title} onChange={(v) => set({ dm_content: v })} placeholder="https://toko.id/katalog" />
             </Field>
           </div>
         )}

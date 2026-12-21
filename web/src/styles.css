@@ -145,7 +145,7 @@ img.avatar-dot { display: inline-block; }
   position: sticky; top: 0; z-index: 15; display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap;
   min-height: var(--head-h); margin: 0 calc(-1 * var(--pad)) 32px; padding: 10px var(--pad); background: var(--surface); border-bottom: 1px solid var(--line);
 }
-.page-head > div:first-child { display: flex; align-items: baseline; gap: 4px 14px; flex-wrap: wrap; min-width: 0; }
+.page-head > div:first-child { display: flex; align-items: center; gap: 4px 14px; flex-wrap: wrap; min-width: 0; }
 .page-head h1 { margin: 0; font-size: 24px; line-height: 36px; font-weight: 700; letter-spacing: -0.01em; }
 .page-head p { margin: 0; color: var(--muted); font-size: 13px; line-height: 18px; max-width: 70ch; }
 .page-head .back { display: inline-flex; align-items: center; gap: 4px; color: var(--n600); font-size: 13px; border: 0; background: none; padding: 0; cursor: pointer; flex-basis: 100%; }
@@ -250,6 +250,33 @@ button.badge { cursor: pointer; font-family: inherit; }
 .chip:hover { border-color: var(--line-hover); }
 .chip.on { background: var(--brand-soft); border-color: var(--brand); color: var(--brand); }
 .chip button { border: 0; background: none; padding: 0; cursor: pointer; font-weight: 600; line-height: 1; color: inherit; }
+
+/* Kolom pesan dengan chip variabel (TemplateInput): chip tidak bisa diketik, diseret dari baris di bawah kolom */
+.tpl { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.tpl-input { height: auto; white-space: pre-wrap; overflow-wrap: anywhere; cursor: text; position: relative; }
+.tpl-input.is-empty::before { content: attr(data-placeholder); position: absolute; left: 12px; top: 7px; right: 12px; color: var(--n400); pointer-events: none; }
+.tpl.disabled .tpl-input { background: var(--n50); color: var(--n500); cursor: not-allowed; }
+.tpl-vars { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; font-size: 12.5px; line-height: 16px; color: var(--muted); }
+.tpl-vars-label { font-weight: 500; color: var(--n600); }
+.tpl-vars-label .coarse { display: none; }
+@media (pointer: coarse) { .tpl-vars-label .fine { display: none; } .tpl-vars-label .coarse { display: inline; } }
+.tpl-var { display: inline-flex; align-items: center; gap: 6px; margin-right: 6px; white-space: nowrap; }
+.var-chip {
+  display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 10px 0 7px; border: 1px solid #d9ccfb; border-radius: 999px;
+  background: var(--brand-soft); color: var(--brand); font: 600 13px/1 var(--font); cursor: grab; user-select: none; -webkit-user-select: none; white-space: nowrap;
+}
+.var-chip::before {
+  content: ''; width: 13px; height: 13px; flex: none; background: currentColor;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round'%3E%3Cpath d='M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round'%3E%3Cpath d='M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+button.var-chip:hover:not(:disabled) { background: #e9defd; border-color: var(--brand); }
+button.var-chip:active:not(:disabled) { cursor: grabbing; }
+button.var-chip:disabled { opacity: .5; cursor: not-allowed; }
+button.var-chip:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.var-chip.in { height: 20px; padding: 0 7px 0 5px; margin: 0 1px; border-radius: 5px; font-size: 12.5px; line-height: 20px; vertical-align: baseline; }
+.var-chip.in::before { width: 11px; height: 11px; }
+.var-chip.static { cursor: inherit; height: 18px; line-height: 18px; font-size: 12px; }
 
 .switch { position: relative; display: inline-flex; align-items: center; gap: 8px; cursor: pointer; font-weight: 500; user-select: none; }
 .switch input { position: absolute; opacity: 0; width: 1px; height: 1px; }
@@ -393,6 +420,55 @@ button.badge { cursor: pointer; font-family: inherit; }
 .bubble.comment { align-self: stretch; max-width: none; border-radius: 12px; background: var(--n50); font-size: 13px; }
 .quick { align-self: flex-end; border: 1px solid #7b5cf0; color: #7b5cf0; border-radius: 999px; padding: 5px 14px; font-weight: 500; font-size: 13px; background: #fff; }
 .sys { align-self: center; font-size: 11.5px; color: var(--muted); text-align: center; display: inline-flex; align-items: center; gap: 4px; }
+
+/* Pratinjau kolom komentar (CommentPreview): tata letak mirip Instagram / Facebook / TikTok */
+.btn.icon { width: 30px; padding: 0; justify-content: center; }
+.cp-pager { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12.5px; color: var(--n600); }
+.cp .cp-screen { background: #fff; border-radius: 21px; overflow: hidden; display: flex; flex-direction: column; min-height: 420px; color: #0f0f0f; }
+.cp-head { position: relative; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 10px 14px 12px; border-bottom: 1px solid #efefef; font-size: 14px; }
+.cp-grab { width: 36px; height: 4px; border-radius: 4px; background: #d6d6d6; }
+.cp-x { position: absolute; right: 14px; bottom: 12px; display: grid; color: #161823; }
+.cp-post { display: flex; align-items: center; gap: 8px; padding: 8px 14px; border-bottom: 1px solid #efefef; font-size: 12.5px; color: var(--n600); min-width: 0; }
+.cp-post img, .cp-post-ph { width: 28px; height: 28px; border-radius: 4px; object-fit: cover; flex: none; background: var(--n200); display: grid; place-items: center; }
+.cp-list { flex: 1; padding: 14px; display: flex; flex-direction: column; gap: 14px; }
+.cp-item { display: flex; gap: 10px; align-items: flex-start; }
+.cp-item.is-hidden { opacity: .45; }
+.cp-item.is-hidden .cp-text, .cp-item.is-hidden .cp-bubble div { text-decoration: line-through; }
+.cp-av { width: 32px; height: 32px; border-radius: 50%; flex: none; object-fit: cover; display: grid; place-items: center; font: 700 13px/1 var(--font); color: #fff; background: linear-gradient(135deg, #f9a26c, #e1306c); }
+.cp-av.own { background: linear-gradient(135deg, #a07cf5, #6d44d4); }
+.cp-thread .cp-av, .cp-av.sm { width: 24px; height: 24px; font-size: 11px; }
+.cp-thread { margin-left: 42px; margin-top: -4px; }
+.cp-main { flex: 1; min-width: 0; }
+.cp-name { font-size: 13px; line-height: 17px; }
+.cp-text { font-size: 14px; line-height: 19px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.cp-meta { display: flex; gap: 14px; margin-top: 4px; font-size: 12px; font-weight: 600; color: #737373; }
+.cp-heart { color: #737373; display: flex; flex-direction: column; align-items: center; gap: 1px; padding-top: 10px; }
+.cp-heart small { font-size: 11px; line-height: 12px; }
+.cp-mention { color: #00376b; }
+.cp-ai { display: inline-flex; align-items: center; gap: 4px; color: var(--brand); font-style: italic; }
+.cp-hidden, .cp-none { align-self: center; text-align: center; font-size: 11.5px; line-height: 15px; color: var(--muted); display: inline-flex; gap: 4px; align-items: center; }
+.cp-input { display: flex; align-items: center; gap: 10px; margin: 0 12px 12px; padding: 7px 12px 7px 8px; border: 1px solid #dbdbdb; border-radius: 999px; font-size: 13px; color: #8e8e8e; min-width: 0; }
+.cp-input span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cp-instagram .cp-name b { font-weight: 600; }
+.cp-instagram .cp-name span { color: #737373; font-size: 12px; margin-left: 2px; }
+.cp-facebook .cp-head { align-items: flex-start; padding-top: 14px; }
+.cp-bubble { position: relative; display: inline-block; max-width: 100%; background: #f0f2f5; border-radius: 18px; padding: 8px 12px; font-size: 14px; line-height: 19px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.cp-bubble b { display: block; font-size: 13px; font-weight: 600; }
+.cp-author { display: block; font-size: 11px; line-height: 14px; color: #65676b; font-weight: 600; }
+.cp-like { position: absolute; left: calc(100% - 10px); bottom: -7px; display: inline-flex; align-items: center; gap: 3px; padding: 1px 6px 1px 2px; border-radius: 999px; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.2); font-size: 11px; color: #65676b; }
+.cp-like .ico { width: 15px; height: 15px; padding: 2.5px; border-radius: 50%; background: #1b74e4; color: #fff; }
+.cp-facebook .cp-bubble { max-width: calc(100% - 26px); }
+.cp-facebook .cp-meta { color: #65676b; padding-left: 12px; }
+.cp-facebook .cp-input { background: #f0f2f5; border: 0; }
+.cp-tiktok .cp-name { color: #8a8b91; display: flex; align-items: center; gap: 6px; }
+.cp-creator { color: #fe2c55; font-size: 11.5px; font-weight: 600; }
+.cp-tiktok .cp-text { font-size: 14.5px; }
+.cp-tiktok .cp-meta { color: #8a8b91; font-weight: 500; }
+.cp-tiktok .cp-mention { color: inherit; font-weight: 600; }
+.cp-tiktok .cp-input { border: 0; background: #f1f1f2; border-radius: 8px; }
+.preview-tabs { margin-bottom: 10px; }
+.preview-tabs .seg { width: 100%; }
+.preview-tabs .seg button { flex: 1; }
 
 /* ===================== Empty state (ilustrasi > judul > teks > tombol) ===================== */
 .empty { text-align: center; padding: 48px 24px; background: var(--surface); border-radius: var(--r); display: flex; flex-direction: column; align-items: center; }

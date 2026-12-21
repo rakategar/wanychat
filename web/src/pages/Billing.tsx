@@ -80,6 +80,19 @@ export default function BillingPage({ billing: initial, reload }: { billing: Bil
     return () => clearInterval(t)
   }, [waiting, load, reload, toast])
 
+  // Kembali dari halaman pembayaran dengan tombol Back: browser memulihkan halaman dari back/forward cache apa adanya
+  // (tombol masih berputar, data lama). Tutup pilihan bayar & muat ulang status pembayaran.
+  useEffect(() => {
+    const onShow = (e: PageTransitionEvent) => {
+      if (!e.persisted) return
+      setBusy(false)
+      setChoose(null)
+      load().catch(() => { /* toast muncul saat aksi berikutnya */ })
+    }
+    window.addEventListener('pageshow', onShow)
+    return () => window.removeEventListener('pageshow', onShow)
+  }, [load])
+
   const checkout = async (item: Item, method: string) => {
     setBusy(true)
     try {

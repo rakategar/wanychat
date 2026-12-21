@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api, channelPref, emptyRule, emptyTtRule, type Me, type MatchMode, type Rule } from '../api'
 import { ChannelLogo, CHANNEL } from '../components/Connect'
 import { Avatar, Confirm, Empty, Field, scrollTop, Segmented, Loader, Spinner, Switch, timeAgo, useToast } from '../components/ui'
+import { TemplateInput, VARS } from '../components/TemplateInput'
 import { Icon } from '../components/Icon'
 import {
   captionStats, checkTarget, faststart, fmtMb, inspectMp4, planImage, postApi, publishAuthUrl, sniffFile, toJpeg, uploadPut,
@@ -624,17 +625,17 @@ function PostAutomation({ post, me, reload }: { post: PostView; me: Me; reload: 
         {igT.length > 0 && chosen.some((t) => t.platform === 'instagram') && (
           <div className="stack sub-block">
             <div className="label row" style={{ gap: 6 }}><ChannelLogo type="instagram" size={16} /> Instagram</div>
-            <Field label="Balasan komentar (satu per baris, dipilih acak)" hint="{username} = mention pemberi komentar."><textarea className="input" rows={3} value={igReplies} onChange={(e) => setIgReplies(e.target.value)} /></Field>
-            <Field label="DM pertama" hint="{nama} = username."><textarea className="input" rows={3} value={dm} onChange={(e) => setDm(e.target.value)} /></Field>
+            <Field label="Balasan komentar (satu per baris, dipilih acak)"><TemplateInput label="Balasan komentar Instagram" value={igReplies} vars={VARS.igComment} onChange={setIgReplies} /></Field>
+            <Field label="DM pertama"><TemplateInput label="DM pertama" value={dm} vars={VARS.igDm} onChange={setDm} /></Field>
             <Field label="Judul tombol (opsional)" hint={`${btn.length}/20`}><input className="input" maxLength={20} value={btn} onChange={(e) => setBtn(e.target.value)} /></Field>
-            {btn && <Field label="Pesan setelah tombol ditekan" hint="Biasanya link produk / katalog."><textarea className="input" rows={2} value={content} onChange={(e) => setContent(e.target.value)} placeholder="Ini linknya kak: https://…" /></Field>}
+            {btn && <Field label="Pesan setelah tombol ditekan" hint="Biasanya link produk / katalog."><TemplateInput label="Pesan setelah tombol ditekan" rows={2} value={content} vars={VARS.igDm} onChange={setContent} placeholder="Ini linknya kak: https://…" /></Field>}
           </div>
         )}
         {ttT.length > 0 && chosen.some((t) => t.platform === 'tiktok') && (
           <div className="stack sub-block">
             <div className="label row" style={{ gap: 6 }}><ChannelLogo type="tiktok" size={16} /> TikTok</div>
             <Field label="Balasan komentar (satu per baris, maks 150 karakter)" hint={ttLong ? `${ttLong} baris lebih dari 150 karakter.` : 'TikTok tidak punya DM otomatis; balasan muncul di kolom komentar.'}>
-              <textarea className="input" rows={3} value={ttReplies} onChange={(e) => setTtReplies(e.target.value)} />
+              <TemplateInput label="Balasan komentar TikTok" value={ttReplies} vars={VARS.tiktok} onChange={setTtReplies} />
             </Field>
           </div>
         )}
