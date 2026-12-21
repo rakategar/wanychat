@@ -171,10 +171,28 @@ api = fakeTikTok(); sd = { tt: { [OID]: { since: NOW_S() - 600, last: 0, videos:
 api.videos = [{ item_id: '7001', comments: 12 }]
 api.comments['7001'] = Array.from({ length: 12 }, (_, i) => comment('m' + i, '7001', 'pertanyaan ' + i, 100 - i))
 out = await run('tt_auto.js', fixture({ rules: [aiRule], billing: bisnis }), api.http, sd)
-check('maks 10 balasan AI per putaran', kinds(out, 'ai').length === 10 && sd.tt[OID].videos['7001'] === undefined, { n: kinds(out, 'ai').length, st: sd.tt[OID].videos })
-age(sd)
-out = await run('tt_auto.js', fixture({ rules: [aiRule], billing: bisnis }), api.http, sd)
-check('sisa komentar AI diproses putaran berikut tanpa dobel', kinds(out, 'ai').length === 2 && kinds(out, 'ai').every((x) => ['m10', 'm11'].includes(x.comment_id)) && sd.tt[OID].videos['7001'] === 12, kinds(out, 'ai'))
+// MAX_AI di tt_auto.js = 3 balasan AI per putaran
+check('maks 3 balasan AI per putaran', kinds(out, 'ai').length === 3 && sd.tt[OID].videos['7001'] === undefined, { n: kinds(out, 'ai').length, st: sd.tt[OID].videos })
+const aiDone = kinds(out, 'ai').map((x) => x.comment_id)
+for (let round = 0; round < 3; round++) {
+  age(sd)
+  out = await run('tt_auto.js', fixture({ rules: [aiRule], billing: bisnis }), api.http, sd)
+  aiDone.push(...kinds(out, 'ai').map((x) => x.comment_id))
+}
+check('sisa komentar AI diproses putaran berikut tanpa dobel', aiDone.length === 12 && new Set(aiDone).size === 12 && sd.tt[OID].videos['7001'] === 12, aiDone)
+
+console.log('Prioritas video tertentu')
+api = fakeTikTok(); sd = { tt: { [OID]: { since: NOW_S() - 600, last: 0, videos: {}, seen: [] } } }
+api.videos = [{ item_id: '7001', comments: 2 }, { item_id: '7002', comments: 1 }]
+api.comments['7001'] = [comment('v1', '7001', 'harga berapa kak?'), comment('v2', '7001', 'ukuran XL ada?', 90)]
+api.comments['7002'] = [comment('v3', '7002', 'harga berapa kak?')]
+const umum = { ...rule(1), name: 'Semua video', comment_replies: 'UMUM', match_mode: 'any' }
+const khusus = { ...rule(2), name: 'Video 7001', post_ids: '7001', keywords: 'harga', comment_replies: 'KHUSUS', ai_fallback: true, ai_context: 'Kaos' }
+out = await run('tt_auto.js', fixture({ rules: [umum, khusus], billing: bisnis }), api.http, sd)
+const replyOf = (cid) => api.replies.find((x) => x.comment_id === cid)?.text
+check('video 7001: keyword automasi video itu menang atas "semua video"', replyOf('v1') === 'KHUSUS', api.replies)
+check('video 7001: komentar lain dijawab AI automasi video itu', !replyOf('v2') && kinds(out, 'ai').some((x) => x.comment_id === 'v2' && x.rule_id === '2'), out)
+check('video lain tetap memakai automasi "semua video"', replyOf('v3') === 'UMUM', api.replies)
 
 console.log('Kirim balasan AI')
 const aiItems = [{ kind: 'ai', account_id: OID, comment_id: 'a1', video_id: '7001', ig_user_id: 'ua1', username: 'b', rule_id: '1', rule_name: 'R' }]

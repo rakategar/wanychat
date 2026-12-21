@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { connectUrl, type SocialAccount } from '../api'
 import { Empty, Spinner } from './ui'
 
@@ -47,6 +47,12 @@ export function FbConnect({ className, children }: { className: string; children
 // onContinue (onboarding): simpan langkah dulu; kalau gagal, tetap di halaman ini.
 export function FbGuide({ from, onClose, onContinue }: { from?: 'onboarding'; onClose: () => void; onContinue?: () => Promise<unknown> }) {
   const [busy, setBusy] = useState(false)
+  // Kembali dari Facebook lewat tombol Back: halaman dipulihkan dari bfcache, jadi tombol jangan tertahan memuat
+  useEffect(() => {
+    const onShow = (e: PageTransitionEvent) => { if (e.persisted) setBusy(false) }
+    window.addEventListener('pageshow', onShow)
+    return () => window.removeEventListener('pageshow', onShow)
+  }, [])
   const go = async () => {
     setBusy(true)
     try {

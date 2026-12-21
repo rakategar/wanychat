@@ -116,6 +116,40 @@ api = fakeGraph()
 out = await run('engine_process.js', engineFixture({ body: pageEvent([feed('c6', 'harga?')]), rules: [rule(1, { post_ids: PAGE + '_111' })] }), api.http)
 check('rule khusus post lain tidak cocok', !api.calls.length && logs(out, 'comment_in').length === 1, out)
 
+console.log('Engine: prioritas automasi khusus post di atas "semua post"')
+const POST = PAGE + '_900000000000001'
+const replyText = (api, cid) => api.find('POST', new RegExp('^/' + cid + '/comments$'))[0]?.body.message
+// Rule "semua post" lebih dulu di tabel (id kecil), rule khusus post dibuat belakangan
+api = fakeGraph()
+out = await run('engine_process.js', engineFixture({ body: pageEvent([feed('p1', 'harga berapa?')]), rules: [
+  rule(1, { name: 'Semua', comment_replies: 'UMUM' }), rule(2, { name: 'Post A', post_ids: POST, comment_replies: 'KHUSUS' })] }), api.http)
+check('keyword sama: automasi khusus post menang', replyText(api, 'p1') === 'KHUSUS' && logs(out, 'comment_reply')[0]?.rule_id === '2', out)
+
+api = fakeGraph()
+out = await run('engine_process.js', engineFixture({ body: pageEvent([feed('p2', 'mau dong')]), rules: [
+  rule(1, { name: 'Semua', match_mode: 'any', comment_replies: 'UMUM' }), rule(2, { name: 'Post A', post_ids: POST, keywords: 'mau', comment_replies: 'KHUSUS' })] }), api.http)
+check('"semua komentar" di semua post tidak mengalahkan keyword post A', replyText(api, 'p2') === 'KHUSUS', api.calls)
+
+api = fakeGraph()
+out = await run('engine_process.js', engineFixture({ body: pageEvent([feed('p3', 'ongkir ke bandung?')]), rules: [
+  rule(1, { name: 'Semua', match_mode: 'any', comment_replies: 'UMUM' }), rule(2, { name: 'Post A', post_ids: POST, keywords: 'harga', comment_replies: 'KHUSUS', ai_fallback: true, ai_context: 'Kaos' })] }), api.http)
+check('komentar lain di post A dijawab AI automasi post A, bukan automasi semua post', !replyText(api, 'p3') && out.some((x) => x.kind === 'ai' && x.rule_id === '2'), out)
+
+api = fakeGraph()
+out = await run('engine_process.js', engineFixture({ body: pageEvent([feed('p4', 'ongkir ke bandung?')]), rules: [
+  rule(1, { name: 'Semua', keywords: 'ongkir', comment_replies: 'UMUM' }), rule(2, { name: 'Post A', post_ids: POST, keywords: 'harga', comment_replies: 'KHUSUS' })] }), api.http)
+check('keyword post A tidak cocok & tanpa AI -> automasi semua post menjawab', replyText(api, 'p4') === 'UMUM', api.calls)
+
+api = fakeGraph()
+out = await run('engine_process.js', engineFixture({ body: pageEvent([feed('p5', 'ongkir ke bandung?')]), billing: [], rules: [
+  rule(1, { name: 'Semua', keywords: 'ongkir', comment_replies: 'UMUM' }), rule(2, { name: 'Post A', post_ids: POST, keywords: 'harga', ai_fallback: true })] }), api.http)
+check('AI post A tidak tersedia (paket Gratis) -> keyword semua post tetap menjawab', replyText(api, 'p5') === 'UMUM' && !out.some((x) => x.kind === 'ai'), out)
+
+api = fakeGraph()
+out = await run('engine_process.js', engineFixture({ body: pageEvent([feed('p6', 'harga')]), rules: [
+  rule(1, { name: 'Mengandung', post_ids: POST, keywords: 'harga', comment_replies: 'MENGANDUNG' }), rule(2, { name: 'Persis', post_ids: POST, keywords: 'harga', match_mode: 'exact', comment_replies: 'PERSIS' })] }), api.http)
+check('satu tingkat: "sama persis" sebelum "mengandung"', replyText(api, 'p6') === 'PERSIS', api.calls)
+
 console.log('Engine: tombol Messenger')
 api = fakeGraph()
 out = await run('engine_process.js', engineFixture({ body: pageEvent(undefined, [{ sender: { id: 'psid-9' }, recipient: { id: PAGE }, timestamp: Date.now(),

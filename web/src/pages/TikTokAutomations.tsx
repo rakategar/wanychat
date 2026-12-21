@@ -4,6 +4,8 @@ import { Confirm, Empty, EVENT_META, Field, Segmented, Loader, Spinner, STATUS_L
 import { Icon } from '../components/Icon'
 import type { TtVideo } from '../tiktok'
 import { KeywordInput, Section } from './RuleEditor'
+import { TemplateInput, TemplateText, VARS } from '../components/TemplateInput'
+import { CommentPreview } from '../components/CommentPreview'
 
 // Automasi komentar TikTok: keyword -> balas publik / sembunyikan, atau balasan AI. Komentar dicek berkala (polling),
 // bukan real-time, karena TikTok tidak mengirim notifikasi komentar ke aplikasi.
@@ -40,7 +42,7 @@ export function TtAutomations({ tiktok, billing, videos }: { tiktok: TikTokAccou
     try { await api('rules.delete', { ...T, id: r.id }); toast(`"${r.name}" dihapus`); load() } catch (e) { toast((e as Error).message, 'error') }
   }
 
-  if (editing) return <TtRuleEditor initial={editing} videos={videos} username={tiktok.username} billing={billing} onCancel={() => setEditing(null)} onSaved={() => { setEditing(null); load() }} />
+  if (editing) return <TtRuleEditor initial={editing} videos={videos} username={tiktok.username} avatar={tiktok.avatar} billing={billing} onCancel={() => setEditing(null)} onSaved={() => { setEditing(null); load() }} />
 
   const limit = billing?.plan.rules || 0
   const full = !!limit && !!rules && rules.length >= limit
@@ -105,7 +107,7 @@ export function TtAutomations({ tiktok, billing, videos }: { tiktok: TikTokAccou
                 </div>
                 {!r.hide_comment && (
                   <p className="small muted" style={{ margin: 0, overflow: 'hidden', textOverflow: 'ellipsis', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical' }}>
-                    {replies[0] || (r.ai_fallback ? 'Dijawab AI' : '-')}{replies.length > 1 && ` (+${replies.length - 1} variasi)`}
+                    {replies[0] ? <TemplateText text={replies[0]} vars={VARS.tiktok} /> : r.ai_fallback ? 'Dijawab AI' : '-'}{replies.length > 1 && ` (+${replies.length - 1} variasi)`}
                   </p>
                 )}
                 <div className="row" style={{ marginTop: 'auto' }}>
@@ -128,8 +130,8 @@ export function TtAutomations({ tiktok, billing, videos }: { tiktok: TikTokAccou
   )
 }
 
-function TtRuleEditor({ initial, videos, username, billing, onCancel, onSaved }: {
-  initial: Rule; videos: TtVideo[] | null; username: string; billing: Billing | null; onCancel: () => void; onSaved: () => void
+function TtRuleEditor({ initial, videos, username, avatar, billing, onCancel, onSaved }: {
+  initial: Rule; videos: TtVideo[] | null; username: string; avatar?: string; billing: Billing | null; onCancel: () => void; onSaved: () => void
 }) {
   const toast = useToast()
   const [r, setR] = useState<Rule>(initial)
@@ -146,6 +148,8 @@ function TtRuleEditor({ initial, videos, username, billing, onCancel, onSaved }:
   const canAi = !plan || plan.ai > 0 || (billing?.credits || 0) > 0
   const sample = (tpl: string) => tpl.replace(/\{username\}/gi, '@pembeli').replace(/\{nama\}/gi, 'pembeli')
   const firstKeyword = r.keywords.split(',')[0]?.trim() || 'harga'
+  const sampleComment = kind === 'hide' ? `${firstKeyword} 88 gacor cek bio` : r.match_mode === 'any' ? 'keren kak!' : r.match_mode === 'exact' ? firstKeyword : `kak ${firstKeyword} berapa?`
+  const firstVideo = specific && selected.length ? videos?.find((v) => v.item_id === selected[0]) : undefined
 
   const setKind = (k: Kind) => setR((x) => ({ ...x, hide_comment: k === 'hide', match_mode: k === 'hide' && x.match_mode === 'any' ? 'contains' : x.match_mode }))
   const save = async () => {
@@ -206,7 +210,10 @@ function TtRuleEditor({ initial, videos, username, billing, onCancel, onSaved }:
               <button type="button" className={'chip' + (!specific ? ' on' : '')} onClick={() => setSpecific(false)}>🆕 10 video terbaru</button>
               <button type="button" className={'chip' + (specific ? ' on' : '')} onClick={() => setSpecific(true)}>Pilih video {selected.length > 0 && `(${selected.length})`}</button>
             </div>
-            {!specific ? <p className="hint">Video baru otomatis ikut dipantau.</p> : videos === null ? <Spinner /> : videos.length === 0 ? <p className="hint">Belum ada video.</p> : (
+            <p className="hint">{specific
+              ? 'Automasi video tertentu didahulukan di atas automasi "10 video terbaru": komentar di video ini ditangani automasi ini dulu (keyword, lalu balasan AI).'
+              : 'Video baru otomatis ikut dipantau. Video yang punya automasi khusus tetap ditangani automasi khususnya lebih dulu; automasi ini jadi cadangan.'}</p>
+            {!specific ? null : videos === null ? <Spinner /> : videos.length === 0 ? <p className="hint">Belum ada video.</p> : (
               <div className="posts">
                 {videos.map((v) => {
                   const on = selected.includes(v.item_id)
@@ -224,8 +231,8 @@ function TtRuleEditor({ initial, videos, username, billing, onCancel, onSaved }:
 
           {kind === 'reply' && (
             <Section n={4} title="Balasan komentar">
-              <Field label="Variasi balasan" hint={`Satu balasan per baris, dipilih acak. Maksimal ${MAX} karakter per baris. Pakai {username} untuk mention. Kosongkan bila hanya ingin balasan AI.`}>
-                <textarea className="input" rows={4} value={r.comment_replies} onChange={(e) => set('comment_replies', e.target.value)} />
+              <Field label="Variasi balasan" hint={`Satu balasan per baris, dipilih acak. Maksimal ${MAX} karakter per baris (@username dihitung sesuai panjang username). Kosongkan bila hanya ingin balasan AI.`}>
+                <TemplateInput label="Variasi balasan" rows={4} value={r.comment_replies} vars={VARS.tiktok} onChange={(v) => set('comment_replies', v)} />
               </Field>
               {tooLong.length > 0 && <p className="hint" style={{ color: 'var(--danger)' }}>{tooLong.length} baris lebih dari {MAX} karakter.</p>}
               <p className="hint">Hindari link di balasan; TikTok bisa menganggapnya spam. Arahkan ke "link di bio".</p>
@@ -251,20 +258,9 @@ function TtRuleEditor({ initial, videos, username, billing, onCancel, onSaved }:
 
         <aside className="preview-col">
           <div className="label" style={{ marginBottom: 10 }}>Pratinjau</div>
-          <div className="phone">
-            <div className="phone-top">
-              <span className="avatar" />
-              <div><div style={{ fontWeight: 700 }}>@{username}</div><div className="small muted">TikTok · komentar video</div></div>
-            </div>
-            <div className="phone-body">
-              <div className={'bubble comment' + (kind === 'hide' ? ' muted' : '')} style={kind === 'hide' ? { opacity: 0.45, textDecoration: 'line-through' } : undefined}>
-                <b>@pembeli</b> {r.match_mode === 'any' ? 'keren kak!' : kind === 'hide' ? `${firstKeyword} 88 gacor cek bio` : `kak ${firstKeyword} berapa?`}
-              </div>
-              {kind === 'hide' ? <div className="sys"><Icon name="eyeoff" size={13} /> Disembunyikan otomatis</div>
-                : variants[0] ? <div className="bubble comment" style={{ marginLeft: 18 }}><b>@{username}</b> {sample(variants[0]).slice(0, MAX)}</div>
-                  : r.ai_fallback ? <div className="sys"><Icon name="spark" size={13} /> Dijawab AI</div> : null}
-            </div>
-          </div>
+          <CommentPreview platform="tiktok" owner={username} ownerAvatar={avatar} commenter="pembeli" comment={sampleComment}
+            replies={kind === 'reply' ? variants.map((v) => sample(v).slice(0, MAX)) : []} ai={kind === 'reply' && r.ai_fallback && !variants.length}
+            hidden={kind === 'hide'} post={firstVideo ? { thumb: firstVideo.thumbnail_url, caption: firstVideo.caption || '' } : null} />
         </aside>
       </div>
     </>

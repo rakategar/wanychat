@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { api, type FacebookPage, type MessengerCfg } from '../api'
 import { Field, Loader, Segmented, Spinner, useToast } from '../components/ui'
 import { Icon } from '../components/Icon'
+import { TemplateInput, VARS } from '../components/TemplateInput'
 
 // Profil Messenger Page: tombol Mulai + pesan selamat datang, ice breaker, menu tetap, jeda saat admin membalas.
 // Disimpan ke Wanychat dan langsung dipasang ke Messenger (Messenger Profile API) lewat aksi fb.messenger.save.
@@ -78,8 +79,8 @@ export default function MessengerSettings({ page }: { page: FacebookPage }) {
       <div className="grid two">
         <section className="card stack">
           <h2 className="card-title" style={{ margin: 0 }}>Selamat datang</h2>
-          <Field label="Pesan selamat datang" hint="Dikirim saat orang menekan tombol Mulai di percakapan baru. {nama} = nama profil. Kosongkan jika tidak perlu.">
-            <textarea className="input" rows={3} value={cfg.welcome} onChange={(e) => set('welcome', e.target.value)} placeholder="Hai {nama}! Pilih pertanyaan di bawah atau ketik pesanmu." />
+          <Field label="Pesan selamat datang" hint="Dikirim saat orang menekan tombol Mulai di percakapan baru. Kosongkan jika tidak perlu.">
+            <TemplateInput label="Pesan selamat datang" value={cfg.welcome} vars={VARS.fb} onChange={(v) => set('welcome', v)} placeholder="Hai kak! Pilih pertanyaan di bawah atau ketik pesanmu." />
           </Field>
         </section>
 

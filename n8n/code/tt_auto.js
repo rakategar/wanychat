@@ -5,6 +5,7 @@
 // tidak cocok & ada rule AI -> balasan AI (node DeepSeek di hilir). Komentar akun sendiri & balasan (anak komentar) dilewati.
 //#include lib_plans.js
 //#include lib_catalog.js
+//#include lib_priority.js
 const helpers = this.helpers;
 const settings = {};
 for (const it of $('Baca Settings').all()) if (it.json.key) settings[it.json.key] = it.json.value ?? '';
@@ -161,8 +162,9 @@ for (const { a } of queue) {
   }
   const u = usage[oid];
   const seenSet = new Set(st.seen);
-  // Rule sembunyikan dicek lebih dulu supaya spam tidak terlanjur dibalas
-  const ordered = rules.slice().sort((x, y) => (isTrue(y.hide_comment) ? 1 : 0) - (isTrue(x.hide_comment) ? 1 : 0) || Number(x.id) - Number(y.id));
+  // Rule sembunyikan dicek lebih dulu supaya spam tidak terlanjur dibalas; lalu rule video tertentu sebelum "video terbaru"
+  const ordered = rules.slice().sort((x, y) => (isTrue(y.hide_comment) ? 1 : 0) - (isTrue(x.hide_comment) ? 1 : 0)
+    || Number(allPostsRule(x)) - Number(allPostsRule(y)) || Number(x.id) - Number(y.id));
 
   for (const [vid, count] of watch) {
     if (Date.now() - NOW > BUDGET_MS) break;
@@ -199,11 +201,16 @@ for (const { a } of queue) {
       const username = String(c.username || c.display_name || '');
       const who = { ig_user_id: String(c.user_id || ''), username, ref_id: cid, media_id: vid };
 
-      const rule = cand.find(r => kwMatch(r, text));
-      if (!rule) {
-        const aiRule = cand.find(r => isTrue(r.ai_fallback));
-        if (aiRule && text.trim() && aiCount >= MAX_AI) { done = false; break; } // batas per putaran: sisanya putaran berikut
-      }
+      // Rule "sembunyikan" yang cocok menang; selain itu automasi video ini dulu (keyword, lalu AI-nya),
+      // baru automasi "video terbaru" (lib_priority.js)
+      const hideRule = cand.find(r => isTrue(r.hide_comment) && kwMatch(r, text));
+      const replyRules = cand.filter(r => !isTrue(r.hide_comment));
+      const aiReady = !!text.trim() && settings.gemini_enabled !== 'false';
+      const aiLeft = g.ai < Number(plan.ai || 0) || creditBalance(g) > 0;
+      const picked = hideRule ? { rule: hideRule, aiRule: null } : pickCommentRule(replyRules, text, () => aiReady && aiLeft);
+      const rule = picked.rule;
+      const aiRule = rule ? null : picked.aiRule || replyRules.find(r => isTrue(r.ai_fallback));
+      if (aiRule && aiReady && aiCount >= MAX_AI) { done = false; break; } // batas per putaran: sisanya putaran berikut
       seenSet.add(cid); st.seen.push(cid);
       const retrying = !!st.retry[cid];
       if (!retrying) { log(Object.assign({ type: 'tt_comment_in', text }, who)); u.comments++; u.changed = true; }
@@ -232,8 +239,7 @@ for (const { a } of queue) {
         continue;
       }
 
-      const aiRule = cand.find(r => isTrue(r.ai_fallback));
-      if (!aiRule || !text.trim() || settings.gemini_enabled === 'false') continue;
+      if (!aiRule || !aiReady) continue;
       // Kuota AI paket dulu (dibagi dengan Instagram), lalu kredit top-up
       if (g.ai < Number(plan.ai || 0)) { u.ai++; g.ai++; u.changed = true; }
       else if (creditBalance(g) > 0) { g.used++; g.changed = true; }
