@@ -969,6 +969,11 @@ def tiktok():
 
 
 # ---------------------------------------------------------------- Facebook Page (Messenger): hubungkan Page
+TAKEOVER_JS = ("// Page yang diambil alih dari akun Wanychat lama (lihat fb_callback.js `takeover`)\n"
+               "const ids = $('Tautkan Facebook').first().json.takeover || [];\n"
+               "return (ids.length ? ids : ['tanpa-ambil-alih']).map(id => ({ json: { id: String(id) } }));")
+
+
 def facebook():
     def if_ok(name, pos):
         return node(name, "n8n-nodes-base.if", 2.2, pos, {"conditions": {
@@ -991,6 +996,8 @@ def facebook():
         dt_get("Baca User FB", [660, 300], "users",
                filters=[("uid", "eq", "={{ $('Cari Sesi FB').first().json.user_id || 'none' }}")], alwaysOutputData=True, executeOnce=True),
         dt_get("Baca Semua Halaman FB", [880, 300], "fb_pages", alwaysOutputData=True, executeOnce=True),
+        # Semua user: Page milik akun yang sudah dihapus boleh diambil alih; email pemilik (disamarkan) di pesan konflik
+        dt_get("Baca Semua User FB", [990, 460], "users", alwaysOutputData=True, executeOnce=True),
         dt_get("Baca Billing FB", [1100, 300], "billing", filters=[("account_id", "eq", grp)], alwaysOutputData=True, executeOnce=True),
         code_node("Tautkan Facebook", [1320, 300], "fb_callback.js"),
         if_ok("Tautkan Facebook OK?", [1540, 300]),
@@ -1000,16 +1007,26 @@ def facebook():
         dt_write("Buka Halaman FB", [2200, 240], "sessions", "update",
                  {"fb_page_id": "={{ $('Tautkan Facebook').first().json.current }}"},
                  filters=[("token", "eq", cookie_hash("Webhook FB Callback", "wany_session"))], executeOnce=True, alwaysOutputData=True),
-        redirect("Kembali dari Facebook", [2420, 240], "={{ $('Tautkan Facebook').first().json.location }}"),
+        # Page yang diambil alih dari akun lama (koneksinya mati): rule, log & follow-up pemilik lama dihapus seperti saat
+        # Page dilepas. Satu item per Page; tanpa ambil alih satu item penanda yang tidak cocok dengan baris mana pun.
+        # Daftar dipancarkan ulang sebelum tiap penghapusan karena keluaran Data Table adalah baris yang terhapus.
+        *[n for i, (tbl, label) in enumerate([("rules", "Rule"), ("events", "Log"), ("followups", "Follow Up")]) for n in (
+            node("Daftar Ambil Alih" + ("" if i == 0 else " " + str(i + 1)), "n8n-nodes-base.code", 2, [2420 + 440 * i, 240],
+                 {"mode": "runOnceForAllItems", "jsCode": TAKEOVER_JS}),
+            dt_delete("Hapus " + label + " Pemilik Lama", [2640 + 440 * i, 240], tbl, [("account_id", "eq", "={{ $json.id }}")]),
+        )],
+        redirect("Kembali dari Facebook", [3740, 240], "={{ $('Tautkan Facebook').first().json.location }}"),
         redirect("Facebook Gagal", [1760, 420], "={{ $json.location }}"),
     ]
     c = {}
     chain(c, "Webhook FB Start", "Baca Settings FB Start", "Buat State FB", "Susun URL Facebook", "Ke Facebook")
-    chain(c, "Webhook FB Callback", "Baca Settings FB", "Cari Sesi FB", "Baca User FB", "Baca Semua Halaman FB", "Baca Billing FB",
-          "Tautkan Facebook", "Tautkan Facebook OK?")
+    chain(c, "Webhook FB Callback", "Baca Settings FB", "Cari Sesi FB", "Baca User FB", "Baca Semua Halaman FB", "Baca Semua User FB",
+          "Baca Billing FB", "Tautkan Facebook", "Tautkan Facebook OK?")
     connect(c, "Tautkan Facebook OK?", "Pecah Halaman", 0)
     connect(c, "Tautkan Facebook OK?", "Facebook Gagal", 1)
-    chain(c, "Pecah Halaman", "Simpan Halaman FB", "Buka Halaman FB", "Kembali dari Facebook")
+    chain(c, "Pecah Halaman", "Simpan Halaman FB", "Buka Halaman FB",
+          "Daftar Ambil Alih", "Hapus Rule Pemilik Lama", "Daftar Ambil Alih 2", "Hapus Log Pemilik Lama",
+          "Daftar Ambil Alih 3", "Hapus Follow Up Pemilik Lama", "Kembali dari Facebook")
     return workflow("WanyFacebook0001", "Wanychat · Facebook", n, c)
 
 

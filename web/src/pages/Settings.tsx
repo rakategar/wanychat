@@ -3,7 +3,7 @@ import { accountLabel, api, avatarFallback, connectUrl, switchAccount, type Acco
 import { Avatar, Confirm, Field, Spinner, Switch, useToast } from '../components/ui'
 import { Icon } from '../components/Icon'
 import { InstallCard } from '../components/Install'
-import { CHANNEL, ChannelLogo } from '../components/Connect'
+import { CHANNEL, ChannelLogo, FbConnect } from '../components/Connect'
 
 type Sub = { subscribed_fields: string[] }
 
@@ -204,7 +204,7 @@ function FacebookSection({ page, billing, reload }: { page: FacebookPage; billin
       </Field>
       <div className="row">
         <button className="btn primary" disabled={busy} onClick={save}>{busy ? <Spinner /> : 'Simpan'}</button>
-        <a className="btn sm fb-btn" href={connectUrl('facebook')}>Hubungkan ulang Facebook</a>
+        <FbConnect className="btn sm fb-btn">Hubungkan ulang Facebook</FbConnect>
       </div>
     </section>
   )
@@ -269,7 +269,7 @@ function LinkedAccounts({ me, channel, reload }: { me: Me; channel: string; relo
           <div className="row">
             {freeIg > 0 && <a className="btn ig-btn" href={connectUrl('instagram')}><ChannelLogo type="instagram" size={20} /> Tambah Instagram</a>}
             {freeTt > 0 && <a className="btn tt-btn" href={connectUrl('tiktok')}><ChannelLogo type="tiktok" size={20} /> Tambah TikTok</a>}
-            {freeFb > 0 && <a className="btn fb-btn" href={connectUrl('facebook')}><ChannelLogo type="facebook" size={20} /> Tambah Page Facebook</a>}
+            {freeFb > 0 && <FbConnect className="btn fb-btn"><ChannelLogo type="facebook" size={20} /> Tambah Page Facebook</FbConnect>}
             {freeWa > 0 && <a className="btn wa-btn" href={connectUrl('whatsapp')}><ChannelLogo type="whatsapp" size={20} /> Tambah WhatsApp</a>}
           </div>
           <p className="hint" style={{ margin: 0 }}>Slot tersisa: {freeIg} Instagram, {freeTt} TikTok, {freeFb} Page Facebook, {freeWa} WhatsApp. Di Facebook kamu bisa mencentang beberapa Page sekaligus. Kamu akan diarahkan ke halaman izin resmi. Untuk menambah akun lain di aplikasi yang sama,

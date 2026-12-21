@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react'
 import type { Page } from '../App'
-import { api, avatarFallback, connectUrl, FB_TEMPLATES, pendingTemplate, type Billing, type FacebookPage, type SocialAccount } from '../api'
+import { api, avatarFallback, FB_TEMPLATES, pendingTemplate, type Billing, type FacebookPage, type SocialAccount } from '../api'
 import { Avatar, Spinner, timeAgo, useToast } from '../components/ui'
 import { Icon } from '../components/Icon'
-import { ChannelLogo } from '../components/Connect'
+import { ChannelLogo, FbConnect } from '../components/Connect'
 import { AutomationList } from './Automations'
 import { ActivityLog } from './Activity'
 import { AnalyticsView } from './Analytics'
@@ -78,7 +78,7 @@ function Dashboard({ page, go }: { page: FacebookPage; go: (p: Page) => void }) 
           </div>
           <div className="stack" style={{ gap: 6, alignItems: 'flex-end' }}>
             {!st ? <Spinner />
-              : broken ? <><span className="badge orange">Perlu dihubungkan ulang</span><a className="btn sm fb-btn" href={connectUrl('facebook')}>Hubungkan ulang</a></>
+              : broken ? <><span className="badge orange">Perlu dihubungkan ulang</span><FbConnect className="btn sm fb-btn">Hubungkan ulang</FbConnect></>
               : st.subscribed === false ? <><span className="badge orange">Webhook belum aktif</span><button className="btn sm" onClick={subscribe} disabled={busy}>{busy ? <Spinner /> : 'Aktifkan'}</button></>
               : <span className="badge green">● Terhubung</span>}
             {p.connected_at && <span className="small muted">Terhubung {timeAgo(p.connected_at)}</span>}

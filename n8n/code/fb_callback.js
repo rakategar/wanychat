@@ -1,6 +1,8 @@
 // Callback Facebook: tukar code -> user token jangka panjang -> daftar Page yang diizinkan (page token tidak kedaluwarsa),
 // langganan webhook tiap Page, lalu tautkan ke akun Wanychat yang sedang login (grup langganan = users.group_id).
-// Page milik akun Wanychat lain dilewati; batas paket per platform (seperti TikTok): Page sendiri yang dihubungkan ulang
+// Page milik akun Wanychat lain dilewati, kecuali koneksi di akun itu sudah mati (akun dihapus, Page dilepas, atau token
+// tidak berlaku lagi): admin Page yang baru saja memberi izin boleh mengambil alih, dan rule/log/follow-up pemilik lama
+// dihapus di workflow (daftar `takeover`). Batas paket per platform (seperti TikTok): Page sendiri yang dihubungkan ulang
 // selalu boleh, Page baru hanya selama slot paket masih ada.
 //#include lib_plans.js
 //#include lib_user.js
@@ -15,7 +17,7 @@ const base = String(settings.public_url || '').replace(/\/$/, '');
 const st = String(cookies.wany_fstate || '');
 const onboarding = st.endsWith('-ob');
 const back = base + '/#/' + (onboarding ? 'onboarding' : 'facebook');
-const fail = (msg) => [{ json: { ok: false, location: back + '?error=' + encodeURIComponent(String(msg).slice(0, 200)) } }];
+const fail = (msg) => [{ json: { ok: false, location: back + '?error=' + encodeURIComponent(String(msg).slice(0, 400)) } }];
 
 if (q.error) return fail(q.error_description || q.error_reason || 'Izin Facebook dibatalkan');
 if (!q.code) return fail('Kode izin Facebook tidak ditemukan, coba lagi.');
@@ -57,7 +59,21 @@ if (!pages.length) return fail('Tidak ada Page Facebook yang bisa dihubungkan. P
 
 // 3. kepemilikan & batas paket
 const all = $('Baca Semua Halaman FB').all().map(i => i.json).filter(a => a && a.page_id);
+const users = $('Baca Semua User FB').all().map(i => i.json).filter(u => u && u.uid);
 const existingOf = (id) => latestRow(all, 'page_id', id);
+const userGroup = (u) => String(u.group_id || u.uid);
+// Daftar user dipakai hanya bila lengkap (memuat user yang sedang login); kalau tidak, anggap semua pemilik masih ada
+const usersOk = users.some(u => String(u.uid) === String(user.uid));
+const ownerEmail = (g) => { const u = users.find(x => userGroup(x) === g && String(x.uid) === g) || users.find(x => userGroup(x) === g); return u ? String(u.email || '') : ''; };
+// a***@domain.com: cukup untuk mengenali akun sendiri tanpa membuka email orang lain
+const maskEmail = (e) => { const m = /^([^@]+)@(.+)$/.exec(e); return m ? m[1].slice(0, Math.min(2, Math.max(1, m[1].length - 1))) + '***@' + m[2] : ''; };
+// Koneksi Page di akun Wanychat lain sudah mati? Akun pemilik dihapus, token kosong, atau token tidak berlaku lagi
+// (dicek langsung ke Graph API: cek harian sched_fb_check bisa belum berjalan). Galat jaringan = dianggap masih hidup.
+async function staleOwner(ex, owner) {
+  if (usersOk && !users.some(u => userGroup(u) === owner)) return true;
+  if (!ex.access_token || ex.token_error) return true;
+  return fbTokenDead(await fbCall(helpers, 'GET', '/me', String(ex.access_token), { qs: { fields: 'id' }, timeout: 10000 }));
+}
 let used = all.filter(a => String(a.owner_id) === gid && a.access_token && !pages.some(p => String(p.id) === String(a.page_id))).length;
 const linked = [];
 const skipped = [];
@@ -67,10 +83,15 @@ for (const pg of ordered) {
   const ex = existingOf(pg.id);
   const owner = ex ? String(ex.owner_id || '') : '';
   const mine = owner === gid;
-  if (ex && owner && owner !== 'unlinked' && !mine) { skipped.push(pg.name + ' (sudah terhubung ke akun Wanychat lain)'); continue; }
+  const other = !!(ex && owner && owner !== 'unlinked' && !mine);
+  if (other && !(await staleOwner(ex, owner))) {
+    const hint = maskEmail(ownerEmail(owner));
+    skipped.push(pg.name + ' (sudah terhubung ke akun Wanychat lain' + (hint ? ': ' + hint : '') + '. Lepas dulu Page ini dari akun itu di menu Pengaturan)');
+    continue;
+  }
   if (!mine && used >= max) { skipped.push(pg.name + ' (melebihi batas ' + max + ' Page paket ' + plan.name + ')'); continue; }
   used++; // Page sendiri selalu boleh dihubungkan ulang, tapi tetap memakai slot
-  linked.push({ pg, ex, mine });
+  linked.push({ pg, ex, mine, takeover: other });
 }
 if (!linked.length) return fail('Page tidak dihubungkan: ' + skipped.join('; '));
 
@@ -92,5 +113,7 @@ for (const { pg, ex, mine } of linked) {
 const warn = warns.concat(skipped.map(x => 'Dilewati: ' + x)).join(' · ');
 return [{ json: {
   ok: true, pages: rows, current: rows[0].page_id,
+  // Page yang diambil alih dari akun Wanychat lain (koneksi lamanya mati): rule, log & follow-up lama dihapus di workflow
+  takeover: linked.filter(x => x.takeover).map(x => String(x.pg.id)),
   location: back + (onboarding ? '?step=about&connected=facebook' : '?linked=facebook&pages=' + rows.length) + (warn ? '&warn=' + encodeURIComponent(warn.slice(0, 400)) : ''),
 } }];
