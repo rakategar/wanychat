@@ -448,6 +448,41 @@ function socialUrl(platform: string, social: string): string {
   return ''
 }
 
+// Panduan PDF undangan penguji Meta (sumber: docs/panduan-penguji). Terlampir otomatis di email persetujuan (n8n lib_mail.js BETA_GUIDES).
+const BETA_GUIDES = [
+  { id: 'instagram', label: 'Panduan Instagram', sub: 'Terima lewat Aplikasi dan Situs Web di instagram.com', path: '/panduan/undangan-penguji-instagram.pdf' },
+  { id: 'facebook', label: 'Panduan Facebook', sub: 'Daftar di developers.facebook.com, terima lewat ikon lonceng', path: '/panduan/undangan-penguji-facebook.pdf' },
+]
+// Halaman "Peran aplikasi" di dasbor Meta: tempat menambahkan akun peserta sebagai Penguji / Penguji Instagram
+const metaRolesUrl = (appId?: string) => 'https://developers.facebook.com/apps/' + (appId ? appId + '/roles/roles/' : '')
+
+function BetaGuides({ appId }: { appId?: string }) {
+  const toast = useToast()
+  const copy = async (path: string) => {
+    try { await navigator.clipboard.writeText(location.origin + path); toast('Link panduan disalin') } catch { toast('Gagal menyalin link', 'error') }
+  }
+  return (
+    <section className="card stack" style={{ marginTop: 16 }}>
+      <div className="row between">
+        <div><h2 className="card-title">Panduan undangan penguji</h2>
+          <p className="card-sub" style={{ margin: 0 }}>Kedua PDF ini otomatis terlampir di email saat pendaftar disetujui, juga saat email dikirim ulang.</p></div>
+        <a className="btn sm" href={metaRolesUrl(appId)} target="_blank" rel="noreferrer noopener">Tambah penguji di Meta</a>
+      </div>
+      <div className="grid two" style={{ gap: 12 }}>
+        {BETA_GUIDES.map((g) => (
+          <div key={g.id} className="row guide-row">
+            <img src={'/brand/' + g.id + '.png'} alt="" width={36} height={36} />
+            <div style={{ minWidth: 0, flex: '1 1 170px' }}><b>{g.label}</b><div className="small muted">{g.sub}</div></div>
+            <a className="btn sm dark" href={g.path} target="_blank" rel="noreferrer noopener">Buka PDF</a>
+            <button className="btn sm" onClick={() => copy(g.path)}>Salin link</button>
+          </div>
+        ))}
+      </div>
+      <div className="callout">Undangan baru muncul di akun peserta setelah kamu menambahkannya di Meta. Tambahkan dulu akunnya sebagai <b>Penguji Instagram</b> atau <b>Penguji</b> (Facebook), baru klik Setujui.</div>
+    </section>
+  )
+}
+
 function BetaTab({ guard }: { guard: Guard }) {
   const toast = useToast()
   const { data, load } = useLoad<{ beta: BetaView; plans: BetaPlan[] }>('sa.beta', guard)
@@ -481,6 +516,7 @@ function BetaTab({ guard }: { guard: Guard }) {
       </div>
 
       <BetaSettings view={b} plans={data.plans} guard={guard} onSaved={load} />
+      <BetaGuides appId={b.meta_app_id} />
 
       <div className="row" style={{ margin: '24px 0 12px' }}>
         {FILTERS.map(([k, label, n]) => (
@@ -638,8 +674,10 @@ function BetaDecide({ row, kind, view, plans, guard, onClose, onDone }: {
           {bl && bl.status === 'trial' && plan !== 'none' && <div className="callout">Free trial yang sedang berjalan diganti paket hadiah ini.</div>}
           <label className="check-line small">
             <input type="checkbox" checked={mail} onChange={(e) => setMail(e.target.checked)} />
-            <span>Kirim email "akses aktif"{view.wa_link ? ' berisi link grup WhatsApp beta' : ' (link grup WhatsApp belum diisi)'}</span>
+            <span>Kirim email "akses aktif" dengan 2 PDF panduan undangan penguji{view.wa_link ? ' dan link grup WhatsApp beta' : ' (link grup WhatsApp belum diisi)'}</span>
           </label>
+          {mail && <div className="callout yellow">Sudah menambahkan {row.social && ['instagram', 'facebook'].includes(row.platform) ? <b>{row.social}</b> : 'akun Instagram / Facebook peserta'} sebagai penguji? Kalau belum, undangannya tidak akan muncul di akun peserta.{' '}
+            <a href={metaRolesUrl(view.meta_app_id)} target="_blank" rel="noreferrer noopener">Tambahkan di Meta</a></div>}
         </>}
         <Field label="Catatan internal (opsional)">
           <input className="input" maxLength={300} value={note} onChange={(e) => setNote(e.target.value)} placeholder="mis. kuliner, 12rb followers" />

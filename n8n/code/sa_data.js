@@ -197,6 +197,7 @@ function betaView() {
   return {
     mode: betaOn(settings), since: settings.beta_since || '', wa_link: settings.beta_wa_link || '', plan: settings.beta_plan || 'pro',
     days: Number(settings.beta_days) || 30, allow: settings.beta_allow || '', always: BETA_ALWAYS,
+    meta_app_id: String(settings.fb_app_id || '').replace(/\D/g, ''), // untuk link "Peran aplikasi" (tambah akun penguji) di dasbor Meta
     counts: { pending: count('pending'), form: count('form'), approved: count('approved'), rejected: count('rejected') },
     list,
   };
