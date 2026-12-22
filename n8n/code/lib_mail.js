@@ -110,7 +110,15 @@ function mailBetaApplied(to, a) {
   return { from: mailFrom(), to, subject: subject.slice(0, 150), text, html, reply_to: clean(a.email) };
 }
 
-// Ke pendaftar: akses early access aktif + link grup WhatsApp beta. o = { wa_link, plan_name, until }
+// Panduan PDF menerima undangan penguji Meta (sumber: docs/panduan-penguji, file publik di web/public/panduan).
+// Dilampirkan ke email persetujuan oleh mail_attach.js.
+const BETA_GUIDES = [
+  { key: 'panduan_instagram', label: 'Instagram', path: '/panduan/undangan-penguji-instagram.pdf', name: 'Panduan Undangan Penguji Instagram.pdf' },
+  { key: 'panduan_facebook', label: 'Facebook', path: '/panduan/undangan-penguji-facebook.pdf', name: 'Panduan Undangan Penguji Facebook.pdf' },
+];
+
+// Ke pendaftar: akses early access aktif + link grup WhatsApp beta + panduan undangan penguji (PDF terlampir).
+// o = { wa_link, plan_name, until, platform, social }
 function mailBetaApproved(to, name, o) {
   o = o || {};
   const hi = 'Halo ' + (String(name || '').replace(/[\r\n]+/g, ' ').trim() || 'kak') + ',';
@@ -121,19 +129,31 @@ function mailBetaApproved(to, name, o) {
   const gift = o.plan_name ? 'Sebagai peserta beta, kamu dapat paket ' + o.plan_name + ' gratis' + (until ? ' sampai ' + until : '') + '.' : '';
   const rules = ['Unggah konten di media sosial minimal 2 post per minggu, dengan fitur automasi Wanychat aktif.',
     'Berikan feedback: fitur yang membantu, yang membingungkan, dan bug yang kamu temukan.'];
+  // Meta hanya mengizinkan akun yang sudah menerima undangan penguji untuk dihubungkan selama aplikasi belum lolos review
+  const guides = BETA_GUIDES.map(g => ({ key: g.key, name: g.name, label: g.label, url: mailBase() + g.path }));
+  const social = String(o.social || '').replace(/[\r\n]+/g, ' ').trim();
+  const invited = social && ['instagram', 'facebook'].includes(String(o.platform)) ? 'akun ' + BETA_PLATFORM_NAMES[o.platform] + ' ' + social : 'akun media sosialmu';
+  const step = 'Sebelum menghubungkan Instagram atau Facebook ke Wanychat, terima dulu undangan penguji dari kami. Undangannya kami kirim ke ' + invited
+    + ' dengan nama pengirim remot.in. Caranya ada di panduan PDF yang terlampir di email ini.';
+  const stepHelp = 'Undangannya belum terlihat, atau mau menghubungkan akun lain? Balas email ini dengan username Instagram atau link profil Facebook kamu.';
   const text = hi + '\n\nSelamat, pendaftaran early access kamu disetujui. Dasbor Wanychat kamu sudah bisa dibuka.\n'
     + (gift ? '\n' + gift + '\n' : '')
     + (wa ? '\nGabung grup WhatsApp peserta beta (diskusi langsung dengan tim Wanychat):\n' + wa + '\n' : '')
+    + '\nLANGKAH PERTAMA: TERIMA UNDANGAN PENGUJI\n' + step + '\n' + guides.map(g => '- Panduan ' + g.label + ': ' + g.url).join('\n') + '\n' + stepHelp + '\n'
     + '\nMasuk ke dasbor: ' + login + '\n\nSelama masa beta, peserta wajib:\n' + rules.map((r, i) => (i + 1) + '. ' + r).join('\n')
     + '\n\nTerima kasih sudah ikut membangun Wanychat!\n\n— Tim Wanychat\n' + mailBase();
   const html = mailLayout(subject, '<p>' + escHtml(hi) + '</p><p>Selamat, pendaftaran <b>early access</b> kamu disetujui. Dasbor Wanychat kamu sudah bisa dibuka. 🎉</p>'
     + (gift ? '<p style="background:#e8f8ee;border:2px solid #111;border-radius:10px;padding:10px 12px;font-weight:700">' + escHtml(gift) + '</p>' : '')
     + (wa ? '<p>Gabung grup WhatsApp peserta beta untuk diskusi langsung dengan tim Wanychat:</p>' + mailButton(wa, 'Gabung grup WhatsApp beta')
       + '<p style="font-size:13px;color:#555;word-break:break-all">' + escHtml(wa) + '</p>' : '')
+    + '<div style="background:#f3edfe;border:2px solid #111;border-radius:10px;padding:12px 14px;margin:18px 0"><p style="margin:0 0 6px"><b>Langkah pertama: terima undangan penguji</b></p>'
+    + '<p style="margin:0 0 8px">' + escHtml(step) + '</p><p style="margin:0 0 8px">'
+    + guides.map(g => '📄 <a href="' + escHtml(g.url) + '" style="color:#111;font-weight:700">Panduan ' + escHtml(g.label) + '</a>').join('<br>')
+    + '</p><p style="margin:0;font-size:13px;color:#555">' + escHtml(stepHelp) + '</p></div>'
     + mailButton(login, 'Masuk ke dasbor')
     + '<p style="margin-bottom:6px"><b>Selama masa beta, peserta wajib:</b></p><ol style="margin-top:0;padding-left:20px">'
     + rules.map(r => '<li style="margin-bottom:4px">' + escHtml(r) + '</li>').join('') + '</ol>'
     + '<p>Terima kasih sudah ikut membangun Wanychat!</p>');
-  return { from: mailFrom(), to, subject, text, html, reply_to: '' };
+  return { from: mailFrom(), to, subject, text, html, reply_to: '', attach: guides.map(g => ({ key: g.key, name: g.name, url: g.url })) };
 }
 // ---- akhir lib_mail.js ----

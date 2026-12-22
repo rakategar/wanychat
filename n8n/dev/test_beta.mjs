@@ -12,14 +12,14 @@ const require = createRequire(import.meta.url)
 const src = (f) => fs.readFileSync(path.join(CODE, f), 'utf8').replace(/^\/\/#include (\S+)$/gm, (_, g) => fs.readFileSync(path.join(CODE, g), 'utf8'))
 const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor
 
-async function run(file, nodes, http = async () => ({ statusCode: 200, body: {} })) {
+async function run(file, nodes, http = async () => ({ statusCode: 200, body: {} }), input = []) {
   const $ = (name) => {
     if (!(name in nodes)) throw new Error('node tidak ada di fixture: ' + name)
     const items = (Array.isArray(nodes[name]) ? nodes[name] : [nodes[name]]).map((json) => ({ json }))
     return { first: () => items[0] || { json: {} }, all: () => items, itemMatching: (i) => items[i] }
   }
   const fn = new AsyncFunction('$', '$input', '$getWorkflowStaticData', 'require', src(file))
-  return (await fn.call({ helpers: { httpRequest: http } }, $, { all: () => [], first: () => ({ json: {} }) }, () => ({}), require)).map((i) => i.json)
+  return (await fn.call({ helpers: { httpRequest: http } }, $, { all: () => input.map((json) => ({ json })), first: () => ({ json: input[0] || {} }) }, () => ({}), require)).map((i) => (i.binary ? { ...i.json, binary: i.binary } : i.json))
 }
 const lib = new Function('require', src('lib_beta.js') + '\nreturn { betaState, publicBeta, betaApplication, betaRecord, betaRowOf, userCreatedMs, betaAllowed, BETA_COLS };')(require)
 
@@ -233,6 +233,31 @@ m = item(out, 'mail')
 check('kirim ulang email ke peserta disetujui', m && m.mail.to === 'baru@test.id' && m.mail.html.includes(WA) && m.response.ok, m)
 out = await run('sa_auth.js', saNodes({ action: 'sa.beta.resend', payload: { uid: GID } }))
 check('kirim ulang ke yang belum disetujui: 400', out[0].status === 400, out[0])
+
+console.log('Panduan undangan penguji (PDF di email persetujuan)')
+out = await run('sa_auth.js', saNodes({ action: 'sa.beta.decide', payload: { uid: GID, decision: 'approve', plan: 'pro', days: 30 } }))
+const appr = item(out, 'beta')
+const PDFS = ['https://wanychat.test/panduan/undangan-penguji-instagram.pdf', 'https://wanychat.test/panduan/undangan-penguji-facebook.pdf']
+check('setujui: email memuat link 2 panduan + akun tujuan undangan', PDFS.every((x) => appr.mail.html.includes(x) && appr.mail.text.includes(x)) && /akun Instagram @sarikue/.test(appr.mail.text), appr.mail.text)
+check('setujui: 2 PDF diminta dilampirkan', JSON.stringify(appr.mail.attach.map((x) => x.url)) === JSON.stringify(PDFS), appr.mail.attach)
+check('file panduan ada di web/public', PDFS.every((x) => fs.readFileSync(path.join(CODE, '../../web/public', new URL(x).pathname)).subarray(0, 5).toString() === '%PDF-'))
+check('kirim ulang: PDF ikut dilampirkan', item(await run('sa_auth.js', saNodes({ action: 'sa.beta.resend', payload: { uid: GID }, beta: [pendingRow({ status: 'approved' })] })), 'mail').mail.attach.length === 2)
+const tt = item(await run('sa_auth.js', saNodes({ action: 'sa.beta.decide', payload: { uid: GID, decision: 'approve' }, beta: [pendingRow({ platform: 'tiktok', social: '@tok' })] })), 'beta')
+check('pendaftar TikTok: tidak menyebut username TikTok sebagai tujuan undangan', /akun media sosialmu/.test(tt.mail.text) && !tt.mail.text.includes('@tok'), tt.mail.text)
+const pdf = Buffer.from('%PDF-1.4 isi')
+let calls = 0
+const okHttp = async () => { calls++; return { statusCode: 200, body: pdf } }
+// Jalur keputusan: item masuk = baris tabel billing (tanpa mail), email diambil dari Cek Admin
+let att = await run('mail_attach.js', { 'Cek Admin': out }, okHttp, [{ id: 7, account_id: GID }])
+check('lampiran: jalur keputusan mengambil email dari Cek Admin, 2 PDF biner', att.length === 1 && att[0].mail.to === 'baru@test.id' && att[0].mail.attachments === 'panduan_instagram,panduan_facebook'
+  && Buffer.from(att[0].binary.panduan_facebook.data, 'base64').equals(pdf) && att[0].binary.panduan_instagram.fileName === 'Panduan Undangan Penguji Instagram.pdf' && att[0].attach_error === '', att)
+calls = 0
+att = await run('mail_attach.js', { 'Cek Admin': out }, okHttp, [{ route: 'mail', mail: { to: 'a@b.id', subject: 'Promo' } }, { route: 'mail', mail: { to: 'c@d.id', subject: 'Promo' } }])
+check('lampiran: email lain (pengumuman, tes) lewat apa adanya tanpa unduhan', att.length === 2 && calls === 0 && att.every((x) => !x.binary && x.mail.attachments === '') && att[1].mail.to === 'c@d.id', att)
+att = await run('mail_attach.js', { 'Cek Admin': out }, async ({ url }) => (url.includes('facebook') ? { statusCode: 200, body: Buffer.from('<html>verifikasi') } : { statusCode: 200, body: pdf }), [appr])
+check('lampiran: respons bukan PDF dilewati, email tetap dikirim + attach_error', att[0].mail.attachments === 'panduan_instagram' && !att[0].binary.panduan_facebook && /bukan PDF/.test(att[0].attach_error), att[0].attach_error)
+att = await run('mail_attach.js', { 'Cek Admin': out }, async () => { throw new Error('timeout') }, [appr])
+check('lampiran: jaringan gagal total, email tetap dikirim tanpa lampiran', att.length === 1 && att[0].mail.attachments === '' && !att[0].binary && /timeout/.test(att[0].attach_error), att[0])
 
 console.log('Superadmin: setelan mode beta')
 const saved = (o) => Object.fromEntries(o.filter((x) => x.route === 'settings_save').map((x) => [x.key, x.value]))

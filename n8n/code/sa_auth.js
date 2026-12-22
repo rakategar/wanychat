@@ -485,7 +485,8 @@ switch (action) {
       if (p.send_mail !== false && u.email) {
         const pl = plans.find(x => x.id === row.plan);
         const end = billing ? billing.period_end : '';
-        mail = mailBetaApproved(String(u.email), row.name || u.name, { wa_link: settings.beta_wa_link || '', plan_name: billing && pl ? pl.name : '', until: end });
+        mail = mailBetaApproved(String(u.email), row.name || u.name, { wa_link: settings.beta_wa_link || '', plan_name: billing && pl ? pl.name : '', until: end,
+          platform: row.platform, social: row.social });
       }
       if (!settings.beta_wa_link && mail) warning = (warning + ' Link grup WhatsApp belum diisi, jadi email tidak berisi link grup.').trim();
     } else if (b.source === 'beta' && b.plan !== 'free') {
@@ -509,7 +510,8 @@ switch (action) {
     const b = billingBy[String(u.group_id || u.uid)];
     const beta = b && b.source === 'beta' && b.plan !== 'free' && b.period_end && new Date(b.period_end).getTime() > now ? b : null;
     const pl = beta ? plans.find(x => x.id === beta.plan) : null;
-    out.push({ json: { route: 'mail', mail: mailBetaApproved(String(u.email), cur.name || u.name, { wa_link: settings.beta_wa_link || '', plan_name: pl ? pl.name : '', until: beta ? beta.period_end : '' }),
+    out.push({ json: { route: 'mail', mail: mailBetaApproved(String(u.email), cur.name || u.name, { wa_link: settings.beta_wa_link || '', plan_name: pl ? pl.name : '', until: beta ? beta.period_end : '',
+      platform: cur.platform, social: cur.social }),
       response: { ok: true, sent: 1 } } });
     audit('beta_resend', String(u.group_id || u.uid), u.email);
     return out;

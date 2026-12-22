@@ -139,6 +139,7 @@ export interface BetaView {
   days: number
   allow: string
   always: string[]
+  meta_app_id?: string // App ID Meta, untuk link "Peran aplikasi" tempat menambah akun penguji
   counts: { pending: number; form: number; approved: number; rejected: number }
   list: BetaRow[]
 }

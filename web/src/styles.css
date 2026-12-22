@@ -805,6 +805,7 @@ img.tt-cover { width: 100%; object-fit: cover; display: block; }
   background: var(--n900); color: #fff; font-size: 12px; padding: 4px 8px; border-radius: 4px;
 }
 .grid.user-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); }
+.guide-row { flex-wrap: wrap; border: 1px solid var(--line); border-radius: var(--r-nav); padding: 12px 14px; }
 .user-card { display: flex; flex-direction: column; gap: 12px; }
 .user-card.off { background: #fafafa; }
 .account-chip { display: flex; align-items: center; gap: 10px; padding: 8px; border-radius: var(--r); background: var(--surface); }

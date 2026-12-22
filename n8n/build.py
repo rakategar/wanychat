@@ -305,12 +305,15 @@ def session_write(name, pos, src, **extra):
                     types=SESSION_COLS, **extra)
 
 
-def mail_node(name, pos, src="$json.mail", reply=False, **extra):
+def mail_node(name, pos, src="$json.mail", reply=False, attach=False, **extra):
     """Kirim email lewat SMTP (kredensial "Wanychat SMTP"). Gagal kirim tidak menghentikan workflow: $json.error terisi.
-    reply=True: header Reply-To diisi dari <src>.reply_to (form kontak)."""
+    reply=True: header Reply-To diisi dari <src>.reply_to (form kontak).
+    attach=True: lampirkan data biner yang disiapkan mail_attach.js (<src>.attachments = nama properti, dipisah koma)."""
     opts = {"appendAttribution": False}
     if reply:
         opts["replyTo"] = "={{ " + src + ".reply_to }}"
+    if attach:
+        opts["attachments"] = "={{ " + src + ".attachments || '' }}"
     return node(name, "n8n-nodes-base.emailSend", 2.1, pos, {
         "resource": "email", "operation": "send",
         "fromEmail": "={{ " + src + ".from }}", "toEmail": "={{ " + src + ".to }}", "subject": "={{ " + src + ".subject }}",
@@ -1194,17 +1197,21 @@ def superadmin():
         dt_delete("Hapus Sesi Kedaluwarsa", [1380, 1100], "admin_sessions", [("expires_at", "lt", "={{ $json.before }}")]),
         credits_write("Simpan Kredit SA", [1380, 1260], "granted", executeOnce=True),
         respond("Balas Kredit SA", [1620, 1260], resp, executeOnce=True),
-        mail_node("Kirim Email SA", [1380, 1420]),
-        # --- Early access: simpan keputusan -> (paket hadiah / cabut) -> (email "akses aktif") -> balas
+        code_node("Lampiran Email SA", [1380, 1420], "mail_attach.js"),
+        mail_node("Kirim Email SA", [1500, 1420], attach=True),
+        # --- Early access: simpan keputusan -> (paket hadiah / cabut) -> (email "akses aktif" + lampiran PDF panduan) -> balas
         beta_write("Simpan Beta SA", [1380, 1580], beta_item + ".beta", executeOnce=True),
         if_true("Ubah Paket Beta?", [1620, 1580], "!!(" + beta_item + ").billing"),
         dt_write("Simpan Billing Beta SA", [1860, 1500], "billing", "upsert",
                  {c: "={{ (" + beta_item + ").billing." + c + " }}" for c in BILLING_COLS}, types=BILLING_COLS,
                  filters=[("account_id", "eq", "={{ (" + beta_item + ").billing.account_id }}")], executeOnce=True, alwaysOutputData=True),
         if_true("Email Beta?", [2100, 1580], "!!(" + beta_item + ").mail"),
-        mail_node("Kirim Email Beta SA", [2340, 1500], "(" + beta_item + ").mail", executeOnce=True),
+        code_node("Lampiran Email Beta", [2340, 1420], "mail_attach.js"),
+        mail_node("Kirim Email Beta SA", [2460, 1500], attach=True, executeOnce=True),
         respond("Balas Beta SA", [2580, 1580],
-                "={{ $json.error ? Object.assign({}, (" + beta_item + ").response, { ok: false, saved: true, error: 'Keputusan tersimpan, tapi email gagal terkirim: ' + ($json.error.message || $json.error) + '. Coba Kirim ulang email.' }) : (" + beta_item + ").response }}",
+                "={{ $json.error ? Object.assign({}, (" + beta_item + ").response, { ok: false, saved: true, error: 'Keputusan tersimpan, tapi email gagal terkirim: ' + ($json.error.message || $json.error) + '. Coba Kirim ulang email.' }) : "
+                "$('Lampiran Email Beta').isExecuted && $('Lampiran Email Beta').first().json.attach_error ? Object.assign({}, (" + beta_item + ").response, "
+                "{ warning: ((" + beta_item + ").response.warning + ' PDF panduan gagal dilampirkan (email tetap berisi link-nya).').trim() }) : (" + beta_item + ").response }}",
                 executeOnce=True),
         respond("Balas Email SA", [1620, 1420],
                 "={{ $input.all().some(i => i.json.error) ? { ok: false, error: 'Sebagian/semua email gagal: ' + $input.all().find(i => i.json.error).json.error.message } : " + resp[4:-3] + " }}",
@@ -1215,7 +1222,7 @@ def superadmin():
           "Cek Admin", "Rute SA")
     for i, t in enumerate(["Tolak SA", "Balas SA", "Simpan Sesi Admin", "Hapus Sesi Admin", "Baca Akun SA",
                            "Simpan Setting", "Simpan Billing SA", "Cabut Sesi User", "Catat Audit SA",
-                           "Hapus Sesi Kedaluwarsa", "Simpan Kredit SA", "Kirim Email SA", "Simpan Beta SA"]):
+                           "Hapus Sesi Kedaluwarsa", "Simpan Kredit SA", "Lampiran Email SA", "Simpan Beta SA"]):
         connect(c, "Rute SA", t, i)
     chain(c, "Simpan Sesi Admin", "Balas Login")
     chain(c, "Hapus Sesi Admin", "Balas Logout SA")
@@ -1225,14 +1232,14 @@ def superadmin():
     chain(c, "Simpan Billing SA", "Balas Billing SA")
     chain(c, "Cabut Sesi User", "Balas Cabut Sesi")
     chain(c, "Simpan Kredit SA", "Balas Kredit SA")
-    chain(c, "Kirim Email SA", "Balas Email SA")
+    chain(c, "Lampiran Email SA", "Kirim Email SA", "Balas Email SA")
     chain(c, "Simpan Beta SA", "Ubah Paket Beta?")
     connect(c, "Ubah Paket Beta?", "Simpan Billing Beta SA", 0)
     connect(c, "Ubah Paket Beta?", "Email Beta?", 1)
     chain(c, "Simpan Billing Beta SA", "Email Beta?")
-    connect(c, "Email Beta?", "Kirim Email Beta SA", 0)
+    connect(c, "Email Beta?", "Lampiran Email Beta", 0)
     connect(c, "Email Beta?", "Balas Beta SA", 1)
-    chain(c, "Kirim Email Beta SA", "Balas Beta SA")
+    chain(c, "Lampiran Email Beta", "Kirim Email Beta SA", "Balas Beta SA")
     return workflow("WanySuperAdmin01", "Wanychat · Superadmin", n, c)
 
 
