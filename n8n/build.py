@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Rakit 5 workflow n8n Wanychat dari file code/*.js -> dist/<target>/*.json.
+"""Rakit workflow n8n Wanychat dari file code/*.js -> dist/<target>/*.json.
 
   TARGET=local python3 build.py   -> import ke docker lokal:  ./deploy.sh
   TARGET=cloud python3 build.py   -> kirim ke n8n cloud:      python3 deploy_cloud.py
@@ -115,6 +115,19 @@ ORDER_COLS = {"order_id": "string", "owner_id": "string", "channel": "string", "
               "contact_name": "string", "items": "string", "subtotal": "number", "unique_code": "number", "total": "number",
               "status": "string", "proof_key": "string", "proof_hash": "string", "proof_at": "dateTime", "note": "string",
               "expires_at": "dateTime", "paid_at": "dateTime", "created_at": "dateTime", "proof_prev": "string"}
+# Inbox: satu baris per percakapan (kontak x akun) dan per pesan. last_* ditulis pencatat pesan, read_at/done_at oleh Inbox API
+CONV_COLS = {"conv_id": "string", "owner_id": "string", "channel": "string", "account_id": "string", "contact_id": "string",
+             "username": "string", "name": "string", "avatar": "string", "last_text": "string", "last_type": "string",
+             "last_dir": "string", "last_source": "string", "last_mid": "string", "last_at": "dateTime", "last_in_at": "dateTime",
+             "read_at": "dateTime", "done_at": "dateTime"}
+MSG_COLS = {"conv_id": "string", "owner_id": "string", "channel": "string", "account_id": "string", "contact_id": "string",
+            "mid": "string", "dir": "string", "source": "string", "type": "string", "text": "string", "media": "string",
+            "has_media": "boolean", "status": "string", "error": "string", "sent_at": "dateTime", "client_ref": "string",
+            "rule_name": "string"}
+CONV_KEYS = ["conv_id", "owner_id", "channel", "account_id", "contact_id"]
+CONV_LAST = ["last_text", "last_type", "last_dir", "last_source", "last_mid", "last_at"]
+# Batas baris wany_messages: batas ukuran Data Table n8n berlaku untuk SEMUA tabel (N8N_DATA_TABLES_MAX_SIZE_BYTES, bawaan 200 MB)
+CHAT_MAX_ROWS = 150000
 # Pesanan terbuka (menahan stok / menunggu bukti); yang kedaluwarsa ditutup Scheduler
 OPEN_ORDERS = [("status", "eq", "menunggu_bayar"), ("status", "eq", "menunggu_verifikasi")]
 MONTH = "={{ $now.setZone('Asia/Jakarta').toFormat('yyyy-MM') }}"
@@ -300,6 +313,28 @@ def order_write(name, pos, src, **extra):
                     filters=[("order_id", "eq", "={{ " + src + ".order_id }}"), ("owner_id", "eq", "={{ " + src + ".owner_id }}")], **extra)
 
 
+# Pencatatan Inbox tidak boleh menggagalkan balasan otomatis: galat tabel dilewati
+CHAT_SAFE = {"onError": "continueRegularOutput"}
+CONV_MATCH = [("conv_id", "eq", "={{ $json.conv_id }}"), ("owner_id", "eq", "={{ $json.owner_id }}")]
+
+
+def chat_writes(x, y, suffix=""):
+    """Node pencatat Inbox untuk item lib_chat.js: msg, conv_in, conv_out (urutan sama dengan CHAT_KINDS)."""
+    val = lambda cols: {c: "={{ $json." + c + " }}" for c in cols}
+    return [
+        dt_write("Simpan Pesan" + suffix, [x, y], "messages", "upsert", val(MSG_COLS), types=MSG_COLS,
+                 filters=[("mid", "eq", "={{ $json.mid }}"), ("owner_id", "eq", "={{ $json.owner_id }}")], **CHAT_SAFE),
+        dt_write("Simpan Percakapan" + suffix, [x, y + 160], "conversations", "upsert",
+                 val(CONV_KEYS + ["username", "name", "avatar"] + CONV_LAST + ["last_in_at"]), types=CONV_COLS, filters=CONV_MATCH, **CHAT_SAFE),
+        dt_write("Perbarui Percakapan" + suffix, [x, y + 320], "conversations", "upsert", val(CONV_KEYS + CONV_LAST), types=CONV_COLS,
+                 filters=CONV_MATCH, **CHAT_SAFE),
+    ]
+
+
+CHAT_KINDS = ["msg", "conv_in", "conv_out"]
+CHAT_NODES = ["Simpan Pesan", "Simpan Percakapan", "Perbarui Percakapan"]
+
+
 def session_write(name, pos, src, **extra):
     return dt_write(name, pos, "sessions", "insert", {c: "={{ " + src + "." + c + " }}" for c in SESSION_COLS},
                     types=SESSION_COLS, **extra)
@@ -372,7 +407,8 @@ def engine():
         dt_get("Baca Kontak Dijeda", [660, 1100], "contacts", filters=[("paused_until", "gt", "={{ $now.toISO() }}")],
                alwaysOutputData=True, executeOnce=True),
         code_node("Proses Event", [880, 300], "engine_process.js"),
-        switch("Rute Aksi", [1100, 300], "kind", ["log", "contact", "followup", "ai", "usage", "credits", "inbox", "pause", "ai_dm", "order"]),
+        switch("Rute Aksi", [1100, 300], "kind", ["log", "contact", "followup", "ai", "usage", "credits", "inbox", "pause", "ai_dm", "order"]
+               + CHAT_KINDS + ["media", "unsend", "echo"]),
         # Paling bawah di kanvas -> dijalankan terakhir (executionOrder v1), setelah balasan AI terkirim
         dt_write("Tandai Inbox", [1360, 2000], "inbox", "update", {"status": "={{ $json.status }}"},
                  filters=[("key", "eq", "={{ $json.key }}")], executeOnce=True),
@@ -423,9 +459,37 @@ def engine():
              {"model": "deepseek-flash", "options": {"temperature": 0.5, "maxTokens": 400, "timeout": 60000}},
              **({"credentials": {"deepSeekApi": DEEPSEEK_CRED}} if DEEPSEEK_CRED else {})),
         code_node("Kirim Balasan DM", [1620, 1640], "engine_ai_dm_send.js"),
-        switch("Rute Hasil DM", [1860, 1640], "kind", ["log", "order"]),
+        switch("Rute Hasil DM", [1860, 1640], "kind", ["log", "order"] + CHAT_KINDS),
         # Pesanan baru (dari penanda AI) / bukti bayar diterima
         order_write("Simpan Pesanan", [2100, 1480], "$json.order"),
+        # --- Inbox (lib_chat.js): pesan & percakapan. Semuanya di atas y=1640 (AI Jawab DM) supaya pesan pelanggan tersimpan
+        # lebih dulu daripada balasan AI-nya
+        *chat_writes(2360, 1180),
+        # Lampiran pelanggan disalin ke bucket privat, lalu baris pesannya diperbarui
+        code_node("Salin Lampiran", [1360, 2160], "chat_media.js"),
+        dt_write("Simpan Lampiran", [1620, 2160], "messages", "update", {"media": "={{ $json.media }}", "has_media": "={{ $json.has_media }}"},
+                 types=MSG_COLS, filters=[("mid", "eq", "={{ $json.mid }}"), ("owner_id", "eq", "={{ $json.owner_id }}")], **CHAT_SAFE),
+        # Pesan ditarik pengirim (unsend): lampiran, isi, dan cuplikan di daftar percakapan dihapus
+        dt_get("Cari Pesan Ditarik", [1360, 2320], "messages", filters=[("mid", "eq", "={{ $json.mid }}"), ("owner_id", "eq", "={{ $json.owner_id }}")]),
+        code_node("Hapus Lampiran Ditarik", [1620, 2320], "chat_purge.js"),
+        dt_write("Kosongkan Pesan", [1860, 2320], "messages", "update", {"type": "unsent", "text": "", "media": "", "has_media": False}, types=MSG_COLS,
+                 filters=[("id", "eq", "={{ $json.id }}")], alwaysOutputData=True),
+        dt_write("Kosongkan Cuplikan", [2100, 2320], "conversations", "update", {"last_text": "", "last_type": "unsent"}, types=CONV_COLS,
+                 filters=[("last_mid", "eq", "={{ $json.mid }}"), ("owner_id", "eq", "={{ $json.owner_id }}")], alwaysOutputData=True),
+        # Echo Instagram: tunggu pesan kiriman Wanychat sendiri tercatat dulu, baru simpulkan admin membalas dari aplikasi Instagram.
+        # Cabang paling bawah karena Wait menahan sisa eksekusi
+        node("Tunggu Echo", "n8n-nodes-base.wait", 1.1, [1360, 2480], {"resume": "timeInterval", "amount": 20, "unit": "seconds"},
+             webhookId=nid("wh/Tunggu Echo")),
+        dt_get("Cari Pesan Echo", [1620, 2480], "messages", filters=[("mid", "eq", "={{ $json.mid }}"), ("owner_id", "eq", "={{ $json.owner_id }}")],
+               alwaysOutputData=True),
+        code_node("Echo Baru", [1740, 2480], "chat_echo_new.js"),
+        dt_get("Baca Percakapan Echo", [1860, 2480], "conversations", filters=CONV_MATCH, alwaysOutputData=True),
+        code_node("Proses Echo", [2100, 2480], "chat_echo.js"),
+        switch("Rute Echo", [2340, 2480], "kind", ["log", "pause", "msg", "conv_echo"]),
+        dt_write("Percakapan Echo", [2600, 2560], "conversations", "update", {c: "={{ $json." + c + " }}" for c in CONV_LAST}, types=CONV_COLS,
+                 filters=CONV_MATCH + [("last_at", "lt", "={{ $json.last_at }}")], alwaysOutputData=True, **CHAT_SAFE),
+        dt_write("Echo Dibaca", [2600, 2720], "conversations", "update", {"read_at": "={{ $json.last_at }}"}, types=CONV_COLS,
+                 filters=CONV_MATCH, alwaysOutputData=True, **CHAT_SAFE),
     ]
     c = {}
     chain(c, "Webhook IG Verify", "Baca Settings Verify", "Cek Verify Token", "Balas Verify")
@@ -442,10 +506,21 @@ def engine():
     connect(c, "Rute Aksi", "Jeda Kontak", 7)
     connect(c, "Rute Aksi", "AI Jawab DM", 8)
     connect(c, "Rute Aksi", "Simpan Pesanan", 9)
+    for i, t in enumerate(CHAT_NODES + ["Salin Lampiran", "Cari Pesan Ditarik", "Tunggu Echo"]):
+        connect(c, "Rute Aksi", t, 10 + i)
+    chain(c, "Salin Lampiran", "Simpan Lampiran")
+    chain(c, "Cari Pesan Ditarik", "Hapus Lampiran Ditarik", "Kosongkan Pesan")
+    connect(c, "Hapus Lampiran Ditarik", "Kosongkan Cuplikan")
+    chain(c, "Tunggu Echo", "Cari Pesan Echo", "Echo Baru", "Baca Percakapan Echo", "Proses Echo", "Rute Echo")
+    for i, t in enumerate(["Simpan Log", "Jeda Kontak", "Simpan Pesan", "Percakapan Echo"]):
+        connect(c, "Rute Echo", t, i)
+    connect(c, "Rute Echo", "Echo Dibaca", 3)
     chain(c, "AI Jawab Komentar", "Kirim Balasan AI", "Simpan Log")
     chain(c, "AI Jawab DM", "Kirim Balasan DM", "Rute Hasil DM")
     connect(c, "Rute Hasil DM", "Simpan Log", 0)
     connect(c, "Rute Hasil DM", "Simpan Pesanan", 1)
+    for i, t in enumerate(CHAT_NODES):
+        connect(c, "Rute Hasil DM", t, 2 + i)
     connect(c, "DeepSeek Model DM", "AI Jawab DM", kind="ai_languageModel")
     connect(c, "DeepSeek Model", "AI Jawab Komentar", kind="ai_languageModel")
     return workflow("IgarEngine000001", "Wanychat · Engine", n, c)
@@ -464,7 +539,8 @@ def scheduler():
         dt_get("Baca Usage", [660, 160], "usage", filters=[("month", "eq", MONTH)], alwaysOutputData=True, executeOnce=True),
         dt_get("Baca Follow Up Pending", [880, 0], "followups", filters=[("status", "eq", "pending")], executeOnce=True),
         code_node("Kirim Follow Up", [1100, 0], "sched_followup.js"),
-        switch("Rute Hasil", [1320, 0], "kind", ["update", "log", "usage"]),
+        switch("Rute Hasil", [1320, 0], "kind", ["update", "log", "usage"] + CHAT_KINDS),
+        *chat_writes(1820, -100),
         dt_write("Simpan Usage", [1560, 260], "usage", "upsert", USAGE_VALUES, types=USAGE_COLS, filters=USAGE_FILTER),
         dt_write("Update Follow Up", [1560, -100], "followups", "update",
                  {"status": "={{ $json.status }}", "sent_at": "={{ $json.sent_at }}", "error": "={{ $json.error }}"},
@@ -504,6 +580,32 @@ def scheduler():
         dt_write("Simpan Status FB", [880, 760], "fb_pages", "update",
                  {"token_error": "={{ $json.token_error }}", "name": "={{ $json.name }}", "avatar": "={{ $json.avatar }}"}, types=FB_COLS,
                  filters=[("page_id", "eq", "={{ $json.page_id }}")]),
+        # --- Masa simpan Inbox: lampiran 90 hari, teks 12 bulan, akun yang dilepas dihapus, dan batas jumlah baris
+        dt_get("Baca Settings Chat", [220, 1100], "settings", alwaysOutputData=True, executeOnce=True),
+        dt_get("Baca Akun Chat", [440, 1100], "accounts", alwaysOutputData=True, executeOnce=True),
+        dt_get("Baca Halaman Chat", [660, 1100], "fb_pages", alwaysOutputData=True, executeOnce=True),
+        dt_get("Baca Percakapan Chat", [880, 1100], "conversations", alwaysOutputData=True, executeOnce=True),
+        code_node("Akun Dilepas", [1100, 1100], "sched_chat_orphan.js"),
+        dt_get("Lampiran Akun Dilepas", [1320, 1020], "messages", filters=[("owner_id", "eq", "={{ $json.owner_id }}"),
+               ("account_id", "eq", "={{ $json.account_id }}"), ("has_media", "eq", True)]),
+        code_node("Hapus Objek Dilepas", [1560, 1020], "chat_purge.js"),
+        dt_write("Lampiran Dilepas Kosong", [1800, 1020], "messages", "update", {"media": "", "has_media": False}, types=MSG_COLS,
+                 filters=[("id", "eq", "={{ $json.id }}")]),
+        # Baris yang lampirannya gagal dihapus (has_media masih true) diulang oleh "Lampiran Lama"
+        dt_delete("Hapus Pesan Dilepas", [1320, 1180], "messages", [("owner_id", "eq", "={{ $json.owner_id }}"),
+                  ("account_id", "eq", "={{ $json.account_id }}"), ("has_media", "neq", True)]),
+        dt_delete("Hapus Percakapan Dilepas", [1320, 1340], "conversations", [("owner_id", "eq", "={{ $json.owner_id }}"),
+                  ("account_id", "eq", "={{ $json.account_id }}")]),
+        dt_get("Lampiran Lama", [440, 1500], "messages", filters=[("has_media", "eq", True), ("sent_at", "lt", "={{ $now.minus({ days: 90 }).toISO() }}")],
+               limit=1000, executeOnce=True),
+        code_node("Hapus Objek Lama", [660, 1500], "chat_purge.js"),
+        dt_write("Lampiran Lama Kosong", [880, 1500], "messages", "update", {"media": "", "has_media": False}, types=MSG_COLS,
+                 filters=[("id", "eq", "={{ $json.id }}")]),
+        dt_delete("Hapus Pesan Lama", [440, 1660], "messages", [("sent_at", "lt", "={{ $now.minus({ months: 12 }).toISO() }}"), ("has_media", "neq", True)],
+                  executeOnce=True),
+        dt_delete("Hapus Percakapan Lama", [440, 1820], "conversations", [("last_at", "lt", "={{ $now.minus({ months: 12 }).toISO() }}")], executeOnce=True),
+        dt_get("Pesan Terbaru", [440, 1980], "messages", order=("id", "DESC"), limit=1, executeOnce=True),
+        dt_delete("Batasi Jumlah Pesan", [660, 1980], "messages", [("id", "lt", "={{ Math.max(0, $json.id - %d) }}" % CHAT_MAX_ROWS), ("has_media", "neq", True)]),
     ]
     c = {}
     chain(c, "Cek Follow Up", "Baca Settings", "Baca Akun", "Baca Halaman FB", "Baca Kontak", "Baca Billing", "Baca Usage",
@@ -511,6 +613,17 @@ def scheduler():
     connect(c, "Rute Hasil", "Update Follow Up", 0)
     connect(c, "Rute Hasil", "Simpan Log", 1)
     connect(c, "Rute Hasil", "Simpan Usage", 2)
+    for i, t in enumerate(CHAT_NODES):
+        connect(c, "Rute Hasil", t, 3 + i)
+    connect(c, "Setiap Hari 03.00", "Baca Settings Chat")
+    chain(c, "Baca Settings Chat", "Baca Akun Chat", "Baca Halaman Chat", "Baca Percakapan Chat", "Akun Dilepas", "Lampiran Akun Dilepas",
+          "Hapus Objek Dilepas", "Lampiran Dilepas Kosong")
+    connect(c, "Akun Dilepas", "Hapus Pesan Dilepas")
+    connect(c, "Akun Dilepas", "Hapus Percakapan Dilepas")
+    for t in ["Lampiran Lama", "Hapus Pesan Lama", "Hapus Percakapan Lama", "Pesan Terbaru"]:
+        connect(c, "Baca Settings Chat", t)
+    chain(c, "Lampiran Lama", "Hapus Objek Lama", "Lampiran Lama Kosong")
+    chain(c, "Pesan Terbaru", "Batasi Jumlah Pesan")
     chain(c, "Setiap Hari 03.00", "Baca Akun Token", "Perpanjang Token", "Simpan Token")
     connect(c, "Setiap Hari 03.00", "Bersihkan Inbox")
     connect(c, "Setiap Hari 03.00", "Baca Settings TikTok Token")
@@ -699,6 +812,10 @@ def admin_api():
         dt_write("Update Stok", [1860, 4380], "products", "update", {"stock": "={{ $json.stock }}"}, types={"stock": "number"},
                  filters=[("id", "eq", "={{ $json.id }}"), ("owner_id", "eq", "={{ $json.owner_id }}")], alwaysOutputData=True),
         respond("Balas Pesanan", [2100, 4380], first_resp, executeOnce=True),
+        # Kabar ke pelanggan ikut tercatat di Inbox, setelah panel mendapat jawaban
+        code_node("Pecah Chat Pesanan", [1380, 4700], "chat_split.js"),
+        switch("Rute Chat Pesanan", [1620, 4700], "kind", CHAT_KINDS),
+        *chat_writes(1860, 4700),
         # --- Form early access: simpan pendaftaran, kabari tim (contact@remot.in) hanya saat pertama kali dikirim
         beta_write("Simpan Beta", [1380, 4540], "$json.beta", executeOnce=True),
         if_true("Kabari Tim Beta?", [1620, 4540], "$('Proses Permintaan').first().json.notify === true"),
@@ -775,6 +892,10 @@ def admin_api():
     chain(c, "Hapus Sesi", "Balas Logout")
     chain(c, "Simpan Rule", "Balas Rule Tersimpan")
     chain(c, "Hapus Rule", "Balas Hapus")
+    connect(c, "Rute API", "Pecah Chat Pesanan", routes.index("order_save"))
+    chain(c, "Pecah Chat Pesanan", "Rute Chat Pesanan")
+    for i, t in enumerate(CHAT_NODES):
+        connect(c, "Rute Chat Pesanan", t, i)
     chain(c, "Baca Events", "Balas Events")
     chain(c, "Baca Follow Up", "Balas Follow Up")
     chain(c, "Hapus Semua Log", "Hapus Semua Follow Up", "Balas Log Dihapus")
@@ -1343,6 +1464,101 @@ def posting():
     return workflow("WanyPosting00001", "Wanychat · Posting", n, c, saveDataSuccessExecution="none", executionTimeout=58)
 
 
+# ---------------------------------------------------------------- Inbox (percakapan Instagram & Messenger)
+def inbox():
+    sess = "$('Cari Sesi').first().json"
+    grp = "={{ String($('Baca User').first().json.group_id || $('Baca User').first().json.uid || 'none') }}"
+    q = "$('Cek Permintaan').first().json"
+    own = ("owner_id", "eq", "={{ " + q + ".gid }}")
+    conv = ("conv_id", "eq", "={{ " + q + ".conv }}")
+    contact = [("account_id", "eq", "={{ " + q + ".account_id }}"), ("ig_user_id", "eq", "={{ " + q + ".contact_id }}")]
+    one = {"alwaysOutputData": True, "executeOnce": True}
+    n = [
+        webhook("Webhook Inbox", [0, 300], "POST", "wany-inbox-api", "responseNode"),
+        dt_get("Baca Settings", [220, 300], "settings", **one),
+        dt_get("Cari Sesi", [440, 300], "sessions", filters=[("token", "eq", cookie_hash("Webhook Inbox", "wany_session"))], **one),
+        dt_get("Baca User", [660, 300], "users", filters=[("uid", "eq", "={{ " + sess + ".user_id || 'none' }}")], **one),
+        dt_get("Baca Beta", [880, 300], "beta", filters=[("uid", "eq", "={{ " + sess + ".user_id || 'none' }}")], **one),
+        dt_get("Baca Billing Akun", [1100, 300], "billing", filters=[("account_id", "eq", grp)], **one),
+        dt_get("Baca Akun Grup", [1320, 300], "accounts", filters=[("owner_id", "eq", grp), ("ig_user_id", "eq", grp)], match="any", **one),
+        dt_get("Baca Halaman FB Grup", [1540, 300], "fb_pages", filters=[("owner_id", "eq", grp)], **one),
+        code_node("Cek Permintaan", [1760, 300], "inbox_route.js"),
+        switch("Rute Inbox", [1980, 300], "route", ["direct", "sync", "count", "thread", "send", "mark_read", "mark_done", "pause"]),
+        respond("Balas", [2240, 0], "={{ $json.response }}", "{{ $json.status || 200 }}"),
+        # --- Daftar percakapan + pesan baru percakapan yang terbuka (dipanggil berkala)
+        dt_get("Baca Percakapan", [2240, 160], "conversations", filters=[own], order=("last_at", "DESC"), limit=300, **one),
+        dt_get("Baca Jeda", [2460, 160], "contacts", filters=[("paused_until", "gt", "={{ $now.toISO() }}")], **one),
+        dt_get("Baca Pesan Baru", [2680, 160], "messages", filters=[conv, own, ("updatedAt", "gte", "={{ " + q + ".after_q }}")], limit=100,
+               order=("id", "DESC"), **one),
+        code_node("Susun Sinkron", [2900, 160], "inbox_sync.js"),
+        respond("Balas Sinkron", [3120, 160], "={{ $json.response }}", executeOnce=True),
+        if_true("Perlu Tandai?", [3340, 160], "$('Susun Sinkron').first().json.mark === true"),
+        dt_write("Tandai Dilihat", [3560, 160], "conversations", "update", {"read_at": "={{ $('Susun Sinkron').first().json.read_at }}"}, types=CONV_COLS,
+                 filters=[conv, own], executeOnce=True),
+        dt_get("Baca Percakapan Hitung", [2240, 320], "conversations", filters=[own], order=("last_at", "DESC"), limit=300, **one),
+        code_node("Hitung Belum Dibaca", [2460, 320], "inbox_count.js"),
+        respond("Balas Hitung", [2680, 320], "={{ $json.response }}", executeOnce=True),
+        # --- Isi satu percakapan
+        dt_get("Baca Percakapan Satu", [2240, 480], "conversations", filters=[conv, own], **one),
+        dt_get("Baca Kontak", [2460, 480], "contacts", filters=contact, **one),
+        dt_get("Baca Pesan", [2680, 480], "messages", filters=[conv, own, ("sent_at", "lt", "={{ " + q + ".before }}")], order=("sent_at", "DESC"), limit=40, **one),
+        dt_get("Baca Pesanan Kontak", [2900, 480], "orders", filters=[own, ("contact_id", "eq", "={{ " + q + ".contact_id }}")], order=("createdAt", "DESC"),
+               limit=5, **one),
+        code_node("Susun Percakapan", [3120, 480], "inbox_thread.js"),
+        respond("Balas Percakapan", [3340, 480], "={{ $json.response }}", "{{ $json.status || 200 }}", executeOnce=True),
+        if_true("Perlu Dibaca?", [3560, 480], "$('Susun Percakapan').first().json.mark === true"),
+        dt_write("Tandai Dibuka", [3780, 480], "conversations", "update", {"read_at": "={{ $('Susun Percakapan').first().json.read_at }}"}, types=CONV_COLS,
+                 filters=[conv, own], executeOnce=True),
+        # --- Balasan admin: baris "sending" dicatat dulu (kiriman dobel tertangkap client_ref), baru dikirim ke Meta
+        dt_get("Baca Percakapan Kirim", [2240, 640], "conversations", filters=[conv, own], **one),
+        dt_get("Baca Kontak Kirim", [2460, 640], "contacts", filters=contact, **one),
+        dt_get("Cari Kiriman", [2680, 640], "messages", filters=[("client_ref", "eq", "={{ " + q + ".ref }}"), own], limit=1, **one),
+        code_node("Cek Kiriman", [2900, 640], "inbox_presend.js"),
+        switch("Rute Kiriman", [3120, 640], "route", ["direct", "send"]),
+        respond("Balas Kiriman Ditolak", [3340, 560], "={{ $json.response }}", "{{ $json.status || 200 }}"),
+        dt_write("Catat Kiriman", [3340, 720], "messages", "insert", {c: "={{ $json." + c + " }}" for c in MSG_COLS}, types=MSG_COLS),
+        code_node("Kirim Balasan", [3560, 720], "inbox_send.js"),
+        switch("Rute Hasil Kirim", [3780, 720], "kind", ["msg", "resp", "conv", "pause", "log"]),
+        dt_write("Perbarui Kiriman", [4040, 480], "messages", "update", {c: "={{ $json." + c + " }}" for c in ["mid", "status", "error", "sent_at"]}, types=MSG_COLS,
+                 filters=[("client_ref", "eq", "={{ $json.client_ref }}"), ("owner_id", "eq", "={{ $json.owner_id }}")]),
+        respond("Balas Kiriman", [4040, 640], "={{ $json.response }}", "{{ $json.status || 200 }}"),
+        dt_write("Percakapan Dibalas", [4040, 800], "conversations", "update", {c: "={{ $json." + c + " }}" for c in CONV_LAST + ["read_at"]}, types=CONV_COLS,
+                 filters=CONV_MATCH),
+        dt_write("Jeda Kontak", [4040, 960], "contacts", "upsert", {c: "={{ $json." + c + " }}" for c in ["account_id", "ig_user_id", "paused_until"]},
+                 types={"paused_until": "dateTime"},
+                 filters=[("account_id", "eq", "={{ $json.account_id }}"), ("ig_user_id", "eq", "={{ $json.ig_user_id }}")]),
+        dt_write("Simpan Log", [4040, 1120], "events", "insert", LOG_VALUES),
+        # --- Tandai dibaca / selesai, jeda / aktifkan bot
+        dt_write("Tandai Baca", [2240, 1280], "conversations", "update", {"read_at": "={{ $json.read_at }}"}, types=CONV_COLS, filters=[conv, own], **one),
+        dt_write("Tandai Selesai", [2240, 1440], "conversations", "update", {"done_at": "={{ $json.done_at }}"}, types=CONV_COLS, filters=[conv, own], **one),
+        respond("Balas Tandai", [2460, 1360], "={{ { ok: true } }}", executeOnce=True),
+        dt_write("Atur Jeda", [2240, 1600], "contacts", "upsert",
+                 {"account_id": "={{ $json.account_id }}", "ig_user_id": "={{ $json.contact_id }}", "paused_until": "={{ $json.paused_until }}"},
+                 types={"paused_until": "dateTime"}, filters=contact, **one),
+        respond("Balas Jeda", [2460, 1600], "={{ " + q + ".response }}", executeOnce=True),
+    ]
+    c = {}
+    chain(c, "Webhook Inbox", "Baca Settings", "Cari Sesi", "Baca User", "Baca Beta", "Baca Billing Akun", "Baca Akun Grup", "Baca Halaman FB Grup",
+          "Cek Permintaan", "Rute Inbox")
+    for i, t in enumerate(["Balas", "Baca Percakapan", "Baca Percakapan Hitung", "Baca Percakapan Satu", "Baca Percakapan Kirim", "Tandai Baca",
+                           "Tandai Selesai", "Atur Jeda"]):
+        connect(c, "Rute Inbox", t, i)
+    chain(c, "Baca Percakapan", "Baca Jeda", "Baca Pesan Baru", "Susun Sinkron", "Balas Sinkron", "Perlu Tandai?", "Tandai Dilihat")
+    chain(c, "Baca Percakapan Hitung", "Hitung Belum Dibaca", "Balas Hitung")
+    chain(c, "Baca Percakapan Satu", "Baca Kontak", "Baca Pesan", "Baca Pesanan Kontak", "Susun Percakapan", "Balas Percakapan", "Perlu Dibaca?", "Tandai Dibuka")
+    chain(c, "Baca Percakapan Kirim", "Baca Kontak Kirim", "Cari Kiriman", "Cek Kiriman", "Rute Kiriman")
+    connect(c, "Rute Kiriman", "Balas Kiriman Ditolak", 0)
+    connect(c, "Rute Kiriman", "Catat Kiriman", 1)
+    chain(c, "Catat Kiriman", "Kirim Balasan", "Rute Hasil Kirim")
+    for i, t in enumerate(["Perbarui Kiriman", "Balas Kiriman", "Percakapan Dibalas", "Jeda Kontak", "Simpan Log"]):
+        connect(c, "Rute Hasil Kirim", t, i)
+    connect(c, "Tandai Baca", "Balas Tandai")
+    connect(c, "Tandai Selesai", "Balas Tandai")
+    chain(c, "Atur Jeda", "Balas Jeda")
+    # Dipanggil berkala oleh panel yang sedang terbuka: eksekusi sukses tidak disimpan supaya database n8n tidak membengkak
+    return workflow("WanyInbox0000001", "Wanychat · Inbox", n, c, saveDataSuccessExecution="none", executionTimeout=60)
+
+
 # ---------------------------------------------------------------- WhatsApp (Cloud API resmi)
 def whatsapp():
     msg_from = "={{ String(((($('Webhook WA Event').first().json.body || {}).entry || [])[0] || {}).changes?.[0]?.value?.messages?.[0]?.from || 'none') }}"
@@ -1415,7 +1631,7 @@ def whatsapp():
 
 if __name__ == "__main__":
     DIST.mkdir(parents=True, exist_ok=True)
-    for wf in (engine(), scheduler(), admin_api(), auth(), tiktok(), facebook(), tiktok_auto(), billing(), superadmin(), posting(), whatsapp()):
+    for wf in (engine(), scheduler(), admin_api(), auth(), tiktok(), facebook(), tiktok_auto(), billing(), superadmin(), posting(), whatsapp(), inbox()):
         path = DIST / (wf["id"] + ".json")
         path.write_text(json.dumps(wf, indent=2, ensure_ascii=False))
         print("ditulis", path.relative_to(ROOT), "-", len(wf["nodes"]), "node")

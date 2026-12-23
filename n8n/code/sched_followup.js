@@ -4,6 +4,8 @@
 const helpers = this.helpers;
 const settings = {};
 for (const it of $('Baca Settings').all()) if (it.json.key) settings[it.json.key] = it.json.value ?? '';
+//#include lib_chat.js
+const chat = chatBook();
 const contacts = {};
 for (const it of $('Baca Kontak').all()) if (it.json.ig_user_id) contacts[it.json.account_id + ':' + it.json.ig_user_id] = it.json;
 const accounts = {};
@@ -64,9 +66,9 @@ for (const item of $('Baca Follow Up Pending').all()) {
     continue;
   }
   const text = withWatermark(f.message, plan, settings);
-  // Admin Page sedang membalas manual: tahan follow-up sampai jeda habis (lalu tetap dibatasi jendela 24 jam)
+  // Admin sedang membalas manual: tahan follow-up sampai jeda habis (lalu tetap dibatasi jendela 24 jam)
   const pausedUntil = c && c.paused_until ? new Date(c.paused_until).getTime() : 0;
-  if (page && pausedUntil > now) {
+  if (pausedUntil > now) {
     if (now - due > DAY) out.push({ json: { kind: 'update', id: f.id, status: 'expired', sent_at: null, error: 'automasi dijeda karena admin membalas manual' } });
     continue;
   }
@@ -80,6 +82,7 @@ for (const item of $('Baca Follow Up Pending').all()) {
 
   let ok = false;
   let error = '';
+  let mid = '';
   try {
     const res = await helpers.httpRequest({
       method: 'POST', url: page ? GF + '/' + page.page_id + '/messages' : G + '/' + acc.ig_user_id + '/messages',
@@ -89,11 +92,14 @@ for (const item of $('Baca Follow Up Pending').all()) {
     });
     const b = res.body || {};
     ok = res.statusCode < 400 && !b.error;
+    mid = b.message_id || '';
     if (!ok) error = (b.error && b.error.message) || ('HTTP ' + res.statusCode);
   } catch (err) {
     error = err.message;
   }
   if (ok) { u.dm++; gu.dm++; u.changed = true; }
+  chat.add({ gid, channel: page ? 'facebook' : 'instagram', acc: f.account_id, contact: f.ig_user_id, dir: 'out', source: 'bot', mid, text,
+    status: ok ? 'ok' : 'error', error, rule: 'Follow-up' });
   out.push({ json: { kind: 'update', id: f.id, status: ok ? 'sent' : 'error', sent_at: ok ? new Date().toISOString() : null, error } });
   out.push({ json: {
     kind: 'log', account_id: String(f.account_id || ''), type: 'followup', status: ok ? 'ok' : 'error', rule_id: String(f.rule_id || ''), rule_name: '',
@@ -103,4 +109,5 @@ for (const item of $('Baca Follow Up Pending').all()) {
 for (const [id, x] of Object.entries(usage)) {
   if (x.changed) out.push({ json: { kind: 'usage', account_id: id, month, dm: x.dm, ai: x.ai, ai_tokens: x.ai_tokens, comments: x.comments } });
 }
+out.push(...chat.items());
 return out;

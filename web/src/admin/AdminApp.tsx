@@ -812,6 +812,10 @@ const GROUPS: { title: string; desc: string; fields: Def[] }[] = [
     { key: 'wa_graph_version', label: 'Versi Graph API WhatsApp', hint: 'Kosong = versi Facebook, lalu v23.0.' },
     { key: 'order_expiry_hours', label: 'Batas bayar pesanan (jam)', kind: 'number', hint: '1-168. Kosong = 24 jam. Pesanan belum dibayar lewat batas ini tidak lagi menahan stok.' },
   ] },
+  { title: 'Inbox', desc: 'Satu halaman untuk membaca dan membalas DM. Pesan mulai dicatat sejak fitur dibuka untuk akun itu; pesan sebelumnya tidak ditarik.', fields: [
+    { key: 'inbox_mode', label: 'Dibuka untuk', kind: 'select', options: ['off', 'test', 'on'], hint: 'off = mati, test = hanya email penguji di bawah, on = semua akun.' },
+    { key: 'inbox_test', label: 'Email penguji', kind: 'area', hint: 'Email akun Wanychat, dipisah koma. Dipakai saat mode test.' },
+  ] },
   { title: 'Login Google', desc: 'Google Cloud Console → APIs & Services → Credentials → OAuth client ID (Web).', fields: [
     { key: 'google_client_id', label: 'Client ID', hint: '…apps.googleusercontent.com' },
     { key: 'google_client_secret', label: 'Client secret', kind: 'secret' },

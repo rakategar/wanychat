@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
-import { accountLabel, api, ApiError, avatarFallback, BETA_HOLD_EVENT, channelPref, switchAccount, type BetaInfo, type Me, type SocialAccount, type User } from './api'
+import { accountLabel, api, ApiError, avatarFallback, inboxApi, BETA_HOLD_EVENT, channelPref, switchAccount, type BetaInfo, type Me, type SocialAccount, type User } from './api'
 import { Avatar, Loader, scrollTop, Spinner, useToast } from './components/ui'
 import { Icon, type IconName } from './components/Icon'
 import { fmt } from './plans'
@@ -21,6 +21,7 @@ import FacebookPage from './pages/Facebook'
 import PostingPage from './pages/Posting'
 import CatalogPage from './pages/Catalog'
 import OrdersPage from './pages/Orders'
+import InboxPage from './pages/Inbox'
 import WhatsAppPage, { WhatsAppConnect } from './pages/WhatsApp'
 import { BetaGate, BetaLanding, BetaWelcome } from './pages/Beta'
 
@@ -28,7 +29,7 @@ import { BetaGate, BetaLanding, BetaWelcome } from './pages/Beta'
 const AdminApp = lazy(() => import('./admin/AdminApp'))
 
 // 'tiktok' = alamat lama (redirect OAuth TikTok): membuka dasbor kanal TikTok
-export type Page = 'dashboard' | 'automations' | 'comments' | 'activity' | 'analytics' | 'billing' | 'settings' | 'tiktok' | 'posting' | 'messenger' | 'catalog' | 'payments' | 'whatsapp' | 'orders'
+export type Page = 'dashboard' | 'automations' | 'comments' | 'activity' | 'analytics' | 'billing' | 'settings' | 'tiktok' | 'posting' | 'messenger' | 'catalog' | 'payments' | 'whatsapp' | 'orders' | 'inbox'
 type Channel = SocialAccount['type'] | 'none'
 type NavItem = { id: Page; label: string; icon: IconName }
 
@@ -38,7 +39,7 @@ const CHANNEL_NAV: Record<Channel, NavItem[]> = {
     { id: 'dashboard', label: 'Beranda', icon: 'home' },
     { id: 'automations', label: 'Automasi', icon: 'flow' },
     { id: 'posting', label: 'Posting', icon: 'send' },
-    { id: 'activity', label: 'Aktivitas', icon: 'inbox' },
+    { id: 'activity', label: 'Aktivitas', icon: 'list' },
     { id: 'analytics', label: 'Analitik', icon: 'chart' },
   ],
   tiktok: [
@@ -46,22 +47,24 @@ const CHANNEL_NAV: Record<Channel, NavItem[]> = {
     { id: 'automations', label: 'Automasi', icon: 'flow' },
     { id: 'comments', label: 'Komentar', icon: 'chat' },
     { id: 'posting', label: 'Posting', icon: 'send' },
-    { id: 'activity', label: 'Aktivitas', icon: 'inbox' },
+    { id: 'activity', label: 'Aktivitas', icon: 'list' },
   ],
   facebook: [
     { id: 'dashboard', label: 'Beranda', icon: 'home' },
     { id: 'automations', label: 'Automasi', icon: 'flow' },
     { id: 'messenger', label: 'Messenger', icon: 'chat' },
-    { id: 'activity', label: 'Aktivitas', icon: 'inbox' },
+    { id: 'activity', label: 'Aktivitas', icon: 'list' },
     { id: 'analytics', label: 'Analitik', icon: 'chart' },
   ],
   whatsapp: [
     { id: 'dashboard', label: 'Beranda', icon: 'home' },
     { id: 'automations', label: 'Automasi', icon: 'flow' },
-    { id: 'activity', label: 'Aktivitas', icon: 'inbox' },
+    { id: 'activity', label: 'Aktivitas', icon: 'list' },
   ],
   none: [{ id: 'dashboard', label: 'Beranda', icon: 'home' }, { id: 'posting', label: 'Posting', icon: 'send' }],
 }
+// Inbox: satu daftar DM dari semua akun yang terhubung, jadi menunya sama di kanal mana pun
+const INBOX_NAV: NavItem = { id: 'inbox', label: 'Inbox', icon: 'inbox' }
 // Toko: satu katalog & daftar pembayaran per akun Wanychat, dipakai AI di semua kanal
 const SHOP_NAV: NavItem[] = [
   { id: 'orders', label: 'Pesanan', icon: 'bag' },
@@ -73,7 +76,7 @@ const ACCOUNT_NAV: NavItem[] = [
   { id: 'billing', label: 'Langganan', icon: 'card' },
   { id: 'settings', label: 'Pengaturan', icon: 'gear' },
 ]
-const PAGES: Page[] = ['dashboard', 'automations', 'comments', 'activity', 'analytics', 'billing', 'settings', 'tiktok', 'posting', 'messenger', 'catalog', 'payments', 'whatsapp', 'orders']
+const PAGES: Page[] = ['dashboard', 'automations', 'comments', 'activity', 'analytics', 'billing', 'settings', 'tiktok', 'posting', 'messenger', 'catalog', 'payments', 'whatsapp', 'orders', 'inbox']
 const AUTH_MODES: AuthMode[] = ['login', 'register', 'verify', 'forgot', 'reset']
 
 // Hash route: "" / "#/" = landing (tanpa panggilan API), "#/login" dst = halaman akun, "#/onboarding" = user baru,
@@ -125,6 +128,7 @@ function UserApp() {
   const [route, setRoute] = useState(readHash)
   // Ganti bahasa = render ulang halaman publik dari awal (teksnya dibaca saat render)
   const lang = useLang()
+  const [unread, setUnread] = useInboxUnread(!!me?.inbox, route.path === 'inbox')
   const [rail, setRail] = useRail()
   const [auth, setAuth] = useState<'checking' | 'out' | 'in'>(() => (needsSession(readHash().path) || (softSession(readHash().path) && hint.get()) ? 'checking' : 'out'))
 
@@ -148,8 +152,8 @@ function UserApp() {
       toast(n > 1 ? `${n} Page Facebook terhubung.` : 'Page Facebook terhubung.')
     }
     if (params.get('connected') === '1') toast(path === 'posting' ? 'Izin posting TikTok tersimpan.' : 'TikTok terhubung.')
-    // ?post= di #/posting adalah alamat halaman status, bukan pesan sekali jalan
-    if (isPanel(path) && params.size && !params.has('paid') && !params.has('plan') && !params.has('post')) window.history.replaceState(null, '', '#/' + path)
+    // ?post= di #/posting (halaman status) dan ?c= di #/inbox (percakapan) adalah alamat, bukan pesan sekali jalan
+    if (isPanel(path) && params.size && !params.has('paid') && !params.has('plan') && !params.has('post') && !params.has('c')) window.history.replaceState(null, '', '#/' + path)
   }, [toast])
 
   const checkAuth = useCallback(() => {
@@ -246,13 +250,14 @@ function UserApp() {
   const channel: Channel = pref === 'tiktok' && me.tiktok ? 'tiktok' : pref === 'facebook' && me.facebook ? 'facebook'
     : pref === 'whatsapp' && me.whatsapp ? 'whatsapp'
     : account ? 'instagram' : me.tiktok ? 'tiktok' : me.facebook ? 'facebook' : me.whatsapp ? 'whatsapp' : 'none'
-  const nav = CHANNEL_NAV[channel]
+  const nav = me.inbox ? [CHANNEL_NAV[channel][0], INBOX_NAV, ...CHANNEL_NAV[channel].slice(1)] : CHANNEL_NAV[channel]
   const want = pageFromHash()
   // Halaman yang tidak ada di kanal ini (mis. Analitik saat membuka TikTok) jatuh ke dasbor kanal
   // #/whatsapp = formulir hubungkan nomor WhatsApp (tidak lewat OAuth), bisa dibuka dari kanal mana pun
   const page: Page = nav.some((n) => n.id === want) || ACCOUNT_NAV.some((n) => n.id === want) || want === 'whatsapp' ? want : 'dashboard'
   const planName = billing?.plan.name || 'Gratis'
-  const tabs = [...nav, ACCOUNT_NAV.find((n) => n.id === 'settings')!]
+  // Di HP, Inbox dibuka dari ikon di bilah atas supaya bilah bawah tidak penuh
+  const tabs = [...CHANNEL_NAV[channel], ACCOUNT_NAV.find((n) => n.id === 'settings')!]
   const free = !billing || billing.plan.id === 'free'
 
   return (
@@ -264,7 +269,7 @@ function UserApp() {
         </a>
         <WorkspaceSwitcher accounts={accounts} channel={channel} go={go} />
         <nav className="nav">
-          {[...nav, ...ACCOUNT_NAV].map((n) => <NavButton key={n.id} item={n} on={page === n.id} go={go} count={n.id === 'orders' ? me.orders_pending || 0 : 0} />)}
+          {[...nav, ...ACCOUNT_NAV].map((n) => <NavButton key={n.id} item={n} on={page === n.id} go={go} count={n.id === 'orders' ? me.orders_pending || 0 : n.id === 'inbox' ? unread : 0} />)}
         </nav>
         <div className="sb-gap" />
         <button className="sb-collapse" onClick={() => setRail(!rail)} aria-label={rail ? 'Lebarkan menu' : 'Ciutkan menu'} title={rail ? 'Lebarkan menu' : 'Ciutkan menu'}>
@@ -284,10 +289,15 @@ function UserApp() {
       <header className="mobile-bar">
         <a className="mb-logo" href="#/" aria-label="Wanychat, ke halaman utama"><img src="/brand/logo-icon.png" alt="" width={32} height={32} /></a>
         <WorkspaceSwitcher accounts={accounts} channel={channel} go={go} compact />
+        {me.inbox && (
+          <button className={'mb-inbox' + (page === 'inbox' ? ' on' : '')} onClick={() => go('inbox')} aria-label={'Inbox' + (unread ? ', ' + unread + ' belum dibaca' : '')} aria-current={page === 'inbox' ? 'page' : undefined}>
+            <Icon name="inbox" size={22} />{unread > 0 && <span className="nav-count" aria-hidden>{unread > 99 ? '99+' : unread}</span>}
+          </button>
+        )}
         <button className={'badge ' + (free ? 'green' : 'dark')} style={{ flex: 'none', height: 26 }} onClick={() => go('billing')}>{free ? 'Upgrade' : planName}</button>
       </header>
 
-      <main className="main" id="main">
+      <main className={'main' + (page === 'inbox' ? ' main-inbox' : '')} id="main">
         {page === 'dashboard' && <BetaWelcome beta={me.beta} />}
         {!!me.orders_pending && page === 'dashboard' && (
           <div className="callout green announce" role="status">
@@ -319,6 +329,7 @@ function UserApp() {
         {page === 'posting' && <PostingPage me={me} params={params} reload={loadMe} />}
         {(page === 'catalog' || page === 'payments') && <CatalogPage tab={page} go={go} />}
         {page === 'orders' && <OrdersPage onChanged={loadMe} />}
+        {page === 'inbox' && <InboxPage conv={params.get('c') || ''} onUnread={setUnread} />}
         {page === 'billing' && <BillingPage billing={billing} reload={loadMe} />}
         {page === 'settings' && <SettingsPage me={me} channel={channel} reload={loadMe} logout={logout} />}
       </main>
@@ -341,6 +352,20 @@ function NavButton({ item, on, go, count = 0 }: { item: NavItem; on: boolean; go
       {count > 0 && <span className="nav-count" aria-label={count + ' perlu dicek'}>{count > 99 ? '99+' : count}</span>}
     </button>
   )
+}
+
+// Jumlah percakapan belum dibaca untuk lencana menu. Saat halaman Inbox terbuka, halaman itu sendiri yang mengabarkan jumlahnya.
+function useInboxUnread(enabled: boolean, open: boolean): [number, (n: number) => void] {
+  const [n, setN] = useState(0)
+  useEffect(() => {
+    if (!enabled || open) return
+    const tick = () => { if (!document.hidden) inboxApi<{ unread: number }>('inbox.count').then((r) => setN(r.unread || 0)).catch(() => { /* lencana boleh telat */ }) }
+    tick()
+    const id = window.setInterval(tick, 60000)
+    document.addEventListener('visibilitychange', tick)
+    return () => { window.clearInterval(id); document.removeEventListener('visibilitychange', tick) }
+  }, [enabled, open])
+  return [enabled ? n : 0, setN]
 }
 
 // Lebar sidebar (214px / rail 64px) diingat per perangkat

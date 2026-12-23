@@ -13,6 +13,7 @@ const settings = {};
 for (const it of $('Baca Settings').all()) if (it.json.key) settings[it.json.key] = it.json.value ?? '';
 //#include lib_s3.js
 //#include lib_orders.js
+//#include lib_chat.js
 // Penanda antrean wany_inbox: ditulis paling akhir (node "Tandai Inbox" ada di posisi paling bawah)
 const inboxKey = $('Cek Tanda Tangan').first().json.key;
 const inboxDone = (status) => ({ json: { kind: 'inbox', key: inboxKey, status } });
@@ -54,7 +55,7 @@ for (const it of $('Baca Halaman FB').all()) if (it.json && it.json.page_id) pag
 const pageList = Object.values(pages);
 const allSocial = accountList.concat(ttList, pageList);
 const everyRule = $('Baca Rules').all().map(i => i.json).filter(r => r.id);
-// Kontak Messenger yang automasinya sedang dijeda karena admin Page membalas manual: "<page_id>:<psid>" -> ms
+// Kontak yang automasinya sedang dijeda karena admin membalas manual: "<akun>:<kontak>" -> ms (Messenger, dan Instagram bila Inbox aktif)
 const paused = {};
 for (const it of $('Baca Kontak Dijeda').all()) {
   const c = it.json || {};
@@ -83,7 +84,7 @@ const openOrders = $('Baca Pesanan Terbuka').all().map(i => i.json).filter(o => 
 const dmHist = {};
 for (const it of $('Baca Riwayat DM').all()) {
   const e = it.json || {};
-  if (e.ig_user_id && ['dm_in', 'dm_out'].includes(e.type) && e.status !== 'error' && e.text) (dmHist[String(e.account_id) + ':' + String(e.ig_user_id)] = dmHist[String(e.account_id) + ':' + String(e.ig_user_id)] || []).push(e);
+  if (e.ig_user_id && ['dm_in', 'dm_out', 'admin_reply'].includes(e.type) && e.status !== 'error' && e.text) (dmHist[String(e.account_id) + ':' + String(e.ig_user_id)] = dmHist[String(e.account_id) + ':' + String(e.ig_user_id)] || []).push(e);
 }
 const isPage = body.object === 'page';
 const G = isPage
@@ -100,6 +101,7 @@ let account = {};
 let plan = DEFAULT_PLANS[0];
 let u = null;
 let g = null;
+let groupId = '';
 
 // Dedupe: Meta bisa mengirim event yang sama lebih dari sekali
 const sd = $getWorkflowStaticData('global');
@@ -125,6 +127,12 @@ const log = (e) => out.push({ json: {
   text: String(e.text || '').slice(0, 1000),
   error: e.error ? String(e.error).slice(0, 500) : '',
 } });
+
+// Inbox: setiap pesan masuk & keluar disimpan per percakapan (lib_chat.js); tidak melakukan apa pun bila Inbox belum aktif
+const chat = chatBook();
+const channel = isPage ? 'facebook' : 'instagram';
+const chatOut = (r, uid, text, rule, extra) => chat.add(Object.assign({ gid: groupId, channel, acc: accId, contact: uid, dir: 'out', source: 'bot',
+  mid: r.body && r.body.message_id, text, status: r.ok ? 'ok' : 'error', error: r.error, rule: rule ? rule.name : '' }, extra || {}));
 
 // Kuota DM per bulan sesuai paket, dibagi bersama semua akun satu langganan; balasan komentar publik tidak dihitung
 const dmLeft = () => g.dm < Number(plan.dm || 0);
@@ -152,9 +160,11 @@ const api = {
   // Messenger mewajibkan messaging_type; jendela 24 jam -> RESPONSE
   send: (recipient, message) => call('POST', '/' + (accId || 'me') + '/messages',
     isPage ? { recipient, message, messaging_type: 'RESPONSE' } : { recipient, message }),
-  profileName: async (uid) => {
-    const r = await call('GET', '/' + uid, undefined, { fields: isPage ? 'name' : 'username' });
-    return r.ok ? (isPage ? r.body.name : r.body.username) || '' : '';
+  // Nama & foto hanya diminta bila Inbox aktif; tanpa Inbox cukup nama tampilan
+  profile: async (uid, full) => {
+    const r = await call('GET', '/' + uid, undefined, { fields: isPage ? 'name' + (full ? ',profile_pic' : '') : full ? 'name,username,profile_pic' : 'username' });
+    const b = r.ok ? r.body : {};
+    return { username: (isPage ? b.name : b.username) || '', name: b.name || '', avatar: b.profile_pic || '' };
   },
   hideComment: (cid) => call('POST', '/' + cid, { is_hidden: true }),
   likeComment: (cid) => call('POST', '/' + cid + '/likes'),
@@ -259,6 +269,7 @@ for (const entry of body.entry || []) {
   token = account.access_token;
   accId = String(isPage ? account.page_id : account.ig_user_id);
   const gid = groupOf(account);
+  groupId = gid;
   const bill = billingBy[gid];
   if (bill && isTrue(bill.suspended)) continue; // dinonaktifkan superadmin
   plan = effectivePlan(bill, plans, loadTrial(settings));
@@ -327,7 +338,11 @@ for (const entry of body.entry || []) {
         const r = await privateReply(cid, rule, username);
         if (r.ok) countDm();
         log({ type: 'private_reply', status: r.ok ? 'ok' : 'error', rule, uid: (r.body && r.body.recipient_id) || uid, username, ref: cid, media, text: r.text, error: r.error });
-        if (r.ok) queueFollowup(rule, (r.body && r.body.recipient_id) || uid, username);
+        if (r.ok) {
+          const to = (r.body && r.body.recipient_id) || uid;
+          queueFollowup(rule, to, username);
+          chatOut(r, to, r.text, rule);
+        }
       }
       continue;
     }
@@ -364,17 +379,35 @@ for (const entry of body.entry || []) {
   for (const m of entry.messaging || []) {
     const msg = m.message || {};
     const pb = m.postback;
-    if (msg.is_deleted) continue;
+    if (msg.is_deleted) {
+      // Pesan ditarik pengirimnya: isi & lampirannya ikut dihapus dari Inbox
+      if (msg.mid && chatOn(gid) && !seen('d:' + msg.mid)) out.push({ json: { kind: 'unsend', owner_id: gid, mid: String(msg.mid) } });
+      continue;
+    }
     if (msg.is_echo) {
-      // Echo = pesan keluar dari Page. Bukan dari app Wanychat (mis. admin membalas dari Inbox Page) -> jeda automasi kontak itu
+      // Echo = pesan keluar dari akun ini. Bukan dari app Wanychat (admin membalas di Inbox Page / aplikasi Instagram) -> jeda automasi kontak itu
       const to = String((m.recipient && m.recipient.id) || '');
-      const mins = isPage ? pauseMinutes(cfg) : 0;
-      const fromUs = String(msg.app_id || '') === String(settings.fb_app_id || '');
-      if (mins > 0 && to && to !== accId && !fromUs && !(msg.mid && seen('e:' + msg.mid))) {
+      const app = String(msg.app_id || '');
+      const fromUs = isPage ? app === String(settings.fb_app_id || '') : !!app && [settings.ig_app_id, settings.fb_app_id].map(x => String(x || '')).includes(app);
+      if (!to || to === accId || fromUs) continue;
+      if (!isPage) {
+        // Echo Instagram tidak menyebut app pengirim: dicocokkan dulu dengan pesan yang dikirim Wanychat (chat_echo.js, setelah jeda singkat)
+        if (msg.mid && chatOn(gid) && !seen('e:' + msg.mid)) {
+          const c = chatContent(msg);
+          out.push({ json: { kind: 'echo', owner_id: gid, channel, account_id: accId, contact_id: to, conv_id: chatConvId(channel, accId, to), mid: String(msg.mid),
+            type: c.type, text: c.text, media: JSON.stringify(c.media), sent_ms: Number(m.timestamp) || Date.now() } });
+        }
+        continue;
+      }
+      if (msg.mid && seen('e:' + msg.mid)) continue;
+      const mins = pauseMinutes(cfg);
+      const c = chatContent(msg);
+      chat.add({ gid, channel, acc: accId, contact: to, dir: 'out', source: 'app', mid: msg.mid, type: c.type, text: c.text, media: c.media, at: m.timestamp });
+      if (mins > 0) {
         const until = new Date(Date.now() + mins * 60000).toISOString();
         paused[accId + ':' + to] = Date.parse(until);
         out.push({ json: { kind: 'pause', account_id: accId, ig_user_id: to, paused_until: until } });
-        log({ type: 'admin_reply', status: 'ok', uid: to, ref: msg.mid || '', text: msg.text || '', error: '' });
+        log({ type: 'admin_reply', status: 'ok', uid: to, ref: msg.mid || '', text: chatLabel(c), error: '' });
       }
       continue;
     }
@@ -391,20 +424,19 @@ for (const entry of body.entry || []) {
     const payload = (msg.quick_reply && msg.quick_reply.payload) || (pb && pb.payload) || '';
     const sys = isPage && payload.startsWith('WANY:') ? payload : '';
 
-    const username = await api.profileName(uid);
+    const profile = await api.profile(uid, chatOn(gid));
+    // Profil gagal dibaca: pakai nama dari riwayat supaya nama kontak tidak terhapus
+    const username = profile.username || ((dmHist[accId + ':' + uid] || []).find(e => e.username) || {}).username || '';
+    const content = chatContent(msg, pb);
 
     // DM masuk = jendela 24 jam terbuka; dicatat untuk follow-up
     out.push({ json: { kind: 'contact', account_id: accId, ig_user_id: uid, username, last_user_msg_at: new Date().toISOString() } });
     // Ketukan tombol dicatat bersama rule-nya supaya analitik per automasi menghitung tombol
     const tapRule = payload.startsWith('RULE:') ? allRules.find(r => String(r.id) === payload.slice(5)) || null : null;
     const inType = refCode ? 'ref_in' : tapRule || (payload && !sys) ? 'button_tap' : sys ? 'menu_tap' : 'dm_in';
-    log({ type: inType, rule: tapRule, uid, username, ref: mid, text: refCode ? 'ref=' + refCode : text || (images.length ? '[gambar]' : '') });
-
-    // Admin sedang membalas manual: automasi Messenger diam sampai jeda habis
-    if (isPage && (paused[accId + ':' + uid] || 0) > Date.now()) {
-      log({ type: 'paused', status: 'skipped', uid, username, ref: mid, text: 'Automasi dijeda karena admin Page sedang membalas manual' });
-      continue;
-    }
+    log({ type: inType, rule: tapRule, uid, username, ref: mid, text: refCode ? 'ref=' + refCode : text || chatLabel(content) });
+    chat.add({ gid, channel, acc: accId, contact: uid, dir: 'in', source: 'customer', mid, type: refCode && !text ? 'button' : content.type, text: text || (refCode ? 'Membuka link m.me: ' + refCode : ''),
+      media: content.media, at: m.timestamp, username, name: profile.name, avatar: profile.avatar });
 
     // Gambar tanpa teks dari pelanggan yang punya pesanan terbuka = bukti bayar: disimpan privat, status menunggu verifikasi
     if (images.length && !text.trim() && !payload && !refCode) {
@@ -423,14 +455,21 @@ for (const entry of body.entry || []) {
           Object.assign(po, row);
           out.push({ json: { kind: 'order', order: row } });
           const r = await api.send({ id: uid }, { text: proofAck(po) });
+          chatOut(r, uid, proofAck(po), { name: 'Bukti bayar' });
           log({ type: 'order_proof', status: 'ok', uid, username, ref: po.order_id, text: 'Bukti bayar pesanan #' + po.order_id + ' diterima, menunggu dicek', error: r.ok ? '' : 'Balasan: ' + r.error });
         } else {
           const retry = proofRetry(st.error);
-          if (retry) await api.send({ id: uid }, { text: retry });
+          if (retry) chatOut(await api.send({ id: uid }, { text: retry }), uid, retry, { name: 'Bukti bayar' });
           log({ type: 'order_proof', status: 'error', uid, username, ref: po.order_id, text: 'Bukti bayar pesanan #' + po.order_id, error: st.error });
         }
         continue;
       }
+    }
+
+    // Admin sedang membalas manual: automasi diam sampai jeda habis (bukti bayar di atas tetap dicatat)
+    if ((paused[accId + ':' + uid] || 0) > Date.now()) {
+      log({ type: 'paused', status: 'skipped', uid, username, ref: mid, text: isPage ? 'Automasi dijeda karena admin Page sedang membalas manual' : 'Automasi dijeda karena admin sedang membalas manual' });
+      continue;
     }
 
     let rule = null;  // automasi yang dipakai (null = balasan profil Messenger: sambutan / ice breaker / menu)
@@ -499,6 +538,7 @@ for (const entry of body.entry || []) {
     const r = quick ? Object.assign(await api.send({ id: uid }, { text: body, quick_replies: quick }), { text: body })
       : await sendContent({ id: uid }, body, linkRule);
     if (r.ok) countDm();
+    chatOut(r, uid, r.text, logRule);
     log({ type: 'dm_out', status: r.ok ? 'ok' : 'error', rule: logRule, uid, username, ref: mid, text: r.text, error: r.error });
     if (r.ok && rule && !tapRule) queueFollowup(rule, uid, username);
   }
@@ -511,5 +551,6 @@ for (const [id, x] of Object.entries(usage)) {
 for (const [id, x] of Object.entries(groups)) {
   if (x.changed) out.push({ json: { kind: 'credits', account_id: id, used: x.used } });
 }
+out.push(...chat.items());
 out.push(inboxDone('done'));
 return out;

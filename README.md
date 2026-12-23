@@ -90,6 +90,17 @@ The landing page makes no API calls. Every call is one n8n execution, so only pa
 - New users go through onboarding (`#/onboarding`: first channel or explore → for whom → heard from → plan, free allowed) before the panel.
 - Auth security: scrypt passwords, generic login errors, per-email (8) / per-IP (40) / global (600) attempts per 15 min, 6-digit OTP (10 min, 5 tries, 60 s resend throttle), password reset revokes all sessions, Origin check on every POST.
 
+## Inbox
+
+One page (`#/inbox`) to read and answer the DMs of every connected Instagram account and Facebook Page. Off by default: superadmin → Teknis → Inbox, `inbox_mode` = `off` / `test` (only the emails in `inbox_test`) / `on`. Recording starts when it is opened for an account; older DMs are not imported.
+- **Tables** `wany_conversations` (one row per contact and account: last message, `read_at`, `done_at`) and `wany_messages` (one row per message). `wany_inbox` is something else: the webhook queue.
+- **Recording** (`code/lib_chat.js`): the Engine, AI replies, follow-ups and order notices all write the messages they receive or send. Customer attachments are copied to the private R2 folder `inbox/` and opened with 6-hour signed URLs; story media is only linked.
+- **Human takes over**: a reply from the Inbox pauses the bot for that contact for 60 minutes, and so does a reply typed in the Instagram or Messenger app. Instagram echoes do not name the sending app, so the Engine waits 20 seconds and drops echoes of messages Wanychat sent itself. An echo within 5 seconds of the customer's message is treated as Instagram's own auto reply and does not pause. Payment proofs are still accepted while paused.
+- **API** `/inbox-api` → `/webhook/wany-inbox-api`, workflow `Wanychat · Inbox` (WanyInbox0000001, `code/inbox_*.js`): `inbox.sync` (the page polls it every 5 s with a cursor), `inbox.count`, `inbox.thread`, `inbox.send`, `inbox.mark`, `inbox.pause`. `inbox.send` takes a `ref` from the browser, so a retry is never sent twice. Meta allows replies for 24 hours after the customer's last message. Manual replies do not use DM quota and carry no watermark.
+- **Retention** (daily scheduler): text 12 months, attachments 90 days, conversations of unlinked accounts removed, at most 150,000 message rows. n8n Data Tables share one size limit (`N8N_DATA_TABLES_MAX_SIZE_BYTES`, default 200 MiB) and **every** insert fails once it is reached, so check that limit before switching to `on`.
+- **Deploy**: `python3 tables.py cloud` → `TARGET=cloud python3 build.py` → `python3 deploy_cloud.py IgarEngine000001 IgarSchedule0001 IgarAdminApi0001 WanyInbox0000001 WanySuperAdmin01` → merge the web part → set `inbox_mode`.
+- Tests: `node n8n/dev/test_inbox.mjs`.
+
 ## Multi-platform posting (`#/posting`)
 One photo, video, or carousel goes to several Instagram and TikTok accounts of the same Wanychat account. Workflow `Wanychat · Posting` (WanyPosting00001):
 - **API** `/post-api` → `/webhook/wany-post` (`code/post_route.js`, same session/group checks as the Admin API):
