@@ -169,8 +169,9 @@ function sniffImage(buf) {
   return null;
 }
 
-// Simpan bukti bayar ke bucket privat (butuh lib_s3.js). Hasil { ok, key, hash } atau { ok:false, error }.
-async function storeProof(buf, order) {
+// Periksa bukti bayar dan siapkan unggahannya ke bucket privat (butuh lib_s3.js; dikirim node "Unggah Bukti").
+// Hasil { ok, key, hash, put_url, binary } atau { ok:false, error }.
+function proofFile(buf, order) {
   if (!buf || !buf.length) return { ok: false, error: 'gambar kosong' };
   if (buf.length > ORDER_PROOF_MAX) return { ok: false, error: 'gambar lebih dari 5 MB' };
   const kind = sniffImage(buf);
@@ -178,8 +179,8 @@ async function storeProof(buf, order) {
   if (!s3CanWrite()) return { ok: false, error: 'penyimpanan S3/R2 belum disetel admin' };
   const hash = require('crypto').createHash('sha256').update(buf).digest('hex');
   const key = 'proofs/' + order.owner_id + '/' + order.order_id + '-' + hash.slice(0, 12) + '-' + require('crypto').randomBytes(6).toString('hex') + '.' + kind.ext;
-  const r = await s3PutObject(key, buf, kind.mime);
-  return r.ok ? { ok: true, key, hash } : { ok: false, error: 'unggah bukti gagal: ' + r.error };
+  return { ok: true, key, hash, put_url: s3PutUrl(key, kind.mime, buf.length),
+    binary: { file: { data: buf.toString('base64'), mimeType: kind.mime, fileName: 'bukti.' + kind.ext, fileExtension: kind.ext } } };
 }
 const proofAck = (order) => 'Terima kasih kak, bukti pembayaran untuk pesanan #' + order.order_id + ' sudah kami terima. Admin akan mengecek dulu, nanti kami kabari ya 🙏';
 // Bukti ditolak karena isinya (bukan karena server): pelanggan diminta kirim ulang

@@ -192,13 +192,12 @@ for (const entry of body.entry || []) {
             if (res.statusCode < 300 && res.body) buf = Buffer.from(res.body); else err = 'HTTP ' + res.statusCode;
           } catch (e) { err = e.message; }
         }
-        const st = buf ? await storeProof(buf, po) : { ok: false, error: /5 MB/.test(err) ? err : 'unduh gambar gagal: ' + err };
+        const st = buf ? proofFile(buf, po) : { ok: false, error: /5 MB/.test(err) ? err : 'unduh gambar gagal: ' + err };
         if (st.ok) {
           const row = withProof(po, st);
           Object.assign(po, row);
-          out.push({ json: { kind: 'order', order: row } });
-          const r = await send({ ...waTo(uid), type: 'text', text: { body: proofAck(po), preview_url: false } });
-          log({ type: 'order_proof', status: 'ok', uid, username, ref: po.order_id, text: 'Bukti bayar pesanan #' + po.order_id + ' diterima, menunggu dicek', error: r.ok ? '' : 'Balasan: ' + r.error });
+          // Diunggah node "Unggah Bukti"; pesanan baru diperbarui setelah filenya benar-benar tersimpan (wa_proof.js)
+          out.push({ json: { kind: 'proof', account_id: pnid, ig_user_id: uid, username, order: row, put_url: st.put_url }, binary: st.binary });
         } else {
           const retry = proofRetry(st.error);
           if (retry) await send({ ...waTo(uid), type: 'text', text: { body: retry, preview_url: false } });

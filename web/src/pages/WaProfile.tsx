@@ -48,7 +48,7 @@ async function squarePhoto(file: File): Promise<string> {
 }
 
 const toForm = (p: Profile): Form => ({ about: p.about, address: p.address, description: p.description, email: p.email, websites: [p.websites[0] || '', p.websites[1] || ''],
-  vertical: ['UNDEFINED', 'NOT_A_BIZ'].includes(p.vertical) ? '' : p.vertical }) // dua nilai itu berarti kategori belum diatur
+  vertical: p.vertical })
 const sites = (f: Form) => f.websites.map((x) => x.trim()).filter(Boolean)
 // Hanya field yang berubah yang dikirim, jadi isi lain di WhatsApp tidak tersentuh
 function changes(form: Form, base: Form): Partial<Form> {

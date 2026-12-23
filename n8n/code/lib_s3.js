@@ -1,6 +1,6 @@
 // ---- lib_s3.js (disisipkan build.py lewat //#include) ----
 // Penyimpanan media posting di object storage S3-compatible (Cloudflare R2). Butuh `settings` + `helpers`.
-// Browser mengunggah langsung ke bucket lewat URL PUT bertanda tangan (SigV4, berlaku 1 jam); n8n tidak pernah memegang file.
+// Browser mengunggah langsung ke bucket lewat URL PUT bertanda tangan (SigV4, berlaku 1 jam); n8n tidak memegang file posting.
 // Instagram & TikTok menarik file dari media_public_base (domain bucket sendiri, mis. https://media.remot.in).
 const s3Crypto = require('crypto');
 const s3Cfg = () => ({
@@ -46,11 +46,11 @@ function s3Target(objKey) {
   return { c, host: m[2], path: prefix + '/' + c.bucket + '/' + objKey, origin: m[1].toLowerCase() + '://' + m[2] };
 }
 
-// URL PUT bertanda tangan (path-style). content-type & content-length ikut ditandatangani: ukuran file terkunci
+// URL PUT bertanda tangan (path-style). content-type & content-length ikut ditandatangani: ukuran file terkunci (size null = tidak dikunci)
 function s3PresignPut(objKey, contentType, size, expires, now) {
   const { c, host, path, origin } = s3Target(objKey);
   const date = now || new Date();
-  const headers = { host, 'content-type': contentType, 'content-length': String(size) };
+  const headers = Object.assign({ host, 'content-type': contentType }, size === null ? {} : { 'content-length': String(size) });
   const day = s3Stamp(date).slice(0, 8);
   const query = {
     'X-Amz-Algorithm': 'AWS4-HMAC-SHA256', 'X-Amz-Credential': c.key + '/' + day + '/' + c.region + '/s3/aws4_request',
@@ -84,24 +84,15 @@ const s3PublicUrl = (objKey) => s3Cfg().publicBase + '/' + s3Enc(objKey, true);
 // Cukup untuk menulis/membaca objek privat (bukti bayar): tidak butuh media_public_base
 const s3CanWrite = () => { const c = s3Cfg(); return !!(c.endpoint && c.bucket && c.key && c.secret); };
 
-// Unggah isi file langsung dari n8n (bukti bayar pelanggan). Payload ikut ditandatangani (sha256 isi file).
-async function s3PutObject(objKey, buf, contentType) {
-  const { c, host, path, origin } = s3Target(objKey);
-  const date = new Date();
-  const payloadHash = s3Crypto.createHash('sha256').update(buf).digest('hex');
-  const headers = { host, 'content-type': contentType, 'x-amz-content-sha256': payloadHash, 'x-amz-date': s3Stamp(date) };
-  const s = s3Sign({ method: 'PUT', host, path, query: {}, headers, payloadHash, date, region: c.region, key: c.key, secret: c.secret });
-  const send = Object.assign({}, headers, {
-    authorization: 'AWS4-HMAC-SHA256 Credential=' + c.key + '/' + s.scope + ', SignedHeaders=' + s.signedHeaders + ', Signature=' + s.signature,
-  });
-  delete send.host;
-  try {
-    const res = await helpers.httpRequest({ method: 'PUT', url: origin + s3Enc(path, true), headers: send, body: buf,
-      ignoreHttpStatusErrors: true, returnFullResponse: true, timeout: 30000 });
-    return { ok: res.statusCode < 300, status: res.statusCode, error: res.statusCode < 300 ? '' : 'HTTP ' + res.statusCode };
-  } catch (err) {
-    return { ok: false, status: -1, error: err.message };
-  }
+// Isi file dari n8n (bukti bayar, lampiran Inbox) dikirim node HTTP Request ke URL PUT bertanda tangan: Buffer di helpers.httpRequest
+// milik Code node berubah jadi teks JSON (task runner n8n), jadi filenya rusak dan ditolak bucket.
+const s3PutUrl = (objKey, contentType, size) => s3PresignPut(objKey, contentType, size, 900);
+// Hasil node unggah (respons utuh atau galat jaringan) -> '' bila tersimpan, atau alasan gagalnya
+function s3PutError(j) {
+  const code = Number(j && j.statusCode);
+  if (code >= 200 && code < 300) return '';
+  const e = j && j.error;
+  return code ? 'HTTP ' + code : String((e && (e.message || e.description)) || e || 'tidak ada jawaban').slice(0, 200);
 }
 
 // URL GET bertanda tangan untuk objek privat (bukti bayar hanya bisa dibuka penjual lewat panel, berlaku singkat)

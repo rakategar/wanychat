@@ -449,14 +449,12 @@ for (const entry of body.entry || []) {
             ignoreHttpStatusErrors: true, timeout: 30000 });
           if (res.statusCode < 300 && res.body) buf = Buffer.from(res.body); else err = 'HTTP ' + res.statusCode;
         } catch (e) { err = e.message; }
-        const st = buf ? await storeProof(buf, po) : { ok: false, error: 'unduh gambar gagal: ' + err };
+        const st = buf ? proofFile(buf, po) : { ok: false, error: 'unduh gambar gagal: ' + err };
         if (st.ok) {
           const row = withProof(po, st);
           Object.assign(po, row);
-          out.push({ json: { kind: 'order', order: row } });
-          const r = await api.send({ id: uid }, { text: proofAck(po) });
-          chatOut(r, uid, proofAck(po), { name: 'Bukti bayar' });
-          log({ type: 'order_proof', status: 'ok', uid, username, ref: po.order_id, text: 'Bukti bayar pesanan #' + po.order_id + ' diterima, menunggu dicek', error: r.ok ? '' : 'Balasan: ' + r.error });
+          // Diunggah node "Unggah Bukti"; pesanan baru diperbarui setelah filenya benar-benar tersimpan (engine_proof.js)
+          out.push({ json: { kind: 'proof', platform: channel, account_id: accId, owner_id: gid, ig_user_id: uid, username, order: row, put_url: st.put_url }, binary: st.binary });
         } else {
           const retry = proofRetry(st.error);
           if (retry) chatOut(await api.send({ id: uid }, { text: retry }), uid, retry, { name: 'Bukti bayar' });

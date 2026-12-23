@@ -351,6 +351,14 @@ def chat_writes(x, y, suffix=""):
     ]
 
 
+def s3_put(name, pos):
+    """Kirim data biner "file" ke URL PUT bertanda tangan (lib_s3.js s3PutUrl). Hasilnya dibaca s3PutError di Code node sesudahnya."""
+    return node(name, "n8n-nodes-base.httpRequest", 4.2, pos, {
+        "method": "PUT", "url": "={{ $json.put_url }}", "sendBody": True, "contentType": "binaryData", "inputDataFieldName": "file",
+        "options": {"timeout": 60000, "response": {"response": {"neverError": True, "fullResponse": True, "responseFormat": "text"}}},
+    }, onError="continueRegularOutput")
+
+
 CHAT_KINDS = ["msg", "conv_in", "conv_out"]
 CHAT_NODES = ["Simpan Pesan", "Simpan Percakapan", "Perbarui Percakapan"]
 
@@ -427,7 +435,7 @@ def engine():
         dt_get("Baca Kontak Dijeda", [660, 1100], "contacts", filters=[("paused_until", "gt", "={{ $now.toISO() }}")],
                alwaysOutputData=True, executeOnce=True),
         code_node("Proses Event", [880, 300], "engine_process.js"),
-        switch("Rute Aksi", [1100, 300], "kind", ["log", "contact", "followup", "ai", "usage", "credits", "inbox", "pause", "ai_dm", "order"]
+        switch("Rute Aksi", [1100, 300], "kind", ["log", "contact", "followup", "ai", "usage", "credits", "inbox", "pause", "ai_dm", "proof"]
                + CHAT_KINDS + ["media", "unsend", "echo"]),
         # Paling bawah di kanvas -> dijalankan terakhir (executionOrder v1), setelah balasan AI terkirim
         dt_write("Tandai Inbox", [1360, 2000], "inbox", "update", {"status": "={{ $json.status }}"},
@@ -472,6 +480,9 @@ def engine():
                 max_tokens=800),
         code_node("Kirim Balasan DM", [1620, 1640], "engine_ai_dm_send.js"),
         switch("Rute Hasil DM", [1860, 1640], "kind", ["log", "order"] + CHAT_KINDS),
+        # Bukti bayar pelanggan: disimpan ke bucket privat dulu, baru pesanannya diperbarui dan pelanggan dikabari
+        s3_put("Unggah Bukti", [1360, 1800]),
+        code_node("Bukti Tersimpan", [1620, 1800], "engine_proof.js"),
         # Pesanan baru (dari penanda AI) / bukti bayar diterima
         order_write("Simpan Pesanan", [2100, 1480], "$json.order"),
         # --- Inbox (lib_chat.js): pesan & percakapan. Semuanya di atas y=1640 (AI Jawab DM) supaya pesan pelanggan tersimpan
@@ -479,7 +490,15 @@ def engine():
         *chat_writes(2360, 1180),
         # Lampiran pelanggan disalin ke bucket privat, lalu baris pesannya diperbarui
         code_node("Salin Lampiran", [1360, 2160], "chat_media.js"),
-        dt_write("Simpan Lampiran", [1620, 2160], "messages", "update", {"media": "={{ $json.media }}", "has_media": "={{ $json.has_media }}"},
+        node("Unduh Lampiran", "n8n-nodes-base.httpRequest", 4.2, [1620, 2160], {
+            "url": "={{ $json.url }}",
+            "options": {"timeout": 60000, "response": {"response": {"neverError": True, "fullResponse": True, "responseFormat": "file",
+                                                                    "outputPropertyName": "file"}}},
+        }, onError="continueRegularOutput"),
+        code_node("Cek Lampiran", [1860, 2160], "chat_media_put.js"),
+        s3_put("Unggah Lampiran", [2100, 2160]),
+        code_node("Catat Lampiran", [2340, 2160], "chat_media_saved.js"),
+        dt_write("Simpan Lampiran", [2600, 2160], "messages", "update", {"media": "={{ $json.media }}", "has_media": "={{ $json.has_media }}"},
                  types=MSG_COLS, filters=[("mid", "eq", "={{ $json.mid }}"), ("owner_id", "eq", "={{ $json.owner_id }}")], **CHAT_SAFE),
         # Pesan ditarik pengirim (unsend): lampiran, isi, dan cuplikan di daftar percakapan dihapus
         dt_get("Cari Pesan Ditarik", [1360, 2320], "messages", filters=[("mid", "eq", "={{ $json.mid }}"), ("owner_id", "eq", "={{ $json.owner_id }}")]),
@@ -517,10 +536,10 @@ def engine():
     connect(c, "Rute Aksi", "Tandai Inbox", 6)
     connect(c, "Rute Aksi", "Jeda Kontak", 7)
     connect(c, "Rute Aksi", "AI Jawab DM", 8)
-    connect(c, "Rute Aksi", "Simpan Pesanan", 9)
+    connect(c, "Rute Aksi", "Unggah Bukti", 9)
     for i, t in enumerate(CHAT_NODES + ["Salin Lampiran", "Cari Pesan Ditarik", "Tunggu Echo"]):
         connect(c, "Rute Aksi", t, 10 + i)
-    chain(c, "Salin Lampiran", "Simpan Lampiran")
+    chain(c, "Salin Lampiran", "Unduh Lampiran", "Cek Lampiran", "Unggah Lampiran", "Catat Lampiran", "Simpan Lampiran")
     chain(c, "Cari Pesan Ditarik", "Hapus Lampiran Ditarik", "Kosongkan Pesan")
     connect(c, "Hapus Lampiran Ditarik", "Kosongkan Cuplikan")
     chain(c, "Tunggu Echo", "Cari Pesan Echo", "Echo Baru", "Baca Percakapan Echo", "Proses Echo", "Rute Echo")
@@ -529,6 +548,7 @@ def engine():
     connect(c, "Rute Echo", "Echo Dibaca", 3)
     chain(c, "AI Jawab Komentar", "Kirim Balasan AI", "Simpan Log")
     chain(c, "AI Jawab DM", "Kirim Balasan DM", "Rute Hasil DM")
+    chain(c, "Unggah Bukti", "Bukti Tersimpan", "Rute Hasil DM")
     connect(c, "Rute Hasil DM", "Simpan Log", 0)
     connect(c, "Rute Hasil DM", "Simpan Pesanan", 1)
     for i, t in enumerate(CHAT_NODES):
@@ -1618,7 +1638,7 @@ def whatsapp():
                order=("createdAt", "DESC"), limit=40, alwaysOutputData=True, executeOnce=True),
         dt_get("Baca Pesanan Terbuka", [880, 940], "orders", filters=OPEN_ORDERS, match="any", alwaysOutputData=True, executeOnce=True),
         code_node("Proses WhatsApp", [880, 300], "wa_process.js"),
-        switch("Rute WhatsApp", [1100, 300], "kind", ["log", "contact", "usage", "credits", "ai", "order"]),
+        switch("Rute WhatsApp", [1100, 300], "kind", ["log", "contact", "usage", "credits", "ai", "proof"]),
         dt_write("Simpan Log", [1620, 120], "events", "insert", LOG_VALUES),
         dt_write("Simpan Kontak", [1360, 300], "contacts", "upsert",
                  {c: "={{ $json." + c + " }}" for c in ["account_id", "ig_user_id", "username", "last_user_msg_at"]},
@@ -1639,6 +1659,9 @@ def whatsapp():
                 "{{ $json.order_rules ? '\\n\\n' + $json.order_rules : '' }}",
                 max_tokens=800),
         code_node("Kirim Balasan WA", [1620, 800], "wa_ai_send.js"),
+        # Bukti bayar pelanggan: disimpan ke bucket privat dulu, baru pesanannya diperbarui dan pelanggan dikabari
+        s3_put("Unggah Bukti", [1360, 960]),
+        code_node("Bukti Tersimpan", [1620, 960], "wa_proof.js"),
         switch("Rute Hasil WA", [1860, 800], "kind", ["log", "order"]),
         order_write("Simpan Pesanan", [2100, 960], "$json.order"),
     ]
@@ -1647,9 +1670,10 @@ def whatsapp():
     chain(c, "Webhook WA Event", "Ambil Body Mentah", "Baca Settings", "Baca WhatsApp", "Baca Akun IG", "Baca Akun TikTok", "Baca Halaman FB",
           "Baca Rules", "Baca Billing", "Baca Usage", "Baca Kredit", "Baca Produk", "Baca Metode Bayar", "Baca Riwayat WA",
           "Baca Pesanan Terbuka", "Proses WhatsApp", "Rute WhatsApp")
-    for i, t in enumerate(["Simpan Log", "Simpan Kontak", "Simpan Usage", "Simpan Kredit", "AI Jawab WA", "Simpan Pesanan"]):
+    for i, t in enumerate(["Simpan Log", "Simpan Kontak", "Simpan Usage", "Simpan Kredit", "AI Jawab WA", "Unggah Bukti"]):
         connect(c, "Rute WhatsApp", t, i)
     chain(c, "AI Jawab WA", "Kirim Balasan WA", "Rute Hasil WA")
+    chain(c, "Unggah Bukti", "Bukti Tersimpan", "Rute Hasil WA")
     connect(c, "Rute Hasil WA", "Simpan Log", 0)
     connect(c, "Rute Hasil WA", "Simpan Pesanan", 1)
     return workflow("WanyWhatsApp0001", "Wanychat · WhatsApp", n, c)

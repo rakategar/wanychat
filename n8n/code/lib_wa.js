@@ -138,8 +138,9 @@ async function waProfileRead(call, pnid) {
   const r = await call('GET', '/' + pnid + '/whatsapp_business_profile', { qs: { fields: WA_PROFILE_FIELDS } });
   if (!r.ok) return r;
   const d = (Array.isArray(r.body.data) ? r.body.data[0] : r.body.data) || {};
+  const vertical = ['UNDEFINED', 'NOT_A_BIZ'].includes(d.vertical) ? '' : d.vertical || ''; // dua nilai itu berarti kategori belum diatur
   return { ok: true, profile: { about: d.about || '', address: d.address || '', description: d.description || '', email: d.email || '',
-    websites: Array.isArray(d.websites) ? d.websites.map(String) : [], vertical: d.vertical || '', photo_url: d.profile_picture_url || '' } };
+    websites: Array.isArray(d.websites) ? d.websites.map(String) : [], vertical, photo_url: d.profile_picture_url || '' } };
 }
 // Nama tampilan: nama yang berlaku + pengajuan nama baru. Setelah Meta menyetujui, nomor didaftarkan ulang supaya nama baru dipakai;
 // nomor coexistence diurus aplikasi WA Business, jadi tidak didaftarkan ulang dari sini.

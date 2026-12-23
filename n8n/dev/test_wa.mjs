@@ -486,6 +486,8 @@ s = api.find('POST', PROF)
 check('hanya field yang dikirim panel yang disimpan', s.length === 1 && JSON.stringify(s[0].body) === JSON.stringify({ messaging_product: 'whatsapp', about: 'Halo', websites: ['https://toko.id'] }) && o1.response.ok && !o1.response.not_cleared.length, { s, o1 })
 o1 = await prof('wa.profile.save', { address: '', websites: [] })
 check('field yang tidak jadi dikosongkan Meta dilaporkan', o1.response.ok && o1.response.not_cleared.join() === 'Alamat,Website', o1)
+o1 = await prof('wa.profile.save', { vertical: '' }, { ['GET /' + PN + '/whatsapp_business_profile']: { statusCode: 200, body: { data: [{ ...PROFILE, vertical: 'UNDEFINED' }] } } })
+check('kategori yang dikosongkan (UNDEFINED di Meta) dianggap kosong', o1.response.ok && !o1.response.not_cleared.length && o1.response.profile.vertical === '', o1)
 for (const [label, p] of [['bio kosong', { about: ' ' }], ['bio terlalu panjang', { about: 'x'.repeat(140) }], ['deskripsi terlalu panjang', { description: 'x'.repeat(513) }], ['email salah', { email: 'abc' }],
   ['website salah', { websites: ['bukan alamat'] }], ['website lebih dari 2', { websites: ['a.id', 'b.id', 'c.id'] }], ['kategori asing', { vertical: 'APA' }], ['tidak ada perubahan', {}], ['foto bukan gambar', { photo: 'data:image/jpeg;base64,' + Buffer.from('<html>').toString('base64') }],
   ['foto format lain', { photo: 'data:image/svg+xml;base64,AAAA' }], ['foto terlalu besar', { photo: 'data:image/jpeg;base64,' + Buffer.concat([Buffer.from([255, 216, 255]), Buffer.alloc(2100000)]).toString('base64') }]]) {
