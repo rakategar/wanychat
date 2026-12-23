@@ -1414,7 +1414,7 @@ def superadmin():
     return workflow("WanySuperAdmin01", "Wanychat · Superadmin", n, c)
 
 
-# ---------------------------------------------------------------- Posting multi-platform (Instagram + TikTok)
+# ---------------------------------------------------------------- Posting multi-platform (Instagram + TikTok + Page Facebook)
 def posting():
     sess = "$('Cari Sesi').first().json"
     grp_js = "String($('Baca User').first().json.group_id || $('Baca User').first().json.uid || 'none')"
@@ -1439,6 +1439,7 @@ def posting():
         dt_get("Baca Akun Grup", [880, 140], "accounts", filters=[("owner_id", "eq", grp), ("ig_user_id", "eq", grp)],
                match="any", alwaysOutputData=True, executeOnce=True),
         dt_get("Baca TikTok Grup", [880, 300], "tt_accounts", filters=[("owner_id", "eq", grp)], alwaysOutputData=True, executeOnce=True),
+        dt_get("Baca Halaman FB Grup", [990, 620], "fb_pages", filters=[("owner_id", "eq", grp)], alwaysOutputData=True, executeOnce=True),
         dt_get("Baca Billing", [880, 460], "billing", filters=[("account_id", "eq", grp)], alwaysOutputData=True, executeOnce=True),
         dt_get("Baca Posting", [1100, 140], "posts", filters=[("owner_id", "eq", grp)], order=("createdAt", "DESC"), limit=200,
                alwaysOutputData=True, executeOnce=True),
@@ -1480,6 +1481,7 @@ def posting():
                match="any", alwaysOutputData=True, executeOnce=True),
         dt_get("Baca Akun IG", [660, 1200], "accounts", alwaysOutputData=True, executeOnce=True),
         dt_get("Baca Akun TikTok", [880, 1200], "tt_accounts", alwaysOutputData=True, executeOnce=True),
+        dt_get("Baca Halaman FB", [770, 1360], "fb_pages", alwaysOutputData=True, executeOnce=True),
         dt_get("Baca Produk Gambar", [990, 1360], "products", alwaysOutputData=True, executeOnce=True),
         dt_get("Baca Metode Gambar", [1210, 1360], "pay_methods", alwaysOutputData=True, executeOnce=True),
         dt_get("Baca Media Kedaluwarsa", [1100, 1200], "media", filters=[("expires_at", "lt", "={{ $now.toISO() }}")], limit=200,
@@ -1498,7 +1500,7 @@ def posting():
         if x["name"] == "Proses Antrean":
             x["parameters"]["jsCode"] = x["parameters"]["jsCode"].replace("$('Baca Settings')", "$('Baca Settings Worker')")
     c = {}
-    chain(c, "Webhook Posting", "Baca Settings", "Cari Sesi", "Baca User", "Baca Beta", "Baca Akun Grup", "Baca TikTok Grup", "Baca Billing",
+    chain(c, "Webhook Posting", "Baca Settings", "Cari Sesi", "Baca User", "Baca Beta", "Baca Akun Grup", "Baca TikTok Grup", "Baca Halaman FB Grup", "Baca Billing",
           "Baca Posting", "Baca Target", "Baca Media", "Proses Posting", "Rute Posting")
     for i, t in enumerate(["Tolak", "Balas", "Simpan Media", "Update Media", "Simpan Posting", "Pecah Update Target", "Simpan TikTok"]):
         connect(c, "Rute Posting", t, i)
@@ -1506,8 +1508,8 @@ def posting():
     chain(c, "Update Media", "Balas Update Media")
     chain(c, "Simpan Posting", "Pecah Target", "Simpan Target", "Pecah Media Posting", "Kunci Media", "Balas Posting")
     chain(c, "Pecah Update Target", "Update Target", "Pecah Media Retry", "Perpanjang Media", "Balas Update Target")
-    chain(c, "Setiap Menit", "Baca Settings Worker", "Baca Target Aktif", "Baca Akun IG", "Baca Akun TikTok", "Baca Produk Gambar", "Baca Metode Gambar", "Baca Media Kedaluwarsa",
-          "Proses Antrean", "Rute Antrean")
+    chain(c, "Setiap Menit", "Baca Settings Worker", "Baca Target Aktif", "Baca Akun IG", "Baca Akun TikTok", "Baca Halaman FB", "Baca Produk Gambar", "Baca Metode Gambar",
+          "Baca Media Kedaluwarsa", "Proses Antrean", "Rute Antrean")
     for i, t in enumerate(["Simpan Status Target", "Simpan Token TikTok", "Tandai Media Terhapus", "Simpan Log"]):
         connect(c, "Rute Antrean", t, i)
     # Eksekusi sukses tidak disimpan (worker jalan 1440x/hari); batas waktu < interval supaya tidak tumpang tindih

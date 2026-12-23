@@ -1,15 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { api, channelPref, emptyRule, emptyTtRule, type Me, type MatchMode, type Rule } from '../api'
-import { ChannelLogo, CHANNEL } from '../components/Connect'
+import { accountLabel, api, channelPref, emptyFbRule, emptyRule, emptyTtRule, type Me, type MatchMode, type Rule } from '../api'
+import { ChannelLogo, CHANNEL, FbConnect } from '../components/Connect'
 import { Avatar, Confirm, Empty, Field, scrollTop, Segmented, Loader, Spinner, Switch, timeAgo, useToast } from '../components/ui'
 import { TemplateInput, VARS } from '../components/TemplateInput'
 import { Icon } from '../components/Icon'
 import {
-  captionStats, checkTarget, faststart, fmtMb, inspectMp4, planImage, postApi, publishAuthUrl, sniffFile, toJpeg, uploadPut,
+  captionStats, checkTarget, faststart, fmtMb, inspectMp4, isFbReel, planImage, postApi, publishAuthUrl, sniffFile, toJpeg, uploadPut,
   POST_LABEL, TARGET_LABEL, type CheckItem, type Destination, type Mp4Info, type Platform, type PostConfig, type PostTarget, type PostView, type TtOptions,
 } from '../posting'
 
-// Posting multi-platform: satu konten -> beberapa akun Instagram & TikTok sekaligus.
+// Posting multi-platform: satu konten -> beberapa akun Instagram, TikTok & Page Facebook sekaligus.
 // #/posting = tulis posting + riwayat; #/posting?post=<id> = status per akun, lalu langsung diarahkan ke automasi postingan itu.
 export default function PostingPage({ me, params, reload }: { me: Me; params: URLSearchParams; reload: () => Promise<unknown> }) {
   const postId = params.get('post') || ''
@@ -17,6 +17,7 @@ export default function PostingPage({ me, params, reload }: { me: Me; params: UR
 }
 
 const key = (d: { type: Platform; id: string }) => d.type + ':' + d.id
+const targetName = (t: Pick<PostTarget, 'platform' | 'account_id' | 'username'>) => accountLabel({ type: t.platform, id: t.account_id, username: t.username })
 const openPost = (id: string) => { window.location.hash = '/posting?post=' + encodeURIComponent(id); scrollTop() }
 
 // ---------------------------------------------------------------- tulis posting
@@ -90,6 +91,7 @@ function Composer() {
   const chosen = dests.filter((d) => selected.includes(key(d)))
   const igOn = chosen.some((d) => d.type === 'instagram')
   const ttOn = chosen.some((d) => d.type === 'tiktok')
+  const fbOn = chosen.some((d) => d.type === 'facebook')
   const photoOnly = items.length > 0 && items.every((i) => i.kind === 'image')
 
   const addFiles = async (files: FileList | File[]) => {
@@ -124,7 +126,7 @@ function Composer() {
     if (!chosen.length) out.push('Pilih minimal satu akun tujuan.')
     for (const d of chosen) {
       const cap = (perAccount && overrides[key(d)]?.trim()) || caption.trim()
-      const who = `${CHANNEL[d.type].label} @${d.username || d.id}`
+      const who = `${CHANNEL[d.type].label} ${accountLabel(d)}`
       if (d.quota && d.quota.used >= d.quota.total) out.push(`${who}: batas ${d.quota.total} posting per 24 jam sudah tercapai.`)
       if (planned.length) checkTarget(d.type, planned, cap, tt, d.limits, cfg.rules).forEach((e) => out.push(`${who}: ${e}`))
     }
@@ -186,15 +188,16 @@ function Composer() {
   if (cfgErr) return <><Head /><div className="callout pink">{cfgErr} <button className="linklike" onClick={load}>Coba lagi</button></div></>
   if (!cfg) return <><Head /><Loader /></>
 
-  const groups = (['instagram', 'tiktok'] as const).map((t) => ({ t, list: dests.filter((d) => d.type === t) }))
+  const groups = (['instagram', 'facebook', 'tiktok'] as const).map((t) => ({ t, list: dests.filter((d) => d.type === t) }))
   const stats = captionStats(caption)
+  const capMax = chosen.length && chosen.every((d) => d.type === 'facebook') ? cfg.rules.fb_caption_max : cfg.rules.caption_max
   return (
     <>
       <Head plan={cfg.plan} />
       {!cfg.ready && <div className="callout pink" style={{ marginBottom: 16 }}>Penyimpanan media belum disiapkan admin Wanychat, jadi posting belum bisa dikirim.</div>}
       {!dests.length && (
         <section className="card" style={{ marginBottom: 20 }}>
-          <Empty art="/lp/ic/banyak-akun.svg" title="Belum ada akun">Hubungkan akun Instagram atau TikTok di menu <a href="#/settings">Akun</a> dulu.</Empty>
+          <Empty art="/lp/ic/banyak-akun.svg" title="Belum ada akun">Hubungkan akun Instagram, TikTok, atau Page Facebook di menu <a href="#/settings">Akun</a> dulu.</Empty>
         </section>
       )}
 
@@ -207,7 +210,7 @@ function Composer() {
               <p style={{ margin: 0 }}><b>Tarik file ke sini</b> atau</p>
               <button type="button" className="btn sm" onClick={() => fileInput.current?.click()} disabled={!!busy}>Pilih file</button>
               <input ref={fileInput} type="file" hidden multiple accept="image/jpeg,image/png,image/webp,image/heic,video/mp4,video/quicktime" onChange={(e) => { if (e.target.files) addFiles(e.target.files); e.target.value = '' }} />
-              <p className="hint">1 video (Reels/TikTok), 1 foto, atau 2–10 media untuk carousel. Foto otomatis diubah ke JPEG.</p>
+              <p className="hint">1 video (Reels/TikTok), 1 foto, atau 2–10 media untuk carousel. Album Facebook hanya foto. Foto otomatis diubah ke JPEG.</p>
             </div>
             {items.length > 0 && (
               <div className="media-list">
@@ -238,12 +241,12 @@ function Composer() {
 
           <section className="card stack">
             <h3 className="card-title">2. Caption</h3>
-            <Field label="Caption" hint={<>{stats.chars}/2200 karakter · {stats.hashtags} hashtag (maks 30 di Instagram) · {stats.mentions} mention</>}>
+            <Field label="Caption" hint={<>{stats.chars}/{capMax} karakter · {stats.hashtags} hashtag (maks 30 di Instagram) · {stats.mentions} mention</>}>
               <textarea className="input" rows={6} value={caption} onChange={(e) => setCaption(e.target.value)} placeholder="Tulis caption… #hashtag @mention" />
             </Field>
             {chosen.length > 1 && <Switch checked={perAccount} onChange={setPerAccount} label="Caption berbeda per akun" />}
             {perAccount && chosen.map((d) => (
-              <Field key={key(d)} label={`${CHANNEL[d.type].label} @${d.username}`} hint="Kosong = pakai caption utama.">
+              <Field key={key(d)} label={`${CHANNEL[d.type].label} ${accountLabel(d)}`} hint="Kosong = pakai caption utama.">
                 <textarea className="input" rows={3} value={overrides[key(d)] || ''} onChange={(e) => setOverrides((o) => ({ ...o, [key(d)]: e.target.value }))} />
               </Field>
             ))}
@@ -295,14 +298,20 @@ function Composer() {
                         <input type="checkbox" checked={on} disabled={!d.can_publish || !!busy} onChange={() => toggle(d)} />
                         <Avatar src={d.avatar} name={d.username || d.id} />
                         <span style={{ minWidth: 0 }}>
-                          <b className="ellipsis" style={{ display: 'block' }}>@{d.username || d.id}</b>
+                          <b className="ellipsis" style={{ display: 'block' }}>{accountLabel(d)}</b>
                           <span className="small muted">{d.quota ? `${d.quota.used}/${d.quota.total} posting 24 jam` : ''}</span>
                         </span>
                       </label>
                       {!d.can_publish && (
                         <div className="small" style={{ marginTop: 6 }}>
-                          {d.reason}{' '}
-                          {d.need_auth && <a className="btn sm" href={publishAuthUrl(d.type)}>Izinkan posting</a>}
+                          {d.reason}
+                          {d.need_auth && (
+                            <div style={{ marginTop: 8 }}>
+                              {d.type === 'facebook'
+                                ? <FbConnect className="btn sm" publish>Izinkan posting</FbConnect>
+                                : <a className="btn sm" href={publishAuthUrl(d.type)}>Izinkan posting</a>}
+                            </div>
+                          )}
                         </div>
                       )}
                     </div>
@@ -310,7 +319,10 @@ function Composer() {
                 })}
               </div>
             ))}
-            {dests.some((d) => d.need_auth) && <p className="hint">"Izinkan posting" membuka halaman izin resmi Instagram/TikTok, sekali saja per akun. Masuk dengan akun yang sama.</p>}
+            {fbOn && planned.length === 1 && planned[0].kind === 'video' && (
+              <p className="hint">Di Facebook, video ini terbit sebagai {isFbReel(planned[0], cfg.rules.fb_reel) ? 'Reels' : 'video biasa (Reels Facebook: tegak 9:16, maksimal 90 detik)'}.</p>
+            )}
+            {dests.some((d) => d.need_auth) && <p className="hint">"Izinkan posting" membuka halaman izin resmi Instagram/TikTok/Facebook, sekali saja per akun. Masuk dengan akun yang sama.</p>}
           </section>
 
           <section className="card stack">
@@ -349,7 +361,7 @@ function Head({ plan }: { plan?: PostConfig['plan'] }) {
     <div className="page-head">
       <div>
         <h1>Posting</h1>
-        <p>Satu konten ke beberapa akun Instagram & TikTok sekaligus.
+        <p>Satu konten ke beberapa akun Instagram, Facebook & TikTok sekaligus.
           {plan && plan.posts > 0 && <> <b>{plan.used}/{plan.posts}</b> posting bulan ini.</>}</p>
       </div>
     </div>
@@ -374,7 +386,7 @@ function RecentPosts() {
               </span>
               <span className="ellipsis" style={{ display: 'block', marginTop: 4 }}>{p.caption || '(tanpa caption)'}</span>
               <span className="row small" style={{ gap: 6, marginTop: 4 }}>
-                {p.targets.map((t) => <span key={t.platform + t.account_id} className="row" style={{ gap: 3 }}><ChannelLogo type={t.platform} size={14} />@{t.username}{t.status === 'published' ? <Icon name="check" size={13} className="ok-ico" /> : t.status === 'failed' ? <Icon name="x" size={13} className="bad-ico" /> : null}</span>)}
+                {p.targets.map((t) => <span key={t.platform + t.account_id} className="row" style={{ gap: 3 }}><ChannelLogo type={t.platform} size={14} />{targetName(t)}{t.status === 'published' ? <Icon name="check" size={13} className="ok-ico" /> : t.status === 'failed' ? <Icon name="x" size={13} className="bad-ico" /> : null}</span>)}
               </span>
             </span>
           </button>
@@ -453,11 +465,11 @@ function PostStatusView({ postId, me, reload }: { postId: string; me: Me; reload
               <ChannelLogo type={t.platform} size={22} />
               <div style={{ minWidth: 0, flex: 1 }}>
                 <div className="row" style={{ gap: 8 }}>
-                  <b>@{t.username}</b>
+                  <b>{targetName(t)}</b>
                   <span className={'badge ' + TARGET_LABEL[t.status].color}>{t.status === 'queued' && post.status === 'scheduled' ? 'Terjadwal' : TARGET_LABEL[t.status].label}</span>
                   {(t.status === 'queued' || t.status === 'processing') && <Spinner />}
                 </div>
-                {t.status === 'processing' && <div className="small muted">{t.platform === 'tiktok' ? 'TikTok sedang mengunduh & memoderasi…' : 'Instagram sedang memproses media…'}</div>}
+                {t.status === 'processing' && <div className="small muted">{t.platform === 'tiktok' ? 'TikTok sedang mengunduh & memoderasi…' : CHANNEL[t.platform].label + ' sedang memproses media…'}</div>}
                 {t.status === 'queued' && post.status !== 'scheduled' && <div className="small muted">Menunggu giliran (maks ±1 menit).</div>}
                 {t.error && t.status !== 'canceled' && <div className="small err">{t.error}</div>}
                 {t.note && t.status === 'published' && <div className="small muted">{t.note}</div>}
@@ -508,15 +520,17 @@ function PostAutomation({ post, me, reload }: { post: PostView; me: Me; reload: 
   const pub = post.targets.filter((t) => t.status === 'published')
   const ready = pub.filter((t) => t.media_id)
   const noId = pub.filter((t) => !t.media_id)
-  const igT = ready.filter((t) => t.platform === 'instagram')
+  // Instagram & Facebook: balasan komentar + DM (Messenger) dengan isian yang sama; TikTok hanya balasan komentar
+  const dmT = ready.filter((t) => t.platform !== 'tiktok')
+  const hasIg = dmT.some((t) => t.platform === 'instagram')
   const ttT = ready.filter((t) => t.platform === 'tiktok')
-  const ig0 = emptyRule(), tt0 = emptyTtRule()
+  const dm0 = hasIg ? emptyRule() : emptyFbRule(), tt0 = emptyTtRule()
   const [name, setName] = useState(() => 'Posting: ' + (post.caption.split('\n')[0].slice(0, 40) || new Date(post.created_at).toLocaleDateString('id-ID')))
   const [match, setMatch] = useState<MatchMode>('contains')
   const [keywords, setKeywords] = useState('info, harga, mau')
-  const [igReplies, setIgReplies] = useState(ig0.comment_replies)
-  const [dm, setDm] = useState(ig0.dm_message)
-  const [btn, setBtn] = useState(ig0.dm_button_title)
+  const [dmReplies, setDmReplies] = useState(dm0.comment_replies)
+  const [dm, setDm] = useState(dm0.dm_message)
+  const [btn, setBtn] = useState(dm0.dm_button_title)
   const [content, setContent] = useState('')
   const [ttReplies, setTtReplies] = useState(tt0.comment_replies)
   const [ai, setAi] = useState(false)
@@ -528,30 +542,31 @@ function PostAutomation({ post, me, reload }: { post: PostView; me: Me; reload: 
 
   const ttLong = ttReplies.split('\n').map((s) => s.trim()).filter(Boolean).filter((s) => s.length > 150).length
   const chosen = ready.filter((t) => pick.includes(t.platform + ':' + t.account_id))
+  const dmChosen = chosen.filter((t) => t.platform !== 'tiktok')
 
   const save = async () => {
     setError('')
     if (!name.trim()) return setError('Nama automasi wajib diisi.')
     if (match !== 'any' && !keywords.trim()) return setError('Isi minimal satu keyword, atau pilih "Semua komentar".')
-    if (btn && !content.trim() && chosen.some((t) => t.platform === 'instagram')) return setError('Isi pesan setelah tombol ditekan, atau kosongkan judul tombol.')
+    if (btn && !content.trim() && chosen.some((t) => t.platform !== 'tiktok')) return setError('Isi pesan setelah tombol ditekan, atau kosongkan judul tombol.')
     if (ttLong) return setError('Balasan TikTok maksimal 150 karakter per baris.')
     if (!chosen.length) return setError('Pilih minimal satu akun.')
     setBusy(true)
     const out: { t: PostTarget; ok: boolean; error?: string }[] = []
-    const origIg = me.account?.ig_user_id, origTt = me.tiktok?.open_id
+    const origIg = me.account?.ig_user_id, origTt = me.tiktok?.open_id, origFb = me.facebook?.page_id
     try {
       for (const t of chosen) {
         try {
           await api('accounts.switch', { type: t.platform, id: t.account_id })
-          const base = t.platform === 'tiktok' ? emptyTtRule() : emptyRule()
+          const base = t.platform === 'tiktok' ? emptyTtRule() : t.platform === 'facebook' ? emptyFbRule() : emptyRule()
           const rule: Rule = {
             ...base, name: name.trim().slice(0, 120), active: true, post_ids: t.media_id, keywords: match === 'any' ? '' : keywords, match_mode: match,
             ai_fallback: ai && canAi, ai_context: ai ? aiCtx : '',
             ...(t.platform === 'tiktok'
               ? { comment_replies: ttReplies }
-              : { channel: 'comment', comment_replies: igReplies, dm_message: dm, dm_button_title: btn, dm_content: btn ? content : '' }),
+              : { channel: 'comment', comment_replies: dmReplies, dm_message: dm, dm_button_title: btn, dm_content: btn ? content : '' }),
           }
-          await api('rules.save', t.platform === 'tiktok' ? { type: 'tiktok', rule } : { rule })
+          await api('rules.save', t.platform === 'instagram' ? { rule } : { type: t.platform, rule })
           out.push({ t, ok: true })
         } catch (e) {
           out.push({ t, ok: false, error: (e as Error).message })
@@ -562,6 +577,7 @@ function PostAutomation({ post, me, reload }: { post: PostView; me: Me; reload: 
       try {
         if (origIg) await api('accounts.switch', { type: 'instagram', id: origIg })
         if (origTt) await api('accounts.switch', { type: 'tiktok', id: origTt })
+        if (origFb) await api('accounts.switch', { type: 'facebook', id: origFb })
       } catch { /* sesi tetap valid; akun aktif bisa dipilih ulang */ }
       await reload().catch(() => {})
       setBusy(false)
@@ -586,7 +602,7 @@ function PostAutomation({ post, me, reload }: { post: PostView; me: Me; reload: 
         <h3 className="card-title">Automasi postingan ini</h3>
         {results.map((r) => (
           <div key={r.t.platform + r.t.account_id} className="row">
-            <ChannelLogo type={r.t.platform} size={18} /> <b>@{r.t.username}</b>
+            <ChannelLogo type={r.t.platform} size={18} /> <b>{targetName(r.t)}</b>
             {r.ok ? <span className="badge green">Aktif</span> : <span className="badge red">Gagal</span>}
             {r.error && <span className="small">{r.error}</span>}
             <span className="spacer" />
@@ -603,16 +619,16 @@ function PostAutomation({ post, me, reload }: { post: PostView; me: Me; reload: 
       <div>
         <span className="badge yellow">Langkah berikutnya</span>
         <h3 className="card-title" style={{ marginTop: 8 }}>Buat automasi untuk postingan ini</h3>
-        <p className="card-sub" style={{ margin: 0 }}>Orang yang komentar keyword di postingan baru ini langsung dibalas{igT.length ? ' dan dapat DM (Instagram)' : ''}. Dibuat sekaligus di semua akun yang terbit.</p>
+        <p className="card-sub" style={{ margin: 0 }}>Orang yang komentar keyword di postingan baru ini langsung dibalas{dmT.length ? ` dan dapat DM (${[...new Set(dmT.map((t) => CHANNEL[t.platform].label))].join(', ')})` : ''}. Dibuat sekaligus di semua akun yang terbit.</p>
       </div>
-      {noId.length > 0 && <div className="callout small">ID postingan {noId.map((t) => '@' + t.username).join(', ')} belum diberikan {noId.some((t) => t.platform === 'tiktok') ? 'TikTok (masih moderasi / bukan publik)' : 'platform'}, jadi automasinya dibuat nanti dari menu Automasi akun itu.</div>}
+      {noId.length > 0 && <div className="callout small">ID postingan {noId.map(targetName).join(', ')} belum diberikan {noId.some((t) => t.platform === 'tiktok') ? 'TikTok (masih moderasi / bukan publik)' : 'platform'}, jadi automasinya dibuat nanti dari menu Automasi akun itu.</div>}
       {!ready.length ? null : <>
         <Field label="Akun">
           <div className="row">
             {ready.map((t) => {
               const k = t.platform + ':' + t.account_id
               return <button key={k} type="button" className={'chip' + (pick.includes(k) ? ' on' : '')} onClick={() => setPick((p) => (p.includes(k) ? p.filter((x) => x !== k) : [...p, k]))}>
-                <ChannelLogo type={t.platform} size={14} /> @{t.username}
+                <ChannelLogo type={t.platform} size={14} /> {targetName(t)}
               </button>
             })}
           </div>
@@ -622,13 +638,16 @@ function PostAutomation({ post, me, reload }: { post: PostView; me: Me; reload: 
           <Segmented<MatchMode> value={match} onChange={setMatch} options={[{ value: 'contains', label: 'Mengandung keyword' }, { value: 'exact', label: 'Sama persis' }, { value: 'any', label: 'Semua komentar' }]} />
         </Field>
         {match !== 'any' && <Field label="Keyword" hint="Pisahkan dengan koma."><input className="input" value={keywords} onChange={(e) => setKeywords(e.target.value)} /></Field>}
-        {igT.length > 0 && chosen.some((t) => t.platform === 'instagram') && (
+        {dmChosen.length > 0 && (
           <div className="stack sub-block">
-            <div className="label row" style={{ gap: 6 }}><ChannelLogo type="instagram" size={16} /> Instagram</div>
-            <Field label="Balasan komentar (satu per baris, dipilih acak)"><TemplateInput label="Balasan komentar Instagram" value={igReplies} vars={VARS.igComment} onChange={setIgReplies} /></Field>
-            <Field label="DM pertama"><TemplateInput label="DM pertama" value={dm} vars={VARS.igDm} onChange={setDm} /></Field>
+            <div className="label row" style={{ gap: 6 }}>
+              {[...new Set(dmChosen.map((t) => t.platform))].map((pf) => <span key={pf} className="row" style={{ gap: 6 }}><ChannelLogo type={pf} size={16} /> {CHANNEL[pf].label}</span>)}
+            </div>
+            <Field label="Balasan komentar (satu per baris, dipilih acak)"><TemplateInput label="Balasan komentar" value={dmReplies} vars={hasIg ? VARS.igComment : VARS.fb} onChange={setDmReplies} /></Field>
+            <Field label={hasIg ? 'DM pertama' : 'Pesan Messenger pertama'}><TemplateInput label="DM pertama" value={dm} vars={hasIg ? VARS.igDm : VARS.fb} onChange={setDm} /></Field>
             <Field label="Judul tombol (opsional)" hint={`${btn.length}/20`}><input className="input" maxLength={20} value={btn} onChange={(e) => setBtn(e.target.value)} /></Field>
-            {btn && <Field label="Pesan setelah tombol ditekan" hint="Biasanya link produk / katalog."><TemplateInput label="Pesan setelah tombol ditekan" rows={2} value={content} vars={VARS.igDm} onChange={setContent} placeholder="Ini linknya kak: https://…" /></Field>}
+            {btn && <Field label="Pesan setelah tombol ditekan" hint="Biasanya link produk / katalog."><TemplateInput label="Pesan setelah tombol ditekan" rows={2} value={content} vars={hasIg ? VARS.igDm : VARS.fb} onChange={setContent} placeholder="Ini linknya kak: https://…" /></Field>}
+            {hasIg && dmChosen.some((t) => t.platform === 'facebook') && <p className="hint">Di Facebook, DM dikirim lewat Messenger dan username diganti nama profil.</p>}
           </div>
         )}
         {ttT.length > 0 && chosen.some((t) => t.platform === 'tiktok') && (

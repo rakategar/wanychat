@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { connectUrl, type SocialAccount } from '../api'
+import { publishAuthUrl } from '../posting'
 import { Empty, Spinner } from './ui'
 
 export const CHANNEL: Record<SocialAccount['type'], { label: string }> = {
@@ -31,13 +32,14 @@ export function ConnectButtons({ only }: { only?: SocialAccount['type'] }) {
   )
 }
 
-// Tombol hubungkan / hubungkan ulang Page Facebook: tampilkan panduan dulu, baru ke dialog izin Facebook
-export function FbConnect({ className, children }: { className: string; children: ReactNode }) {
+// Tombol hubungkan / hubungkan ulang Page Facebook: tampilkan panduan dulu, baru ke dialog izin Facebook.
+// publish: minta izin posting, lalu kembali ke halaman Posting.
+export function FbConnect({ className, children, publish }: { className: string; children: ReactNode; publish?: boolean }) {
   const [open, setOpen] = useState(false)
   return (
     <>
-      <a className={className} href={connectUrl('facebook')} onClick={(e) => { e.preventDefault(); setOpen(true) }}>{children}</a>
-      {open && <FbGuide onClose={() => setOpen(false)} />}
+      <a className={className} href={publish ? publishAuthUrl('facebook') : connectUrl('facebook')} onClick={(e) => { e.preventDefault(); setOpen(true) }}>{children}</a>
+      {open && <FbGuide publish={publish} onClose={() => setOpen(false)} />}
     </>
   )
 }
@@ -45,7 +47,7 @@ export function FbConnect({ className, children }: { className: string; children
 // Panduan sebelum dialog Facebook. Facebook Login selalu masuk sebagai orang (profil pribadi admin Page), bukan sebagai Page,
 // lalu Page dipilih di dialog. Tanpa penjelasan ini user mengira Wanychat menghubungkan profil pribadinya.
 // onContinue (onboarding): simpan langkah dulu; kalau gagal, tetap di halaman ini.
-export function FbGuide({ from, onClose, onContinue }: { from?: 'onboarding'; onClose: () => void; onContinue?: () => Promise<unknown> }) {
+export function FbGuide({ from, publish, onClose, onContinue }: { from?: 'onboarding'; publish?: boolean; onClose: () => void; onContinue?: () => Promise<unknown> }) {
   const [busy, setBusy] = useState(false)
   // Kembali dari Facebook lewat tombol Back: halaman dipulihkan dari bfcache, jadi tombol jangan tertahan memuat
   useEffect(() => {
@@ -57,18 +59,22 @@ export function FbGuide({ from, onClose, onContinue }: { from?: 'onboarding'; on
     setBusy(true)
     try {
       if (onContinue) await onContinue()
-      window.location.href = connectUrl('facebook', from)
+      window.location.href = publish ? publishAuthUrl('facebook') : connectUrl('facebook', from)
     } catch { setBusy(false) }
   }
   return (
     <div className="overlay" role="dialog" aria-modal="true" aria-labelledby="fb-guide-title" onClick={busy ? undefined : onClose}>
       <div className="card modal stack fb-guide" onClick={(e) => e.stopPropagation()}>
-        <h3 className="card-title row" id="fb-guide-title" style={{ gap: 8 }}><ChannelLogo type="facebook" size={22} /> Hubungkan Page Facebook</h3>
+        <h3 className="card-title row" id="fb-guide-title" style={{ gap: 8 }}><ChannelLogo type="facebook" size={22} /> {publish ? 'Izinkan posting ke Page Facebook' : 'Hubungkan Page Facebook'}</h3>
         <ol className="fb-guide-steps">
           <li><b>Masuk dengan akun Facebook pribadi yang menjadi admin Page.</b> Page tidak bisa login sendiri, jadi kalau Facebook meminta
             beralih ke profil pemilik Page (&quot;Switching accounts&quot;), lanjutkan saja.</li>
-          <li><b>Centang Page yang mau diotomasi</b>, lalu izinkan semua akses sampai kembali ke Wanychat.</li>
-          <li>Yang diotomasi adalah <b>Page</b>: komentar di post Page dan Messenger. Profil pribadi tidak bisa diotomasi karena dibatasi Meta.</li>
+          {publish
+            ? <li><b>Centang semua Page yang sudah terhubung ke Wanychat</b>, termasuk yang mau dipakai posting. Page yang tidak dicentang bisa terputus.</li>
+            : <li><b>Centang Page yang mau diotomasi</b>, lalu izinkan semua akses sampai kembali ke Wanychat.</li>}
+          {publish
+            ? <li><b>Setujui semua izin</b>, termasuk izin membuat post di Page. Cukup sekali, automasi yang sudah ada tetap jalan.</li>
+            : <li>Yang diotomasi adalah <b>Page</b>: komentar di post Page dan Messenger. Profil pribadi tidak bisa diotomasi karena dibatasi Meta.</li>}
         </ol>
         <p className="hint" style={{ margin: 0 }}>
           Satu Page hanya bisa terhubung ke satu akun Wanychat. Kalau Facebook menampilkan &quot;Feature unavailable&quot;, akun Facebook itu

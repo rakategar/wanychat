@@ -154,7 +154,7 @@ function IgDashboard({ account, billing, go, reload }: { account: Account; billi
         <div className="action-cards">
           <ActionCard icon="chat" title="Komentar jadi DM" desc="Balas komentar keyword, lalu kirim DM berisi tombol." onClick={() => go('automations')} />
           <ActionCard icon="inbox" title="Balas DM masuk" desc="Jawab DM dengan keyword yang sama setiap hari." onClick={() => go('automations')} />
-          <ActionCard icon="send" title="Posting ke banyak akun" desc="Satu konten ke Instagram dan TikTok sekaligus." onClick={() => go('posting')} />
+          <ActionCard icon="send" title="Posting ke banyak akun" desc="Satu konten ke Instagram, Facebook, dan TikTok sekaligus." onClick={() => go('posting')} />
         </div>
 
         <div className="section-head"><h2>Atau pakai template siap jalan</h2><button className="linklike" onClick={() => go('automations')}>Lihat semua automasi</button></div>

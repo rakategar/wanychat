@@ -53,6 +53,7 @@ const CHANNEL_NAV: Record<Channel, NavItem[]> = {
     { id: 'dashboard', label: 'Beranda', icon: 'home' },
     { id: 'automations', label: 'Automasi', icon: 'flow' },
     { id: 'messenger', label: 'Messenger', icon: 'chat' },
+    { id: 'posting', label: 'Posting', icon: 'send' },
     { id: 'activity', label: 'Aktivitas', icon: 'list' },
     { id: 'analytics', label: 'Analitik', icon: 'chart' },
   ],
@@ -147,7 +148,8 @@ function UserApp() {
     if (params.get('error') && isPanel(path)) toast(params.get('error')!, 'error')
     if (params.get('linked') === 'instagram') channelPref.set('instagram')
     if (params.get('linked') === 'instagram') toast(params.get('claimed') === '1' ? 'Instagram terhubung. Automasi dan data lamanya ikut masuk.' : 'Instagram terhubung.')
-    if (params.get('linked') === 'facebook') {
+    if (params.get('linked') === 'facebook' && path === 'posting') toast('Izin posting Facebook tersimpan.')
+    else if (params.get('linked') === 'facebook') {
       channelPref.set('facebook')
       const n = Number(params.get('pages') || 1)
       toast(n > 1 ? `${n} Page Facebook terhubung.` : 'Page Facebook terhubung.')

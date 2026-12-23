@@ -3,6 +3,8 @@
 // Instagram: buat container (anak carousel dulu) -> tunggu FINISHED -> media_publish. Bila putaran sebelumnya terputus
 //   setelah publish, container berstatus PUBLISHED dan media dicari ulang (tidak dipublikasikan dua kali).
 // TikTok: /business/video|photo/publish/ -> share_id -> /business/publish/status/ sampai PUBLISH_COMPLETE (+ post_ids).
+// Page Facebook: foto /photos, album = foto belum terbit lalu /feed, video 9:16 pendek /video_reels (mulai -> unggah dari URL ->
+//   terbitkan), video lain /videos. Video lalu ditunggu sampai siap untuk mengambil ID post + tautannya.
 // Tidak ada percobaan ulang otomatis untuk publish (mencegah posting ganda); user memakai tombol "Coba lagi".
 const helpers = this.helpers;
 const settings = {};
@@ -10,6 +12,7 @@ for (const it of $('Baca Settings').all()) if (it.json.key) settings[it.json.key
 const G = 'https://graph.instagram.com/' + (settings.graph_version || 'v23.0');
 //#include lib_plans.js
 //#include lib_tiktok.js
+//#include lib_fb.js
 //#include lib_s3.js
 //#include lib_post.js
 
@@ -22,6 +25,7 @@ const nowIso = () => new Date().toISOString();
 const out = [];
 const igAcc = latestBy($('Baca Akun IG').all().map(i => i.json).filter(a => a && a.ig_user_id), 'ig_user_id');
 const ttAcc = latestBy($('Baca Akun TikTok').all().map(i => i.json).filter(a => a && a.open_id), 'open_id');
+const fbAcc = latestBy($('Baca Halaman FB').all().map(i => i.json).filter(a => a && a.page_id), 'page_id');
 const active = $('Baca Target Aktif').all().map(i => i.json).filter(t => t && t.id && ACTIVE_TARGET.includes(t.status));
 
 async function ig(method, path, token, params) {
@@ -212,6 +216,143 @@ async function ttStep(t) {
   return save(t, { tries: (Number(t.tries) || 0) + 1, next_at: new Date(Date.now() + 60000).toISOString() });
 }
 
+// ---------------------------------------------------------------- Page Facebook
+// Batas waktu satu panggilan: selesai sekitar detik ke-46 supaya hasilnya masih sempat disimpan (timeout eksekusi 58 detik)
+const fbTimeout = (max) => Math.max(3000, Math.min(max, T0 + 46000 - Date.now()));
+const fbLater = (t, f, ms) => save(t, Object.assign({ status: 'processing', started_at: t.started_at, tries: (Number(t.tries) || 0) + 1,
+  next_at: new Date(Date.now() + (ms || 30000)).toISOString() }, f || {}));
+const fbLink = (u) => { const x = String(u || ''); return x.startsWith('/') ? 'https://www.facebook.com' + x : x; };
+// ID post selalu "<pageid>_<postid>": bentuk yang sama dengan webhook komentar dan rule automasi
+const fbPostId = (t, id) => { const x = String(id || ''); return !x || x.includes('_') ? x : t.account_id + '_' + x; };
+
+async function fbDone(t, a, postId, link) {
+  if (!link && postId) {
+    const m = await fbCall(helpers, 'GET', '/' + postId, a.access_token, { qs: { fields: 'permalink_url' }, timeout: fbTimeout(8000) });
+    link = (m.ok && fbLink(m.body.permalink_url)) || 'https://www.facebook.com/' + postId;
+  }
+  return doneT(t, postId, link || 'https://www.facebook.com/' + t.account_id, postId ? '' : 'Terbit. ID post belum diberikan Facebook.');
+}
+
+// Permintaan terbit tidak dijawab (timeout): post bisa saja sudah terbit. Cari di Page dulu supaya tidak terposting dua kali.
+async function fbFind(t, a, edge, field) {
+  const since = new Date(t.started_at || nowIso()).getTime() - 60000;
+  const cap = String(t.caption || '').trim();
+  const r = await fbCall(helpers, 'GET', '/' + t.account_id + edge, a.access_token, { qs: { fields: 'id,created_time,' + field, limit: 10 }, timeout: fbTimeout(10000) });
+  return r.ok ? (r.body.data || []).find(x => new Date(x.created_time).getTime() >= since && String(x[field] || '').trim() === cap) || null : null;
+}
+const FB_UNSURE = { error: 'Facebook tidak menjawab dan post ini tidak ditemukan di Page. Cek Page dulu sebelum menekan "Coba lagi" supaya tidak dobel.', retryable: true };
+async function fbPublished(t, a, r, postId) {
+  if (r.ok) return fbDone(t, a, fbPostId(t, postId), '');
+  const e = fbErrText(r);
+  if (!e.network) return failT(t, e, 'publish');
+  const m = await fbFind(t, a, '/posts', 'message');
+  return m ? fbDone(t, a, String(m.id), '') : failT(t, FB_UNSURE, 'publish');
+}
+
+// Album: foto diunggah belum terbit (disimpan Facebook ±24 jam), lalu satu post /feed memuat semuanya
+async function fbAlbum(t, a) {
+  let ids = parseJson(t.children, []);
+  if (!ids.length) {
+    const up = await Promise.all(parseJson(t.media, []).map(m => fbCall(helpers, 'POST', '/' + t.account_id + '/photos', a.access_token,
+      { body: { url: m.url, published: false }, timeout: fbTimeout(25000) })));
+    const bad = up.find(r => !r.ok || !r.body.id);
+    if (bad) return failT(t, fbErrText(bad), 'container');
+    ids = up.map(r => String(r.body.id));
+  }
+  // Terbit hanya bila sisa waktu cukup; kalau tidak, ID foto disimpan dan putaran berikutnya langsung ke langkah ini
+  if (Date.now() > WAIT_END) return fbLater(t, { children: JSON.stringify(ids) }, 1000);
+  const r = await fbCall(helpers, 'POST', '/' + t.account_id + '/feed', a.access_token,
+    { body: { message: t.caption || '', attached_media: ids.map(id => ({ media_fbid: id })) }, timeout: fbTimeout(15000) });
+  return fbPublished(t, a, r, r.ok && r.body.id);
+}
+
+// Unggah Reels dari URL bucket (host rupload, token di header). Aman diulang: belum terbit sampai upload_phase=finish
+async function fbReelUpload(t, a, videoId) {
+  try {
+    const res = await helpers.httpRequest({ method: 'POST', url: 'https://rupload.facebook.com/video-upload/' + fbVersion() + '/' + videoId,
+      headers: { Authorization: 'OAuth ' + a.access_token, file_url: parseJson(t.media, [])[0].url }, json: true,
+      ignoreHttpStatusErrors: true, returnFullResponse: true, timeout: fbTimeout(25000) });
+    const b = res.body && typeof res.body === 'object' ? res.body : {};
+    if (res.statusCode < 400 && !b.error && b.success !== false) return { ok: true };
+    const dbg = b.debug_info || {};
+    return { ok: false, body: b.error ? b : { error: { message: dbg.message || 'HTTP ' + res.statusCode, is_transient: res.statusCode >= 500 || dbg.retriable === true } } };
+  } catch (e) { return { ok: false, error: e.message }; }
+}
+const fbReelFinish = (t, a) => fbCall(helpers, 'POST', '/' + t.account_id + '/video_reels', a.access_token,
+  { qs: { upload_phase: 'finish', video_id: t.container_id, video_state: 'PUBLISHED', description: t.caption || '' }, timeout: fbTimeout(15000) });
+
+// container_id = ID video; publish_id diisi setelah video diminta terbit
+async function fbVideo(t, a) {
+  if (ageMin(t.started_at) > 30) return failT(t, { error: 'Facebook terlalu lama memproses video (lebih dari 30 menit). Cek Page dulu sebelum mencoba lagi.', retryable: true }, 'timeout');
+  if (!t.container_id) {
+    // /videos tidak dijawab di putaran sebelumnya: cari videonya di Page, jangan unggah ulang
+    const m = await fbFind(t, a, '/videos', 'description');
+    if (m) t = Object.assign({}, t, { container_id: String(m.id), publish_id: String(m.id) });
+    else return ageMin(t.started_at) > 10 ? failT(t, FB_UNSURE, 'publish') : fbLater(t, {}, 60000);
+  }
+  const keep = { container_id: t.container_id, publish_id: t.publish_id };
+  const r = await fbCall(helpers, 'GET', '/' + t.container_id, a.access_token, { qs: { fields: 'status,permalink_url,post_id' }, timeout: fbTimeout(10000) });
+  if (!r.ok) {
+    const e = fbErrText(r);
+    return e.auth ? failT(t, e, 'status') : fbLater(t, keep);
+  }
+  const st = r.body.status || {};
+  const phase = (n) => st[n + '_phase'] || {};
+  const errOf = (p) => { const e = p.error || (p.errors || [])[0]; return e ? String(e.message || '') : ''; };
+  const bad = errOf(phase('processing')) || errOf(phase('publishing')) || (['error', 'expired'].includes(st.video_status) ? 'video tidak bisa diproses' : '');
+  if (bad) return failT(t, { error: 'Facebook gagal memproses video: ' + bad.slice(0, 300), retryable: false }, 'container');
+  const live = phase('publishing').status === 'complete';
+
+  if (t.kind === 'reels' && !t.publish_id && !live && phase('publishing').status !== 'in_progress') {
+    if (phase('uploading').status !== 'complete') {
+      if (phase('uploading').status === 'in_progress') return fbLater(t, keep);
+      const up = await fbReelUpload(t, a, t.container_id);
+      if (!up.ok) { const e = fbErrText(up); return e.network || (e.retryable && Number(t.tries) < 4) ? fbLater(t, keep) : failT(t, e, 'container'); }
+    }
+    const f = await fbReelFinish(t, a);
+    if (!f.ok) { const e = fbErrText(f); return e.network ? fbLater(t, keep) : failT(t, e, 'publish'); }
+    return fbLater(t, { container_id: t.container_id, publish_id: t.container_id });
+  }
+  // Reels bisa berstatus ready sebelum terbit: tunggu tahap terbitnya (maks 5 menit, permintaan terbit sudah diterima)
+  if (!live && !(st.video_status === 'ready' && (t.kind !== 'reels' || ageMin(t.started_at) > 5))) return fbLater(t, keep);
+
+  // Sudah terbit. post_id kadang menyusul beberapa saat; tunggu sebentar karena automasi postingan ini membutuhkannya
+  const link = fbLink(r.body.permalink_url);
+  if (r.body.post_id) return fbDone(t, a, fbPostId(t, r.body.post_id), link);
+  const since = /^complete:/.test(t.note || '') ? t.note.slice(9) : nowIso();
+  if (ageMin(since) < 5) return fbLater(t, Object.assign({ note: 'complete:' + since }, keep));
+  const m = t.caption ? await fbFind(t, a, '/posts', 'message') : null;
+  return fbDone(t, a, m ? String(m.id) : '', link);
+}
+
+async function fbStep(t) {
+  const a = fbAcc[String(t.account_id)];
+  if (!a || !a.access_token || String(a.owner_id) !== String(t.owner_id)) return failT(t, { error: 'Page Facebook sudah dilepas dari Wanychat.', retryable: false }, 'account');
+  if (t.status !== 'queued') return t.kind === 'carousel' ? fbAlbum(t, a) : fbVideo(t, a);
+  t = Object.assign({}, t, { status: 'processing', started_at: nowIso() });
+  if (t.kind === 'carousel') return fbAlbum(t, a);
+  const url = parseJson(t.media, [])[0].url;
+  if (t.kind === 'image') {
+    const r = await fbCall(helpers, 'POST', '/' + t.account_id + '/photos', a.access_token, { body: { url, caption: t.caption || '', published: true }, timeout: fbTimeout(25000) });
+    return fbPublished(t, a, r, r.ok && (r.body.post_id || r.body.id));
+  }
+  if (t.kind === 'video') {
+    const r = await fbCall(helpers, 'POST', '/' + t.account_id + '/videos', a.access_token, { body: { file_url: url, description: t.caption || '' }, timeout: fbTimeout(30000) });
+    if (r.ok && r.body.id) return fbLater(t, { container_id: String(r.body.id), publish_id: String(r.body.id) });
+    const e = fbErrText(r);
+    return e.network ? fbLater(t, {}) : failT(t, e, 'publish');
+  }
+  const s = await fbCall(helpers, 'POST', '/' + t.account_id + '/video_reels', a.access_token, { qs: { upload_phase: 'start' }, timeout: fbTimeout(15000) });
+  if (!s.ok || !s.body.video_id) return failT(t, fbErrText(s), 'container');
+  t.container_id = String(s.body.video_id);
+  const up = await fbReelUpload(t, a, t.container_id);
+  if (!up.ok) { const e = fbErrText(up); return e.retryable ? fbLater(t, { container_id: t.container_id }) : failT(t, e, 'container'); }
+  // Terbitkan di putaran ini juga; tanpa jawaban, putaran berikutnya memeriksa status video yang sama (tidak bisa dobel)
+  const f = await fbReelFinish(t, a);
+  if (!f.ok) { const e = fbErrText(f); if (!e.network) return failT(t, e, 'publish'); }
+  return fbLater(t, { container_id: t.container_id, publish_id: f.ok ? t.container_id : '' });
+}
+
 // ---------------------------------------------------------------- jalankan
 const due = active.filter(t => {
   const at = new Date(t.status === 'queued' ? t.scheduled_at || t.next_at : t.next_at || 0).getTime();
@@ -222,7 +363,7 @@ for (const t of due) {
   if (n >= MAX_TARGETS || Date.now() - T0 > BUDGET_MS) break;
   n++;
   try {
-    if (t.platform === 'tiktok') await ttStep(t); else await igStep(t);
+    if (t.platform === 'tiktok') await ttStep(t); else if (t.platform === 'facebook') await fbStep(t); else await igStep(t);
   } catch (e) {
     // Galat kode tak terduga: target dibiarkan, dicoba di putaran berikut (tidak menggandakan karena status belum berubah)
     save(t, { tries: (Number(t.tries) || 0) + 1, note: 'galat worker: ' + String(e.message).slice(0, 200), next_at: new Date(Date.now() + 120000).toISOString() });
