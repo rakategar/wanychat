@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { accountLabel, avatarFallback, api, pendingTemplate, RULE_TEMPLATES, switchAccount, type Account, type Billing, type EventRow, type Me, type Profile, type Rule } from '../api'
-import { CHANNEL, ChannelLogo, ConnectButtons } from '../components/Connect'
+import { CHANNEL, ChannelLogo, ConnectButtons, IgCreatorSteps } from '../components/Connect'
 import type { Page } from '../App'
 import { Avatar, EVENT_META, Loader, timeAgo } from '../components/ui'
 import { TrialCard } from '../components/Trial'
@@ -34,7 +34,8 @@ function StartDashboard({ me, go, reload }: { me: Me; go: (p: Page) => void; rel
                 Page Facebook: komentar post jadi DM Messenger dan moderasi spam otomatis.
                 Kamu masuk lewat halaman izin resmi masing-masing; Wanychat tidak pernah melihat password-nya.</p>
               <ConnectButtons />
-              <p className="hint">Instagram harus akun Profesional (Kreator/Bisnis). Paket {billing.plan.name}: {billing.accounts_limit} Instagram + {billing.accounts_limit} TikTok + {billing.accounts_limit} Page Facebook{(billing.wa_limit ?? 0) > 0 ? <> + {billing.wa_limit} nomor WhatsApp</> : <>. WhatsApp Business khusus paket Bisnis</>}.</p>
+              <p className="hint">Masih pakai akun Instagram pribadi? Ubah dulu ke akun Kreator. <IgCreatorSteps /> Akun Bisnis juga bisa.</p>
+              <p className="hint">Paket {billing.plan.name}: {billing.accounts_limit} Instagram + {billing.accounts_limit} TikTok + {billing.accounts_limit} Page Facebook{(billing.wa_limit ?? 0) > 0 ? <> + {billing.wa_limit} nomor WhatsApp</> : <>. WhatsApp Business khusus paket Bisnis</>}.</p>
             </div>
             <div className="connect-art" aria-hidden>
               {['komentar', 'tombol-dm', 'balasan-ai', 'izin'].map((n) => <img key={n} src={`/lp/ic/${n}.svg`} alt="" />)}

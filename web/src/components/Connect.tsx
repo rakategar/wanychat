@@ -83,12 +83,18 @@ export function FbGuide({ from, onClose, onContinue }: { from?: 'onboarding'; on
   )
 }
 
+// Cara mengubah akun Instagram pribadi: pengguna selalu diarahkan ke Kreator (akun Bisnis yang sudah ada tetap didukung)
+export function IgCreatorSteps() {
+  return <>Di aplikasi Instagram: buka Profil, ketuk menu, pilih <b>Pengaturan dan privasi</b> &gt; <b>Jenis akun dan alat</b> &gt; <b>Beralih ke akun profesional</b>, lalu pilih <b>Kreator</b>. Gratis.</>
+}
+
 // Halaman yang butuh akun Instagram tapi user belum menghubungkannya
 export function NeedInstagram({ what }: { what: string }) {
   return (
     <section className="card">
       <Empty icon={<ChannelLogo type="instagram" size={44} />} title="Hubungkan Instagram dulu">
-        <p style={{ marginTop: 0 }}>{what} butuh akun Instagram Profesional (Kreator/Bisnis) yang terhubung.</p>
+        <p style={{ marginTop: 0 }}>{what} butuh akun Instagram Kreator yang terhubung. Akun Bisnis juga bisa.</p>
+        <p className="hint">Masih akun pribadi? <IgCreatorSteps /></p>
         <div style={{ display: 'flex', justifyContent: 'center' }}><ConnectButtons only="instagram" /></div>
       </Empty>
     </section>

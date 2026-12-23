@@ -48,10 +48,10 @@ export const getFaq = () => [
   },
   {
     q: L('Akun Instagram pribadi bisa?', 'Can I use a personal Instagram account?'),
-    a: L(<>Instagram hanya mengizinkan balas otomatis untuk akun <b>Profesional</b> (Kreator atau Bisnis). Mengubahnya gratis dan cuma 1 menit:
+    a: L(<>Belum. Ubah dulu ke akun <b>Kreator</b>, tidak perlu akun Bisnis (kalau akunmu sudah Bisnis, tetap bisa dipakai). Mengubahnya gratis dan cuma 1 menit:
       buka Profil, ketuk menu, pilih <b>Pengaturan dan privasi</b>, lalu <b>Jenis akun dan alat</b>, lalu <b>Beralih ke akun profesional</b> dan pilih <b>Kreator</b>.
       Pengikut, postingan, dan DM tetap sama. Akun tidak boleh privat.</>,
-    <>Instagram only allows automated replies for <b>Professional</b> accounts (Creator or Business). Switching is free and takes a minute:
+    <>Not yet. Switch to a <b>Creator</b> account first; you don't need a Business account (if yours is already Business, it works too). Switching is free and takes a minute:
       open your Profile, tap the menu, choose <b>Settings and privacy</b>, then <b>Account type and tools</b>, then <b>Switch to professional account</b> and pick <b>Creator</b>.
       Your followers, posts, and DMs stay the same. The account can't be private.</>),
   },
