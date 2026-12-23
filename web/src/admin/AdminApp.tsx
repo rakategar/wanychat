@@ -825,7 +825,7 @@ const GROUPS: { title: string; desc: string; fields: Def[] }[] = [
     { key: 'tiktok_app_id', label: 'App ID' },
     { key: 'tiktok_secret', label: 'Secret', kind: 'secret' },
   ] },
-  { title: 'Media posting (R2)', desc: 'Bucket Cloudflare R2 untuk foto/video posting multi-platform. Browser mengunggah langsung ke bucket; Instagram & TikTok mengambil file dari URL publik.', fields: [
+  { title: 'Media posting (R2)', desc: 'Bucket Cloudflare R2 untuk foto/video posting multi-platform. Browser mengunggah langsung ke bucket; Instagram, Facebook & TikTok mengambil file dari URL publik.', fields: [
     { key: 's3_endpoint', label: 'Endpoint S3', hint: 'https://<ACCOUNT_ID>.r2.cloudflarestorage.com' },
     { key: 's3_region', label: 'Region', hint: 'R2: auto' },
     { key: 's3_bucket', label: 'Nama bucket', hint: 'mis. wanychat-media' },

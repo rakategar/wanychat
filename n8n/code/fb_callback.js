@@ -16,7 +16,8 @@ const cookies = parseCookies((req.headers || {}).cookie);
 const base = String(settings.public_url || '').replace(/\/$/, '');
 const st = String(cookies.wany_fstate || '');
 const onboarding = st.endsWith('-ob');
-const back = base + '/#/' + (onboarding ? 'onboarding' : 'facebook');
+const publish = st.endsWith('-pub');
+const back = base + '/#/' + (onboarding ? 'onboarding' : publish ? 'posting' : 'facebook');
 const fail = (msg) => [{ json: { ok: false, location: back + '?error=' + encodeURIComponent(String(msg).slice(0, 400)) } }];
 
 if (q.error) return fail(q.error_description || q.error_reason || 'Izin Facebook dibatalkan');
@@ -52,6 +53,7 @@ const granted = perms.ok ? (perms.body.data || []).filter(x => x.status === 'gra
 const scope = granted.join(',');
 const missing = perms.ok ? ['pages_messaging', 'pages_manage_metadata', 'pages_read_engagement'].filter(x => !granted.includes(x)) : [];
 if (missing.length) return fail('Izin Facebook belum lengkap (' + missing.join(', ') + '). Hubungkan ulang dan setujui semua izin.');
+if (publish && perms.ok && !granted.includes(FB_PUBLISH_SCOPE)) return fail('Izin posting Facebook (' + FB_PUBLISH_SCOPE + ') belum diberikan. Ulangi "Izinkan posting" dan setujui semua izin.');
 // Page tanpa hak moderasi/pesan tidak bisa membalas komentar atau mengirim DM (tasks kosong = API lama, anggap boleh)
 const usable = (pg) => pg && pg.id && pg.access_token && (!Array.isArray(pg.tasks) || pg.tasks.includes('MODERATE') || pg.tasks.includes('MANAGE'));
 const pages = (list.body.data || []).filter(usable);
@@ -98,13 +100,16 @@ if (!linked.length) return fail('Page tidak dihubungkan: ' + skipped.join('; '))
 // 4. langganan webhook komentar & pesan per Page
 const warns = [];
 const rows = [];
+// Membuat post butuh tugas CREATE_CONTENT di Page (tasks kosong = API lama, anggap boleh)
+const canPost = (pg) => !Array.isArray(pg.tasks) || pg.tasks.includes('CREATE_CONTENT') || pg.tasks.includes('MANAGE');
 for (const { pg, ex, mine } of linked) {
+  if (publish && !canPost(pg)) warns.push(pg.name + ': akun Facebook kamu tidak punya akses membuat konten di Page ini');
   const sub = await fbCall(helpers, 'POST', '/' + pg.id + '/subscribed_apps', pg.access_token, { qs: { subscribed_fields: FB_SUB_FIELDS } });
   if (!sub.ok) warns.push(pg.name + ': webhook belum berlangganan (' + sub.error + ')');
   rows.push(fbRow(mine ? ex : null, {
     page_id: String(pg.id), name: pg.name || '', category: pg.category || '',
     avatar: (pg.picture && pg.picture.data && pg.picture.data.url) || (ex && ex.avatar) || '',
-    access_token: pg.access_token, token_error: '', owner_id: gid, scope,
+    access_token: pg.access_token, token_error: '', owner_id: gid, scope: canPost(pg) ? scope : granted.filter(x => x !== FB_PUBLISH_SCOPE).join(','),
     connected_at: mine && ex.connected_at ? ex.connected_at : new Date().toISOString(),
     ai_enabled: mine ? ex.ai_enabled !== false && ex.ai_enabled !== 'false' : true,
     ai_persona: mine ? ex.ai_persona || '' : '',

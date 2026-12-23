@@ -152,7 +152,7 @@ function postNodes({ action = 'post.config', beta = [], created = iso(newMs), se
     'Webhook Posting': { body: { action, payload: {} }, headers: { origin: 'https://wanychat.test' } },
     'Baca Settings': [{ key: 'public_url', value: 'https://wanychat.test' }].concat(settings),
     'Cari Sesi': { token: 'h', user_id: GID, expires_at: future }, 'Baca User': [{ id: 1, uid: GID, group_id: GID, email: 'baru@test.id', createdAt: created }],
-    'Baca Beta': beta.length ? beta : [{}], 'Baca Akun Grup': [], 'Baca TikTok Grup': [], 'Baca Billing': [], 'Baca Posting': [], 'Baca Target': [], 'Baca Media': [],
+    'Baca Beta': beta.length ? beta : [{}], 'Baca Akun Grup': [], 'Baca TikTok Grup': [], 'Baca Halaman FB Grup': [], 'Baca Billing': [], 'Baca Posting': [], 'Baca Target': [], 'Baca Media': [],
   }
 }
 out = await run('post_route.js', postNodes())

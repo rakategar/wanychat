@@ -14,6 +14,7 @@ for (const it of $('Baca Settings').all()) if (it.json.key) settings[it.json.key
 const G = 'https://graph.instagram.com/' + (settings.graph_version || 'v23.0');
 const base = String(settings.public_url || '').replace(/\/$/, '');
 //#include lib_tiktok.js
+//#include lib_fb.js
 //#include lib_s3.js
 //#include lib_mp4.js
 //#include lib_post.js
@@ -33,6 +34,7 @@ const sameOrigin = !origin || (base && origin === base) || extraOrigins.includes
 const igAll = user ? $('Baca Akun Grup').all().map(i => i.json).filter(a => a && a.ig_user_id && a.access_token && groupOf(a) === gid) : [];
 const members = groupMembers(igAll, gid);
 const ttRows = user ? $('Baca TikTok Grup').all().map(i => i.json).filter(a => a && a.open_id && a.access_token && String(a.owner_id) === gid) : [];
+const fbRows = user ? $('Baca Halaman FB Grup').all().map(i => i.json).filter(a => a && a.page_id && a.access_token && String(a.owner_id) === gid) : [];
 const billing = user ? latestBy($('Baca Billing').all().map(i => i.json), 'account_id')[gid] || null : null;
 const plan = effectivePlan(billing, loadPlans(settings), loadTrial(settings));
 const accountsLimit = Math.max(1, Number(plan.accounts) || 1);
@@ -106,8 +108,22 @@ async function destinations(live) {
     }
     return d;
   }));
-  return igs.concat(tts);
+  const fbs = await Promise.all(fbRows.map(async (a) => {
+    const d = { type: 'facebook', id: String(a.page_id), username: a.name || '', avatar: a.avatar || '', active: fbActiveInGroup(a, fbRows, plan),
+      can_publish: false, reason: '', quota: null };
+    if (!d.active) { d.reason = 'Page tidak aktif di paket ' + plan.name + '.'; return d; }
+    // Token Page dicek langsung (izin bisa dicabut dari Facebook kapan saja); kalau Graph API tidak menjawab, pakai izin yang tersimpan
+    const dbg = live && fbReady() ? await fbCall(helpers, 'GET', '/debug_token', settings.fb_app_id + '|' + fbSecret(), { qs: { input_token: a.access_token }, timeout: 10000 }) : null;
+    const s = fbPublishState(a, dbg);
+    d.can_publish = s.ok;
+    if (!s.ok) { d.reason = s.reason; d.need_auth = true; }
+    return d;
+  }));
+  return igs.concat(fbs, tts);
 }
+// Reels yang diterbitkan lewat API dalam 24 jam terakhir (batas Facebook per Page)
+const fbReels24h = (pageId) => targets.filter(t => t.platform === 'facebook' && t.kind === 'reels' && String(t.account_id) === pageId
+  && t.status !== 'canceled' && t.status !== 'failed' && Date.now() - new Date(t.scheduled_at || t.createdAt).getTime() < 86400000).length;
 // Kuota posting bulanan: tiap akun tujuan dihitung satu (yang dibatalkan tidak dihitung)
 const monthUsed = () => targets.filter(t => monthKey(t.createdAt) === month && t.status !== 'canceled').length;
 
@@ -244,23 +260,23 @@ switch (action) {
     }
     if (when.getTime() > Date.now() + 30 * 86400000) return fail('Jadwal maksimal 30 hari dari sekarang.');
     for (const w of wanted) {
-      const type = w && w.type === 'tiktok' ? 'tiktok' : 'instagram';
+      const type = w && ['tiktok', 'facebook'].includes(w.type) ? w.type : 'instagram';
       const id = String((w && w.id) || '');
       if (seen.has(type + id)) continue;
       seen.add(type + id);
       const d = dests.find(x => x.type === type && x.id === id);
-      if (!d) { errors.push((type === 'tiktok' ? 'TikTok' : 'Instagram') + ' · akun tidak ditemukan.'); continue; }
-      const who = (type === 'tiktok' ? 'TikTok' : 'Instagram') + ' @' + (d.username || id);
+      if (!d) { errors.push(PLATFORM_LABEL[type] + ' · akun tidak ditemukan.'); continue; }
+      const who = accountName(type, d.username, id);
       if (!d.can_publish) { errors.push(who + ': ' + (d.reason || 'tidak bisa posting.')); continue; }
       const cap = typeof w.caption === 'string' && w.caption.trim() ? w.caption.replace(/\r\n/g, '\n').trim() : caption;
       const errs = checkTarget(type, media, cap, ttOpt, d.limits);
-      if (errs.length) { errors.push(...errs.map(e => e.replace(/^(Instagram|TikTok) · /, who + ' · '))); continue; }
+      if (errs.length) { errors.push(...errs.map(e => e.replace(PLATFORM_LABEL[type] + ' · ', () => who + ' · '))); continue; }
       if (d.quota && d.quota.used >= d.quota.total) { errors.push(who + ': batas ' + d.quota.total + ' posting per 24 jam sudah tercapai.'); continue; }
-      const isVideo = media.length === 1 && media[0].kind === 'video';
+      const kind = targetKind(type, media);
+      if (type === 'facebook' && kind === 'reels' && fbReels24h(id) >= POST_RULES.fb_reels_daily) { errors.push(who + ': batas ' + POST_RULES.fb_reels_daily + ' Reels per 24 jam sudah tercapai.'); continue; }
       rows.push({
         platform: type, account_id: id, username: d.username, caption: cap,
-        kind: type === 'tiktok' ? (isVideo ? 'video' : 'photo') : (media.length > 1 ? 'carousel' : isVideo ? 'reels' : 'image'),
-        options: JSON.stringify(type === 'tiktok' ? ttOpt : igOpt),
+        kind, options: JSON.stringify(type === 'tiktok' ? ttOpt : type === 'instagram' ? igOpt : {}),
       });
     }
     if (errors.length) return fail('Posting belum bisa dikirim:\n• ' + errors.slice(0, 12).join('\n• '), 422, { errors });

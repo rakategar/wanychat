@@ -261,6 +261,25 @@ api = oauthGraph([gPage(PAGE, 'Toko 1')], ['pages_show_list'])
 r = (await run('fb_callback.js', cbFixture(), api.http))[0]
 check('izin kurang -> ditolak dengan daftar izin', !r.ok && /pages_messaging/.test(decodeURIComponent(r.location)), r)
 
+console.log('OAuth: Izinkan posting (?publish=1)')
+const FULL = ['pages_show_list', 'pages_messaging', 'pages_manage_metadata', 'pages_read_engagement', 'pages_manage_engagement', 'pages_manage_posts']
+const pub = { state: 'st1-pub', cookie: 'st1-pub' }
+r = (await run('fb_callback.js', cbFixture(pub), oauthGraph([gPage(PAGE, 'Toko 1')], FULL).http))[0]
+check('izin posting diberikan -> scope tersimpan, kembali ke #/posting', r.ok && r.pages[0].scope.split(',').includes('pages_manage_posts') && /#\/posting\?linked=facebook&pages=1$/.test(r.location), r)
+r = (await run('fb_callback.js', cbFixture(pub), oauthGraph([gPage(PAGE, 'Toko 1')]).http))[0]
+check('izin posting tidak diberikan -> pesan jelas di #/posting', !r.ok && /#\/posting\?error=/.test(r.location) && /pages_manage_posts/.test(decodeURIComponent(r.location)), r)
+r = (await run('fb_callback.js', cbFixture(), oauthGraph([gPage(PAGE, 'Toko 1')]).http))[0]
+check('hubungkan biasa tanpa izin posting tetap berhasil', r.ok && !r.pages[0].scope.includes('pages_manage_posts'), r)
+r = (await run('fb_callback.js', cbFixture(pub), oauthGraph([{ ...gPage(PAGE, 'Toko 1'), tasks: ['MODERATE', 'MESSAGING'] }], FULL).http))[0]
+check('admin tanpa tugas CREATE_CONTENT -> Page tidak ditandai bisa posting + peringatan', r.ok && !r.pages[0].scope.includes('pages_manage_posts') && /membuat konten/.test(decodeURIComponent(r.location)), r)
+const startFb = async (query, extra = []) => (await run('fb_start.js', { 'Baca Settings FB Start': settings.concat(extra), 'Webhook FB Start': { query } }, null, { input: [{ state: 'abc' }] }))[0]
+r = await startFb({ publish: '1' })
+check('mulai izin posting: state -pub + scope pages_manage_posts', /state=abc-pub/.test(r.location) && /pages_manage_posts/.test(r.location) && r.cookie.startsWith('wany_fstate=abc-pub;'), r)
+r = await startFb({})
+check('mulai hubungkan biasa: tanpa scope posting', /state=abc(&|$)/.test(r.location) && !/pages_manage_posts/.test(r.location), r)
+r = await startFb({ publish: '1' }, [{ key: 'fb_config_id', value: '99' }])
+check('Login for Business: izin dari konfigurasi (config_id), bukan scope', /config_id=99/.test(r.location) && !/scope=/.test(r.location) && /state=abc-pub/.test(r.location), r)
+
 r = (await run('fb_callback.js', cbFixture({ cookie: 'lain' }), oauthGraph([]).http))[0]
 check('state tidak cocok -> ditolak', !r.ok && /kedaluwarsa/.test(decodeURIComponent(r.location)), r)
 r = (await run('fb_callback.js', cbFixture({ session: false }), oauthGraph([gPage(PAGE, 'Toko 1')]).http))[0]

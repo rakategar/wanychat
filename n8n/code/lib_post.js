@@ -1,6 +1,7 @@
 // ---- lib_post.js (disisipkan build.py lewat //#include) ----
 // Posting multi-platform: aturan format konten per platform (dari dokumentasi resmi, Nov 2026) + pemetaan galat.
 // Instagram: Content Publishing API (Instagram Login, graph.instagram.com). TikTok: Accounts API /business/video|photo/publish/.
+// Page Facebook: Pages API /photos, /feed (album), /videos, dan Reels API /video_reels (izin pages_manage_posts, dok. Des 2026).
 const MB = 1024 * 1024;
 const POST_RULES = {
   caption_max: 2200,             // IG & video TikTok (UTF-16); foto TikTok 4000
@@ -19,7 +20,30 @@ const POST_RULES = {
   tt_video: { min_sec: 3, max_sec: 600, max_bytes: 1024 * MB, fps: [23, 60], min_side: 360, max_side: 4096, codecs: ['avc1', 'avc3', 'hvc1', 'hev1', 'vp08', 'vp09'] },
   tt_daily: 15,                  // batas TikTok per akun per hari lewat API
   ig_daily: 50,                  // cadangan bila content_publishing_limit tidak terbaca
+  fb_caption_max: 63206,
+  fb_album_max: 10,
+  fb_image: { mimes: ['image/jpeg'], max_bytes: 10 * MB },
+  fb_video: { min_sec: 3, max_sec: 1200, max_bytes: 1024 * MB },
+  fb_reel: { min_sec: 3, max_sec: 90, min_width: 540, ratio: 9 / 16, fps: [24, 60] }, // video tegak 9:16 terbit sebagai Reels, selain itu video biasa
+  fb_reels_daily: 30,            // batas Reels API per Page per 24 jam
 };
+const PLATFORM_LABEL = { instagram: 'Instagram', tiktok: 'TikTok', facebook: 'Facebook' };
+// Nama akun di pesan: Page Facebook memakai nama Page, bukan @username
+const accountName = (platform, username, id) => PLATFORM_LABEL[platform] + ' ' + (platform === 'facebook' ? '' : '@') + (username || id);
+// Video tunggal yang memenuhi syarat Reels Facebook (9:16, 3-90 detik, minimal 540x960, 24-60 FPS)
+function isFbReel(m) {
+  const r = POST_RULES.fb_reel, w = Number(m.width), h = Number(m.height), d = Number(m.duration), f = Number(m.fps);
+  return m.kind === 'video' && w >= r.min_width && h > 0 && Math.abs(w / h - r.ratio) <= 0.01 && d >= r.min_sec && d <= r.max_sec
+    && (!f || (f >= r.fps[0] - 0.1 && f <= r.fps[1] + 0.1));
+}
+// Jenis target yang dikerjakan worker
+function targetKind(platform, media) {
+  const isVideo = media.length === 1 && media[0].kind === 'video';
+  if (platform === 'tiktok') return isVideo ? 'video' : 'photo';
+  if (media.length > 1) return 'carousel';
+  if (!isVideo) return 'image';
+  return platform === 'facebook' && !isFbReel(media[0]) ? 'video' : 'reels';
+}
 const UPLOAD_MIMES = ['image/jpeg', 'video/mp4', 'video/quicktime'];
 const postMaxVideoBytes = () => Math.min(POST_RULES.ig_video.max_bytes, Math.max(10, Number(settings.post_max_video_mb) || 250) * MB);
 const ACTIVE_TARGET = ['queued', 'processing'];
@@ -42,7 +66,7 @@ function postShape(media) {
 // Mengembalikan daftar galat yang bisa dibaca user (bahasa Indonesia).
 function checkTarget(platform, media, caption, opt, ttLimits) {
   const errs = [];
-  const label = platform === 'instagram' ? 'Instagram' : 'TikTok';
+  const label = PLATFORM_LABEL[platform];
   const carousel = media.length > 1;
   const videos = media.filter(m => m.kind === 'video');
   const images = media.filter(m => m.kind === 'image');
@@ -73,6 +97,23 @@ function checkTarget(platform, media, caption, opt, ttLimits) {
         if (m.video_codec && !r.codecs.includes(m.video_codec)) errs.push(n + ': codec video harus H.264 atau HEVC (sekarang ' + m.video_codec + ').');
         if (m.audio_codec && !r.audio.includes(m.audio_codec)) errs.push(n + ': audio video Instagram harus AAC (sekarang ' + m.audio_codec + ').');
         if (m.duration && Number(m.size) * 8 / m.duration / 1e6 > r.max_mbps * 1.05) errs.push(n + ': bitrate video Instagram maksimal ' + r.max_mbps + ' Mbps. Ekspor ulang dengan kualitas lebih rendah.');
+      }
+    });
+  } else if (platform === 'facebook') {
+    if (cap.length > POST_RULES.fb_caption_max) errs.push('Caption Facebook maksimal ' + POST_RULES.fb_caption_max + ' karakter (sekarang ' + cap.length + ').');
+    if (carousel && videos.length) errs.push('Facebook tidak menerima album berisi video. Pakai satu video saja, atau album foto saja.');
+    if (carousel && media.length > POST_RULES.fb_album_max) errs.push('Album Facebook maksimal ' + POST_RULES.fb_album_max + ' foto.');
+    media.forEach((m, i) => {
+      const n = name(m, i);
+      if (m.kind === 'image') {
+        const r = POST_RULES.fb_image;
+        if (!r.mimes.includes(m.mime)) errs.push(n + ': Facebook hanya menerima foto JPEG dari Wanychat.');
+        if (Number(m.size) > r.max_bytes) errs.push(n + ': foto Facebook maksimal ' + fmtMb(r.max_bytes) + '.');
+      } else {
+        const r = POST_RULES.fb_video;
+        if (!['video/mp4', 'video/quicktime'].includes(m.mime)) errs.push(n + ': Facebook hanya menerima video MP4/MOV.');
+        if (Number(m.size) > r.max_bytes) errs.push(n + ': video Facebook maksimal ' + fmtMb(r.max_bytes) + '.');
+        if (m.duration && (m.duration < r.min_sec - 0.05 || m.duration > r.max_sec + 0.5)) errs.push(n + ': durasi video Facebook harus ' + r.min_sec + ' detik sampai ' + fmtSec(r.max_sec) + ' (sekarang ' + fmtSec(m.duration) + ').');
       }
     });
   } else {
@@ -143,6 +184,40 @@ function igErrText(e) {
   if (sub === 2207026 || /video format|unsupported/i.test(msg)) return { error: 'Format video ditolak Instagram: ' + msg, retryable: false };
   if (sub === 2207003 || sub === 2207020 || /download|fetch|timeout/i.test(msg)) return { error: 'Instagram gagal mengunduh media: ' + msg, retryable: true };
   return { error: 'Instagram: ' + msg.slice(0, 300), retryable: Number(e && e.is_transient) === 1 || code === 1 || code === 2 };
+}
+
+// Galat Graph API Page Facebook (hasil fbCall) -> pesan user. Tanpa body = tidak ada jawaban (timeout / jaringan putus)
+const FB_NO_PERMISSION = 'Page belum memberi izin posting ke Wanychat (pages_manage_posts). Klik "Izinkan posting".';
+function fbErrText(r) {
+  const e = (r && r.body && r.body.error) || {};
+  const msg = String(e.error_user_msg || e.message || (r && r.error) || '');
+  const code = Number(e.code), sub = Number(e.error_subcode);
+  const is = (...list) => list.includes(code) || list.includes(sub);
+  if (!r || !r.body) return { error: 'Facebook tidak menjawab: ' + msg.slice(0, 200), retryable: true, network: true };
+  if (code === 190) return { error: 'Koneksi Page Facebook terputus. Hubungkan ulang Page ini.', retryable: false, auth: true };
+  if (code === 10 || code === 200 || code === 283 || /permission/i.test(msg)) return { error: FB_NO_PERMISSION, retryable: false, auth: true };
+  if (is(4, 17, 32, 613, 80001)) return { error: 'Facebook sedang membatasi permintaan. Coba lagi beberapa menit lagi.', retryable: true };
+  if (code === 506) return { error: 'Facebook menolak karena isinya sama persis dengan post terakhir di Page. Ubah caption lalu posting ulang.', retryable: false };
+  if (code === 368) return { error: 'Facebook sedang memblokir posting dari Page ini: ' + msg.slice(0, 250), retryable: false };
+  if (is(324)) return { error: 'Facebook gagal membaca foto. Coba lagi, atau unggah ulang fotonya.', retryable: true };
+  if (is(389)) return { error: 'Facebook gagal mengunduh video dari server media.', retryable: true };
+  if (is(351, 352, 382, 1363040, 1363127, 1363128, 1363129)) return { error: 'Video ditolak Facebook: ' + msg.slice(0, 300), retryable: false };
+  return { error: 'Facebook: ' + msg.slice(0, 300), retryable: e.is_transient === true || is(1, 2, 6000, 6001) };
+}
+// Izin posting satu Page: scope yang disimpan saat Page dihubungkan, atau (dbg = jawaban /debug_token) keadaan token yang sebenarnya
+const hasFbPublish = (a) => String(a.scope || '').split(/[,\s]+/).includes('pages_manage_posts');
+function fbPublishState(a, dbg) {
+  const d = dbg && dbg.ok && dbg.body && dbg.body.data;
+  const lost = { ok: false, reason: 'Koneksi Page Facebook terputus. Hubungkan ulang Page ini.' };
+  if (d && d.is_valid === false) return lost;
+  if (d && Array.isArray(d.scopes)) {
+    // granular_scopes: izin bisa diberikan hanya untuk sebagian Page (tanpa target_ids = semua Page)
+    const g = (d.granular_scopes || []).find(x => x && x.scope === 'pages_manage_posts');
+    const forPage = !g || !Array.isArray(g.target_ids) || !g.target_ids.length || g.target_ids.map(String).includes(String(a.page_id));
+    return d.scopes.includes('pages_manage_posts') && forPage ? { ok: true, reason: '' } : { ok: false, reason: FB_NO_PERMISSION };
+  }
+  if (a.token_error) return lost;
+  return hasFbPublish(a) ? { ok: true, reason: '' } : { ok: false, reason: FB_NO_PERMISSION };
 }
 
 // Status agregat satu posting dari target-targetnya

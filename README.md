@@ -109,23 +109,26 @@ One page (`#/inbox`) to read and answer the DMs of every connected Instagram acc
 - After every `build.py`, run `node n8n/dev/test_expr.mjs`: it parses every `{{ }}` expression in all built workflows and renders the four DeepSeek requests, and tests how the answer is read (`lib_ai.js`). n8n only reports a broken expression ("invalid syntax") when the node runs. In `build.py`, write `\\n` for a newline inside a JS string in `{{ }}`.
 
 ## Multi-platform posting (`#/posting`)
-One photo, video, or carousel goes to several Instagram and TikTok accounts of the same Wanychat account. Workflow `Wanychat · Posting` (WanyPosting00001):
+One photo, video, or carousel goes to several Instagram accounts, Facebook Pages, and TikTok accounts of the same Wanychat account. Workflow `Wanychat · Posting` (WanyPosting00001):
 - **API** `/post-api` → `/webhook/wany-post` (`code/post_route.js`, same session/group checks as the Admin API):
-  - `post.config`: destinations + publish permission (IG checked live via `content_publishing_limit`; TikTok via the stored `scope`) + per-account TikTok limits (`/business/video/settings/`).
+  - `post.config`: destinations + publish permission (IG checked live via `content_publishing_limit`; Facebook live via `/debug_token`, with the stored `scope` as fallback; TikTok via the stored `scope`) + per-account TikTok limits (`/business/video/settings/`).
   - `media.start`: media row + signed PUT URL (content-type and size are signed). Then the browser uploads.
   - `media.finish`: n8n reads the first bytes from the bucket and checks magic bytes, JPEG size, and MP4 duration/resolution/codec/fps. Server values override what the browser claimed; non-media files are deleted.
-  - `post.create`: per-platform format rules (`code/lib_post.js`), plan `posts`/month quota, TikTok 15 posts/24 h, IG quota from the API. One `wany_post_targets` row per destination account; `client_ref` makes double submits idempotent.
+  - `post.create`: per-platform format rules (`code/lib_post.js`), plan `posts`/month quota, TikTok 15 posts/24 h, Facebook 30 Reels/24 h per Page, IG quota from the API. One `wany_post_targets` row per destination account; `client_ref` makes double submits idempotent.
   - `post.list` / `post.get` / `post.cancel` (queued only) / `post.retry` (failed + retryable only, while media still exists).
 - **Browser** (`web/src/posting.ts`): images → JPEG (center-cropped to 4:5–1.91:1 when an IG account is selected, max 1080×1920). MP4/MOV "faststart" (moov moved in front, chunk offsets rewritten, no re-encode). The same format rules run live before upload.
-- **Worker** (schedule every 2 min, timeout 100 s, so runs never overlap; max 12 targets per run):
+- **Worker** (schedule every minute, timeout 58 s, so runs never overlap; max 12 targets per run):
   - Instagram: container (carousel children first) → `FINISHED` → `media_publish` → permalink. A container already `PUBLISHED` (interrupted run) is recovered, never published twice.
+  - Facebook Page: 1 photo → `/photos`; 2–10 photos → unpublished `/photos` + `/feed` with `attached_media` (photos only); video → a Reel through `/video_reels` when it is vertical 9:16, 3–90 s, at least 540 px wide and 24–60 fps, otherwise `/videos`. The post ID saved is `<page>_<post>`, the same ID the comment webhook sends, so automations match it. A lost response is looked up on the Page before anything is sent again.
   - TikTok: `/business/video/publish/` or `/business/photo/publish/` → `/business/publish/status/` until `PUBLISH_COMPLETE` + `post_ids`.
   - No automatic publish retries (avoids duplicate posts). Results are logged as `post_published` / `post_failed` events in the account's activity. Expired media (unused 6 h, or 3 days after the schedule) is deleted from the bucket.
 - **After publishing**, the status page (`#/posting?post=…`) opens the automation step: one form creates a rule per published account with `post_ids` = the new post ID (existing `rules.save`; the session is switched per account and restored afterwards).
-- **Permissions are opt-in**: `/webhook/wany-login?publish=1` adds `instagram_business_content_publish`; `/webhook/wany-tiktok-start?publish=1` adds `video.publish`. Normal connects are unchanged, so an unapproved scope never blocks regular sign-ins.
+- **Permissions are opt-in**: `/webhook/wany-login?publish=1` adds `instagram_business_content_publish`; `/webhook/wany-tiktok-start?publish=1` adds `video.publish`; `/webhook/wany-fb-start?publish=1` returns to `#/posting` and requires `pages_manage_posts`. With Facebook Login for Business (`fb_config_id`) the permissions come from the configuration at Meta, so `pages_manage_posts` must be ticked there. Pages connected before that need one more "Izinkan posting". The Page admin also needs the task to create content on that Page. Normal connects are unchanged, so an unapproved scope never blocks regular sign-ins.
 - **Settings** (superadmin → Teknis → Media posting): `s3_endpoint`, `s3_region` (`auto`), `s3_bucket`, `s3_access_key`, `s3_secret_key`, `media_public_base` (e.g. `https://media.remot.in`, also whitelisted in the CSP in `web/vercel.json`), `post_max_video_mb`. `extra_origins` = extra origins allowed to call the API (e.g. a Vercel preview).
+- **Deploy**: `TARGET=cloud python3 build.py` → `python3 deploy_cloud.py WanyPosting00001 WanyFacebook0001` → merge the web part.
 - **Tests**:
   - `node n8n/dev/test_posting.mjs`: 84 unit tests with fake IG/TikTok/S3 + real ffmpeg files.
+  - `node n8n/dev/test_posting_fb.mjs`: 49 unit tests for the Facebook Page part (fast, no ffmpeg).
   - `python3 n8n/dev/test_post_api.py`: 32 end-to-end tests against local n8n + `n8n/dev/s3mock.mjs`, a bucket mock that verifies SigV4.
 
 ## Folders

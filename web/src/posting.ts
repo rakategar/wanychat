@@ -1,9 +1,9 @@
-import { ApiError, BETA_HOLD_EVENT } from './api'
+import { ApiError, BETA_HOLD_EVENT, connectUrl } from './api'
 
 // Posting multi-platform: klien untuk workflow n8n "Wanychat · Posting" (/post-api), pengolahan media di browser
 // (foto -> JPEG, cek MP4, "faststart"), unggah langsung ke bucket R2, dan aturan format yang sama dengan n8n/code/lib_post.js.
 
-export type Platform = 'instagram' | 'tiktok'
+export type Platform = 'instagram' | 'tiktok' | 'facebook'
 export type TargetStatus = 'queued' | 'processing' | 'published' | 'failed' | 'canceled'
 export type PostStatus = 'scheduled' | 'processing' | 'published' | 'partial' | 'failed' | 'canceled'
 
@@ -36,6 +36,11 @@ export interface Rules {
   ig_carousel_video: { min_sec: number; max_sec: number }
   tt_video: { min_sec: number; max_sec: number; max_bytes: number; fps: [number, number]; min_side: number; max_side: number; codecs: string[] }
   tt_daily: number
+  fb_caption_max: number
+  fb_album_max: number
+  fb_image: { mimes: string[]; max_bytes: number }
+  fb_video: { min_sec: number; max_sec: number; max_bytes: number }
+  fb_reel: { min_sec: number; max_sec: number; min_width: number; ratio: number; fps: [number, number] }
 }
 
 export interface PostConfig {
@@ -85,7 +90,8 @@ export interface TtOptions {
 }
 
 // Izin posting diminta terpisah dari koneksi biasa (scope baru butuh review Meta/TikTok)
-export const publishAuthUrl = (t: Platform) => (t === 'tiktok' ? '/webhook/wany-tiktok-start' : '/webhook/wany-login') + '?publish=1'
+// Facebook lewat <FbConnect publish> (ada panduan sebelum dialog izin)
+export const publishAuthUrl = (t: Platform) => connectUrl(t) + '?publish=1'
 
 export async function postApi<T = Record<string, unknown>>(action: string, payload?: unknown): Promise<T> {
   let res: Response
@@ -319,6 +325,12 @@ export const captionStats = (s: string) => ({ chars: s.length, hashtags: countHa
 const fmtSec = (s: number) => (s >= 60 ? Math.floor(s / 60) + ' menit' + (s % 60 ? ' ' + Math.round(s % 60) + ' detik' : '') : Math.round(s) + ' detik')
 export const fmtMb = (b: number) => Math.round((b / 1048576) * 10) / 10 + ' MB'
 
+// Video tegak pendek terbit sebagai Reels Facebook, selain itu sebagai video biasa (sama dengan isFbReel di lib_post.js)
+export function isFbReel(m: CheckItem, r: Rules['fb_reel']) {
+  return m.kind === 'video' && m.width >= r.min_width && m.height > 0 && Math.abs(m.width / m.height - r.ratio) <= 0.01
+    && m.duration >= r.min_sec && m.duration <= r.max_sec && (!m.fps || (m.fps >= r.fps[0] - 0.1 && m.fps <= r.fps[1] + 0.1))
+}
+
 export function checkTarget(platform: Platform, media: CheckItem[], caption: string, opt: Partial<TtOptions>, limits: Destination['limits'] | undefined, R: Rules): string[] {
   const errs: string[] = []
   const carousel = media.length > 1
@@ -345,6 +357,16 @@ export function checkTarget(platform: Platform, media: CheckItem[], caption: str
         if (m.size > R.ig_video.max_bytes) errs.push(`${n}: maksimal ${fmtMb(R.ig_video.max_bytes)}.`)
         if (m.duration && (m.size * 8) / m.duration / 1e6 > R.ig_video.max_mbps * 1.05) errs.push(`${n}: bitrate maksimal ${R.ig_video.max_mbps} Mbps. Ekspor ulang dengan kualitas lebih rendah.`)
       }
+    })
+  } else if (platform === 'facebook') {
+    if (caption.length > R.fb_caption_max) errs.push(`Caption maksimal ${R.fb_caption_max} karakter (sekarang ${caption.length}).`)
+    if (carousel && videos.length) errs.push('Facebook tidak menerima album berisi video. Pakai satu video, atau album foto saja.')
+    if (carousel && media.length > R.fb_album_max) errs.push(`Album maksimal ${R.fb_album_max} foto.`)
+    media.forEach((m, i) => {
+      if (m.kind !== 'video') return
+      const n = name(m, i)
+      if (m.duration && (m.duration < R.fb_video.min_sec - 0.05 || m.duration > R.fb_video.max_sec + 0.5)) errs.push(`${n}: durasi harus ${R.fb_video.min_sec} detik–${fmtSec(R.fb_video.max_sec)} (sekarang ${fmtSec(m.duration)}).`)
+      if (m.size > R.fb_video.max_bytes) errs.push(`${n}: maksimal ${fmtMb(R.fb_video.max_bytes)}.`)
     })
   } else {
     const photo = videos.length === 0

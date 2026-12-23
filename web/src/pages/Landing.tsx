@@ -508,7 +508,7 @@ const getPlatforms = () => [
   { nm: 'Facebook', img: '/brand/facebook.png', p: L('Komentar di post Page jadi DM Messenger, balas DM ber-keyword, dan sembunyikan spam.', 'Page post comments to Messenger DMs, keyword DM replies, and spam hiding.'), k: L('Komentar · Messenger', 'Comments · Messenger') },
   { nm: 'TikTok', img: '/brand/tiktok.png', p: L('Balas komentar video otomatis dan sembunyikan komentar spam dari satu tempat.', 'Auto-reply to video comments and hide spam comments from one place.'), k: L('Komentar · Moderasi', 'Comments · Moderation') },
   { nm: 'WhatsApp', img: '/brand/whatsapp.png', p: L('Chat pelanggan dibalas otomatis, AI mencatat pesanan dan mengirim QRIS.', 'Customer chats answered automatically; AI takes orders and sends QRIS.'), k: L('Chat · Pesanan · Bisnis', 'Chat · Orders · Business') },
-  { nm: 'Posting', icon: true, p: L('Unggah satu konten ke banyak akun Instagram dan TikTok, langsung atau terjadwal.', 'Publish one piece of content to many Instagram and TikTok accounts, now or scheduled.'), k: L('Multi-akun · Jadwal', 'Multi-account · Schedule') },
+  { nm: 'Posting', icon: true, p: L('Unggah satu konten ke banyak akun Instagram, TikTok, dan Page Facebook, langsung atau terjadwal.', 'Publish one piece of content to many Instagram, TikTok, and Facebook Page accounts, now or scheduled.'), k: L('Multi-akun · Jadwal', 'Multi-account · Schedule') },
 ]
 
 const PlatformCards = memo(function PlatformCards() {

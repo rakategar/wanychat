@@ -2,6 +2,8 @@
 // Facebook Page + Messenger lewat Graph API (app Meta yang sama dengan Instagram). Butuh objek `settings`.
 // Page token yang diturunkan dari long-lived user token tidak kedaluwarsa (kecuali izin dicabut / password diganti).
 const FB_SCOPES = 'pages_show_list,pages_manage_metadata,pages_read_engagement,pages_read_user_content,pages_manage_engagement,pages_messaging,business_management';
+// Izin membuat post di Page; hanya diminta lewat tombol "Izinkan posting" (login biasa) atau lewat konfigurasi Login for Business
+const FB_PUBLISH_SCOPE = 'pages_manage_posts';
 // Webhook Page: komentar (feed) + pesan & tombol Messenger + link m.me (referral) + pesan keluar Page (echo, untuk jeda saat admin membalas)
 const FB_SUB_FIELDS = 'feed,messages,messaging_postbacks,messaging_referrals,message_echoes';
 const fbVersion = () => settings.fb_graph_version || settings.graph_version || 'v23.0';
