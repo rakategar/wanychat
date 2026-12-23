@@ -60,6 +60,8 @@ function fixture({ rules = [rule(1)], accounts = [ttAcc()], ig = [], billing = [
   }
 }
 
+// Jawaban DeepSeek seperti dari node HTTP Request
+const llm = (content, finish_reason = 'stop') => ({ choices: [{ index: 0, finish_reason, message: { role: 'assistant', content } }] })
 let pass = 0, failN = 0
 const check = (name, cond, info) => { if (cond) pass++; else failN++; console.log((cond ? '  OK   ' : '  GAGAL') + ' ' + name + (cond ? '' : '  -> ' + JSON.stringify(info).slice(0, 500))) }
 const kinds = (out, k) => out.filter((x) => x.kind === k)
@@ -201,9 +203,9 @@ api = fakeTikTok()
 let tokenSeen = ''
 const http2 = async (o) => { tokenSeen = o.headers['Access-Token']; return api.http(o) }
 let sent = await run('tt_ai_send.js', { 'Baca Settings': settings, 'Baca Akun TikTok': [ttAcc()], 'Proses TikTok': [tokenItem], 'Rute TikTok': aiItems }, http2, {},
-  [{ text: '"Ada kak, ukuran XL ready! Cek keranjang kuning ya ' + 'x'.repeat(200) + '"' }])
+  [llm('"Ada kak, ukuran XL ready! Cek keranjang kuning ya ' + 'x'.repeat(200) + '"')])
 check('balasan AI dipotong <= 150 karakter & memakai token hasil refresh', api.replies[0].text.length <= 150 && tokenSeen === 'segar' && sent[0].type === 'tt_ai_reply' && sent[0].status === 'ok', { sent, r: api.replies })
-sent = await run('tt_ai_send.js', { 'Baca Settings': settings, 'Baca Akun TikTok': [ttAcc()], 'Proses TikTok': [], 'Rute TikTok': aiItems }, api.http, {}, [{ text: 'SKIP' }])
+sent = await run('tt_ai_send.js', { 'Baca Settings': settings, 'Baca Akun TikTok': [ttAcc()], 'Proses TikTok': [], 'Rute TikTok': aiItems }, api.http, {}, [llm('SKIP')])
 check('AI menjawab SKIP -> tidak dibalas', sent[0].status === 'skipped' && api.replies.length === 1, sent)
 
 console.log('Akun & token')

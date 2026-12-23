@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Periksa semua ekspresi {{ ... }} di workflow hasil build.py: harus bisa diurai sebagai JavaScript. Ekspresi yang rusak baru
-// ketahuan saat node-nya jalan di n8n ("invalid syntax"), jadi diperiksa di sini. Prompt AI juga dirender dengan data contoh.
+// ketahuan saat node-nya jalan di n8n ("invalid syntax"), jadi diperiksa di sini. Permintaan ke DeepSeek juga dirender dengan data
+// contoh, dan pembaca jawabannya (lib_ai.js) diuji: jawaban yang terpotong batas token tidak boleh terkirim setengah kalimat.
 //   TARGET=local python3 n8n/build.py && node n8n/dev/test_expr.mjs [folder dist]
 import fs from 'node:fs'
 import path from 'node:path'
@@ -22,7 +23,7 @@ for (const f of files) {
   const bad = []
   let n = 0
   for (const node of (Array.isArray(raw) ? raw[0] : raw).nodes) {
-    if (node.type.endsWith('.chainLlm')) ai.push({ f, name: node.name, text: node.parameters.text })
+    if (/deepseek/i.test(node.parameters.url || '') || /langchain/.test(node.type)) ai.push({ f, name: node.name, p: node.parameters, node })
     const walk = (v, at) => {
       if (v && typeof v === 'object') { for (const k of Object.keys(v)) walk(v[k], at + '.' + k); return }
       if (typeof v !== 'string' || !v.startsWith('=')) return
@@ -37,17 +38,29 @@ for (const f of files) {
   check(f + ': ' + n + ' ekspresi bisa diurai', !bad.length, bad)
 }
 
-// Setiap node AI: prompt utuh, dengan dan tanpa aturan pesanan, termasuk teks pelanggan berisi kutip dan baris baru
+// Setiap node AI: badan permintaan JSON yang sah, tanpa mode berpikir, prompt utuh (juga bila teks pelanggan berisi kutip & baris baru)
 check('node AI: komentar IG/FB, DM IG/Messenger, WhatsApp, TikTok', ai.length === 4, ai.map((a) => a.name))
 for (const a of ai) for (const order of ['', 'ATURAN PESANAN\nTulis penanda.']) {
-  const evil = 'halo "kak"\nada `ukuran` {L}?'
-  let out = '', err = ''
+  const evil = 'halo "kak"\nada `ukuran` {L} \\ ?'
+  let b = {}, err = ''
   try {
-    out = render(a.text, { persona: 'GAYA', ai_context: 'KONTEKS {nama}', history_text: 'Pelanggan: hai', username: 'budi', text: evil, comment_text: evil, platform: 'instagram', ai_reply_all: false, order_rules: order })
+    b = JSON.parse(render(a.p.jsonBody, { persona: 'GAYA', ai_context: 'KONTEKS {nama}', history_text: 'Pelanggan: hai', username: 'budi', text: evil, comment_text: evil, platform: 'instagram', ai_reply_all: false, order_rules: order }))
   } catch (e) { err = e.message }
+  const out = String(b.messages?.[0]?.content || '')
   check(a.f.replace('.json', '') + ' / ' + a.name + (order ? ' + pesanan' : ''),
-    !err && out.startsWith('GAYA\n') && out.includes(evil) && out.includes('SKIP') && !out.includes('{{') && (!order || !/DM|WA/.test(a.name) || out.endsWith('\n\n' + order)), err || out)
+    !err && b.model === 'deepseek-flash' && b.thinking?.type === 'disabled' && b.max_tokens >= 300 && a.node.onError === 'continueRegularOutput' && a.p.nodeCredentialType === 'deepSeekApi'
+    && out.startsWith('GAYA\n') && out.includes(evil) && out.includes('SKIP') && !/\{\{|undefined|null/.test(out) && (!order || !/DM|WA/.test(a.name) || out.endsWith('\n\n' + order)), err || b)
 }
+
+// Pembaca jawaban
+const CODE = path.join(path.dirname(new URL(import.meta.url).pathname), '..', 'code')
+const aiAnswer = new Function(fs.readFileSync(path.join(CODE, 'lib_ai.js'), 'utf8') + '\nreturn aiAnswer')()
+const ans = (content, finish_reason = 'stop') => aiAnswer({ choices: [{ finish_reason, message: { content } }] })
+check('jawaban utuh', ans(' Halo kak, harganya Rp 49.000 ').text === 'Halo kak, harganya Rp 49.000')
+check('terpotong tanpa kalimat utuh: galat, tidak dikirim', ans('Caranya daftar di situs Wanychat pakai email atau', 'length').error === 'jawaban terpotong batas panjang' && !ans('Paket Kreator Rp 49.000 dan', 'length').text)
+check('terpotong: berhenti di akhir kalimat terakhir', ans('Harganya Rp 49.000 per bulan. Caranya daftar di', 'length').text === 'Harganya Rp 49.000 per bulan.')
+check('terpotong di tengah penanda pesanan: penanda dibuang', ans('Siap kak, dicatat ya.\n[[ORDER KP-01=', 'length').text === 'Siap kak, dicatat ya.' && ans('Siap.\n[[ORDER KP-01=2]]', 'length').text === 'Siap.\n[[ORDER KP-01=2]]')
+check('jawaban kosong / galat API dilaporkan', ans('').error === 'DeepSeek mengirim jawaban kosong' && !!aiAnswer({}).error && aiAnswer({ error: { message: 'Insufficient Balance' } }).error === 'Insufficient Balance' && aiAnswer({ error: 'x' }).error === 'x')
 
 console.log(failN ? `\n${failN} GAGAL, ${pass} lulus` : `\nSemua ${pass} pemeriksaan lulus`)
 process.exit(failN ? 1 : 0)

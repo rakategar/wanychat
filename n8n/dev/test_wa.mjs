@@ -42,6 +42,8 @@ function fakeGraph(routes = {}) {
   return api
 }
 
+// Jawaban DeepSeek seperti dari node HTTP Request
+const llm = (content, finish_reason = 'stop') => ({ choices: [{ index: 0, finish_reason, message: { role: 'assistant', content } }] })
 let pass = 0, failN = 0
 const check = (name, cond, info) => { if (cond) pass++; else failN++; console.log((cond ? '  OK   ' : '  GAGAL') + ' ' + name + (cond ? '' : '  -> ' + JSON.stringify(info).slice(0, 600))) }
 const logs = (out, t) => out.filter((x) => x.kind === 'log' && x.type === t)
@@ -169,16 +171,16 @@ console.log('WhatsApp: kirim jawaban AI')
 api = fakeGraph()
 const aiItem = { kind: 'ai', platform: 'whatsapp', account_id: PN, ig_user_id: '6281234567890', username: 'Budi', mid: 'wamid.10', rule_id: '9', rule_name: 'R9',
   watermark: 'via Wanychat', qris: JSON.stringify([{ url: 'https://media.wanychat.test/u/qris.jpg', caption: 'QRIS Toko' }, { url: 'http://evil/x.jpg', caption: 'x' }]) }
-out = await run('wa_ai_send.js', { 'Baca Settings': settings, 'Baca WhatsApp': [wa()], 'Rute WhatsApp': [aiItem] }, api.http, { input: [{ text: '"Ready kak, stok 3."' }] })
+out = await run('wa_ai_send.js', { 'Baca Settings': settings, 'Baca WhatsApp': [wa()], 'Rute WhatsApp': [aiItem] }, api.http, { input: [llm('"Ready kak, stok 3."')] })
 s = api.sends()
 check('jawaban AI terkirim + watermark, tanpa tanda kutip', s[0] && s[0].body.text.body === 'Ready kak, stok 3.\n\nvia Wanychat' && s[0].body.to === '6281234567890', s)
 check('QRIS https dikirim sebagai gambar link, http ditolak', s.length === 2 && s[1].body.type === 'image' && s[1].body.image.link.startsWith('https://media'), s)
 check('log dm_out untuk teks + gambar', logs(out, 'dm_out').length === 2, out)
 api = fakeGraph()
-out = await run('wa_ai_send.js', { 'Baca Settings': settings, 'Baca WhatsApp': [wa()], 'Rute WhatsApp': [aiItem] }, api.http, { input: [{ text: 'SKIP' }] })
+out = await run('wa_ai_send.js', { 'Baca Settings': settings, 'Baca WhatsApp': [wa()], 'Rute WhatsApp': [aiItem] }, api.http, { input: [llm('SKIP')] })
 check('SKIP -> tidak dikirim, log ai_dm skipped', api.calls.length === 0 && logs(out, 'ai_dm')[0].status === 'skipped', out)
 api = fakeGraph({ 'POST /\\d+/messages': { statusCode: 400, body: { error: { message: 'Re-engagement message', code: 131047 } } } })
-out = await run('wa_ai_send.js', { 'Baca Settings': settings, 'Baca WhatsApp': [wa()], 'Rute WhatsApp': [aiItem] }, api.http, { input: [{ text: 'Halo' }] })
+out = await run('wa_ai_send.js', { 'Baca Settings': settings, 'Baca WhatsApp': [wa()], 'Rute WhatsApp': [aiItem] }, api.http, { input: [llm('Halo')] })
 check('gagal kirim -> log error, QRIS tidak dikirim', api.calls.length === 1 && logs(out, 'dm_out')[0].status === 'error', out)
 
 console.log('Admin API: tautkan & kelola nomor WhatsApp')
@@ -301,7 +303,7 @@ out = await run('wa_process.js', fixture({ body: waBody([textMsg('wamid.o6', 'ha
 check('tanda tangan app Wanychat tetap diterima untuk nomor mode app sendiri', api.sends().length === 1, api.calls)
 
 api = fakeGraph()
-out = await run('wa_ai_send.js', { 'Baca Settings': settings, 'Baca WhatsApp': [wa(PN, { app_secret: OWN })], 'Rute WhatsApp': [aiItem] }, api.http, { input: [{ text: 'Ready kak' }] })
+out = await run('wa_ai_send.js', { 'Baca Settings': settings, 'Baca WhatsApp': [wa(PN, { app_secret: OWN })], 'Rute WhatsApp': [aiItem] }, api.http, { input: [llm('Ready kak')] })
 check('kirim AI nomor app sendiri memakai proof app penjual', api.sends().length >= 1 && api.sends().every((c) => c.qs.appsecret_proof === proofOf('EAAtok1', OWN)), api.calls)
 
 console.log('Verifikasi webhook (GET hub.challenge)')
