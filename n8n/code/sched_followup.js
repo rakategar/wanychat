@@ -37,9 +37,21 @@ const now = Date.now();
 const DAY = 24 * 3600 * 1000;
 const out = [];
 
-for (const item of $('Baca Follow Up Pending').all()) {
-  const f = item.json;
-  if (!f.id || f.status !== 'pending') continue;
+// Satu kontak bisa memicu automasi yang sama berkali-kali: hanya jadwal terbarunya yang dikirim, bukan satu follow-up per pesan
+const pending = $('Baca Follow Up Pending').all().map(i => i.json).filter(f => f && f.id && f.status === 'pending');
+const dueMs = (f) => new Date(f.due_at).getTime() || 0;
+const fuKey = (f) => [f.account_id, f.ig_user_id, f.rule_id].join(':');
+const newest = {};
+for (const f of pending) {
+  const n = newest[fuKey(f)];
+  if (!n || dueMs(f) > dueMs(n) || (dueMs(f) === dueMs(n) && Number(f.id) > Number(n.id))) newest[fuKey(f)] = f;
+}
+
+for (const f of pending) {
+  if (newest[fuKey(f)] !== f) {
+    out.push({ json: { kind: 'update', id: f.id, status: 'expired', sent_at: null, error: 'digabung dengan follow-up yang lebih baru' } });
+    continue;
+  }
   const due = new Date(f.due_at).getTime();
   if (!(due <= now)) continue;
 

@@ -5,6 +5,7 @@
 //#include lib_plans.js
 //#include lib_catalog.js
 //#include lib_priority.js
+//#include lib_loop.js
 const crypto = require('crypto');
 const helpers = this.helpers;
 const body = $('Webhook IG Event').first().json.body || {};
@@ -502,6 +503,8 @@ for (const entry of body.entry || []) {
     if (!reply && !rule && !sys && !payload && !refCode && text.trim()) {
       const aiRule = rules.find(r => r.channel === 'dm' && isTrue(r.ai_fallback));
       if (aiRule && account.ai_enabled !== false && account.ai_enabled !== 'false' && settings.gemini_enabled !== 'false') {
+        const loop = loopStop(dmHist[accId + ':' + uid]);
+        if (loop) { log({ type: 'paused', status: 'skipped', rule: aiRule, uid, username, ref: mid, text: loopText(loop) }); continue; }
         // Kuota AI paket dulu, lalu kredit top-up (sama seperti balasan komentar)
         if (g.ai < Number(plan.ai || 0)) { u.ai++; g.ai++; }
         else if (creditBalance(g) > 0) { g.used++; g.changed = true; }
@@ -530,9 +533,11 @@ for (const entry of body.entry || []) {
     }
     if (!reply) continue;
     const logRule = rule || { id: '', name: label };
+    const body = wm(fill(reply, username));
+    const loop = payload || refCode ? '' : loopStop(dmHist[accId + ':' + uid], body);
+    if (loop) { log({ type: 'paused', status: 'skipped', rule: logRule, uid, username, ref: mid, text: loopText(loop) }); continue; }
     if (!dmLeft()) { quotaLog({ what: 'DM', limit: plan.dm, rule: logRule, uid, username, ref: mid }); continue; }
 
-    const body = wm(fill(reply, username));
     const r = quick ? Object.assign(await api.send({ id: uid }, { text: body, quick_replies: quick }), { text: body })
       : await sendContent({ id: uid }, body, linkRule);
     if (r.ok) countDm();

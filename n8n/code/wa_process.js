@@ -4,6 +4,7 @@
 // account_id = phone_number_id. Kontak (jendela layanan 24 jam) di wany_contacts: account_id = phone_number_id, ig_user_id = wa_id (atau BSUID).
 //#include lib_plans.js
 //#include lib_catalog.js
+//#include lib_loop.js
 const crypto = require('crypto');
 const helpers = this.helpers;
 const settings = {};
@@ -216,11 +217,13 @@ for (const entry of body.entry || []) {
         if (rule) { reply = rule.dm_message; if (rule.dm_button_title && rule.dm_content) button = { id: 'RULE:' + rule.id, title: String(rule.dm_button_title).slice(0, 20) }; }
       }
       if (reply) {
+        const msg = wm(fill(reply, username)).slice(0, button ? 1024 : 4096);
+        const loop = payload ? '' : loopStop(hist[pnid + ':' + uid], msg);
+        if (loop) { log({ type: 'paused', status: 'skipped', rule, uid, username, ref: mid, text: loopText(loop) }); continue; }
         if (!(g.dm < Number(plan.dm || 0))) {
           log({ type: 'quota', status: 'skipped', rule, uid, username, ref: mid, text: 'Kuota DM paket ' + plan.name + ' bulan ini habis (' + plan.dm + '). Upgrade di menu Langganan.' });
           continue;
         }
-        const msg = wm(fill(reply, username)).slice(0, button ? 1024 : 4096);
         const r = await send(button
           ? { ...waTo(uid), type: 'interactive', interactive: { type: 'button', body: { text: msg }, action: { buttons: [{ type: 'reply', reply: button }] } } }
           : { ...waTo(uid), type: 'text', text: { body: msg, preview_url: true } });
@@ -233,6 +236,8 @@ for (const entry of body.entry || []) {
       // Tidak cocok automasi: balasan AI dari konteks automasi AI + katalog + riwayat chat
       const aiRule = rules.find(r => isTrue(r.ai_fallback));
       if (!aiRule || account.ai_enabled === false || account.ai_enabled === 'false' || settings.gemini_enabled === 'false') continue;
+      const loop = loopStop(hist[pnid + ':' + uid]);
+      if (loop) { log({ type: 'paused', status: 'skipped', rule: aiRule, uid, username, ref: mid, text: loopText(loop) }); continue; }
       if (g.ai < Number(plan.ai || 0)) { u.ai++; g.ai++; }
       else if (creditBalance(g) > 0) { g.used++; g.changed = true; }
       else {

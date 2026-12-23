@@ -142,6 +142,31 @@ out = await run('sched_followup.js', fu(null), graph().http)
 check('follow-up dicatat', kind(out, 'msg')[0]?.rule_name === 'Follow-up', out)
 g = graph(); out = await run('sched_followup.js', fu(new Date(Date.now() + 6e5).toISOString()), g.http)
 check('follow-up Instagram ditahan saat admin membalas', !g.sent().length && !out.length, out)
+const many = fu(null)
+const fuRow = (id, min, extra = {}) => ({ id, status: 'pending', account_id: IG, ig_user_id: UID, rule_id: '1', due_at: ago(min), message: 'Masih minat?', ...extra })
+many['Baca Follow Up Pending'] = [fuRow(1, 25), fuRow(2, 24), fuRow(3, 22), fuRow(4, 22), fuRow(5, 25, { ig_user_id: '88' }), fuRow(6, 25, { rule_id: '2' })]
+many['Baca Kontak'].push({ account_id: IG, ig_user_id: '88', last_user_msg_at: ago(30) })
+g = graph(); out = await run('sched_followup.js', many, g.http)
+const fuSt = Object.fromEntries(kind(out, 'update').map((x) => [x.id, x.status]))
+check('follow-up kembar: hanya jadwal terbaru per kontak dan automasi yang dikirim', g.sent().length === 3 && JSON.stringify(fuSt) === JSON.stringify({ 1: 'expired', 2: 'expired', 3: 'expired', 4: 'sent', 5: 'sent', 6: 'sent' }), { fuSt, n: g.sent().length })
+many['Baca Follow Up Pending'] = [fuRow(1, 5), fuRow(2, -20)]
+g = graph(); out = await run('sched_followup.js', many, g.http)
+check('kontak memicu automasi lagi: jadwal lama diganti yang baru', !g.sent().length && kind(out, 'update').length === 1 && out[0].id === 1 && out[0].status === 'expired', out)
+
+console.log('Engine: rem percakapan berulang')
+const said = (n, text, sec) => Array.from({ length: n }, (_, i) => ({ id: 50 + i, account_id: IG, ig_user_id: UID, username: 'nadia.r', type: 'dm_out', status: 'ok', text, createdAt: new Date(Date.now() - (i + 1) * sec * 1000).toISOString() }))
+g = graph(); out = await run('engine_process.js', engine({ messaging: [dm({ mid: 'l0', text: 'harga?' })] }), g.http)
+const autoText = out.find((x) => x.type === 'dm_out').text
+g = graph(); out = await run('engine_process.js', engine({ messaging: [dm({ mid: 'l1', text: 'harga?' })], history: said(3, autoText, 6), rules: [dmRule({ followup_enabled: true, followup_message: 'Jadi kak?' })] }), g.http)
+check('pesan sama 3 kali: berhenti, tidak menjadwalkan follow-up, pesan masuk tetap dicatat', !g.sent().length && !kind(out, 'followup').length && out.some((x) => x.type === 'paused' && /bot/.test(x.text)) && kind(out, 'msg').length === 1, out)
+g = graph(); out = await run('engine_process.js', engine({ messaging: [dm({ mid: 'l2', text: 'harga?' })], history: said(2, autoText, 6) }), g.http)
+check('baru 2 kali: tetap dibalas', g.sent().length === 1, out)
+const aiDm = dmRule({ keywords: 'zzz', ai_fallback: true, ai_context: 'Toko' })
+out = await run('engine_process.js', engine({ messaging: [dm({ mid: 'l3', text: 'ada apa kak' })], history: said(15, 'Halo kak', 10), rules: [aiDm] }), graph().http)
+check('AI DM: 15 balasan dalam 5 menit -> berhenti', !kind(out, 'ai_dm').length && out.some((x) => x.type === 'paused'), out)
+out = await run('engine_process.js', engine({ messaging: [dm({ mid: 'l4', text: 'ada apa kak' })], history: said(10, 'Halo kak', 10), rules: [aiDm] }), graph().http)
+check('AI DM: 10 balasan masih dijawab', kind(out, 'ai_dm').length === 1, out)
+
 const med = { mid: 'm1', owner_id: GID, media: JSON.stringify([{ t: 'image', u: U, n: '' }, { t: 'story', u: U, n: '' }]) }
 // Rantai seperti di workflow: daftar lampiran -> unduh -> cek -> unggah -> catat
 async function copyMedia(list, { type = 'image/jpeg', size = 9, get = 200, put = 200 } = {}, settings = S3) {
