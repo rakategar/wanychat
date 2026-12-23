@@ -54,7 +54,8 @@
       "WanyTikTokAuto01": "BogXCStl1JM4J0JN",
       "WanyPosting00001": "LNn6n0bmw1PwW54b",
       "WanyFacebook0001": "7jvBw2sHFgBtxYyj",
-      "WanyWhatsApp0001": "ieothVstDgZbokJm"
+      "WanyWhatsApp0001": "ieothVstDgZbokJm",
+      "WanyInbox0000001": "OX4hujYQ3jAc0Pta"
     },
     "tables": {
       "settings": "YMGfBdIgw7eOTcUb",
@@ -83,7 +84,9 @@
       "products": "u23XItmJrzCQVu4a",
       "pay_methods": "qIJUgElUbzj0hi6a",
       "orders": "PaQ9Zkz6vSdlm4aR",
-      "beta": "r2aoPRSNJFvDHqh3"
+      "beta": "r2aoPRSNJFvDHqh3",
+      "conversations": "AD3Mi59avk8T1Kyl",
+      "messages": "NzKIWntBlKDicp1k"
     },
     "smtp": {
       "id": "toHrI2BzMojBewnm",
