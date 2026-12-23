@@ -186,12 +186,12 @@ check('gagal kirim -> log error, QRIS tidak dikirim', api.calls.length === 1 && 
 console.log('Admin API: tautkan & kelola nomor WhatsApp')
 const USER = { id: 1, uid: GID, group_id: GID, email: 'toko@test.id' }
 const SESSION = { token: 'h', user_id: GID, expires_at: future, wa_phone_id: '' }
-function apiFixture({ action, payload = {}, accounts = [], found = [], rules = [], billing = bisnis, session = SESSION, extraSettings = [] }) {
+function apiFixture({ action, payload = {}, accounts = [], found = [], owners = [], rules = [], billing = bisnis, session = SESSION, extraSettings = [] }) {
   return {
     'Webhook API': { body: { action, payload }, headers: { origin: 'https://wanychat.test' } },
     'Baca Settings': settings.concat([{ key: 'public_url', value: 'https://wanychat.test' }, { key: 'fb_app_id', value: '4227' }], extraSettings),
     'Cari Sesi': session, 'Baca User': USER, 'Baca Akun Grup': [], 'Baca TikTok Grup': [], 'Baca Halaman FB Grup': [], 'Baca WhatsApp Grup': accounts,
-    'Cari WhatsApp': found, 'Baca Billing Akun': billing, 'Baca Usage Akun': [], 'Baca Kredit': [], 'Baca Trial Grup': [], 'Baca Produk': [],
+    'Cari WhatsApp': found, 'Pemilik WhatsApp': owners, 'Baca Billing Akun': billing, 'Baca Usage Akun': [], 'Baca Kredit': [], 'Baca Trial Grup': [], 'Baca Produk': [],
     'Baca Metode Bayar': [], 'Baca Media Grup': [], 'Baca Rules Akun': rules,
   }
 }
@@ -211,8 +211,34 @@ out = await run('api_route.js', apiFixture({ action: 'wa.connect', payload: { ph
 check('wa.connect: nomor bukan milik WABA ditolak', out[0].route === 'direct' && out[0].response.ok === false && api.find('POST', /subscribed_apps/).length === 0, out)
 api = fakeGraph(connectRoutes)
 out = await run('api_route.js', apiFixture({ action: 'wa.connect', payload: { phone_number_id: PN, waba_id: '2000000000001', access_token: TOKEN },
-  found: [wa(PN, { owner_id: 'u_lain' })] }), api.http)
-check('wa.connect: nomor milik grup lain ditolak', out[0].response.ok === false && /akun Wanychat lain/.test(out[0].response.error) && api.calls.length === 0, out)
+  found: [wa(PN, { owner_id: 'u_lain' })], owners: [{ uid: 'u_lain', email: 'appreview@test.id' }] }), api.http)
+check('wa.connect: nomor milik grup lain ditolak, email pemilik disamarkan', out[0].response.ok === false && /akun Wanychat lain \(ap\*\*\*@test\.id\)/.test(out[0].response.error)
+  && api.find('POST', /./).length === 0, out)
+api = fakeGraph(Object.assign({}, connectRoutes, { ['GET /' + PN]: (o) => (o.headers.Authorization === 'Bearer ' + TOKEN ? connectRoutes['GET /' + PN]
+  : { statusCode: 401, body: { error: { message: 'Error validating access token', code: 190 } } }) }))
+out = await run('api_route.js', apiFixture({ action: 'wa.connect', payload: { phone_number_id: PN, waba_id: '2000000000001', access_token: TOKEN },
+  found: [wa(PN, { owner_id: 'u_lain', ai_persona: 'rahasia pemilik lama' })] }), api.http)
+check('wa.connect: token pemilik lama mati -> boleh diambil alih, setelan lama tidak terbawa', out[0].route === 'wa_takeover' && out[0].wa.owner_id === GID
+  && out[0].wa.access_token === TOKEN && out[0].wa.ai_persona === '', out)
+api = fakeGraph({ ['GET /' + PN]: { statusCode: 401, body: { error: { message: 'Error validating access token', code: 190 } } } })
+out = await run('api_route.js', apiFixture({ action: 'wa.connect', payload: { phone_number_id: PN, waba_id: '2000000000001', access_token: TOKEN },
+  found: [wa(PN, { owner_id: 'u_lain' })], owners: [{ uid: 'u_lain', email: 'appreview@test.id' }] }), api.http)
+check('wa.connect: tanpa token yang sah, email pemilik lain tidak bocor', out[0].response.ok === false && !/test\.id/.test(out[0].response.error), out)
+const pending = (extra = {}) => Object.assign({}, connectRoutes, { ['GET /' + PN]: { statusCode: 200, body: { id: PN, display_phone_number: '+62 811-0000-0001', status: 'PENDING', ...extra } } })
+api = fakeGraph(pending())
+out = await run('api_route.js', apiFixture({ action: 'wa.connect', payload: { phone_number_id: PN, waba_id: '2000000000001', access_token: TOKEN, pin: '112233' } }), api.http)
+check('wa.connect: nomor PENDING langsung didaftarkan ke Cloud API dengan PIN penjual', (api.find('POST', /\/register$/)[0] || { body: {} }).body.pin === '112233'
+  && out[0].wa.pin === '112233' && out[0].response.warning === '' && !JSON.stringify(out[0].response).includes('112233'), out)
+api = fakeGraph(Object.assign(pending(), { ['POST /' + PN + '/register']: { statusCode: 400, body: { error: { message: '(#100) Invalid parameter', code: 100, error_data: { details: 'WABA tidak terverifikasi' } } } } }))
+out = await run('api_route.js', apiFixture({ action: 'wa.connect', payload: { phone_number_id: PN, waba_id: '2000000000001', access_token: TOKEN } }), api.http)
+check('wa.connect: pendaftaran ditolak -> tetap tersimpan + alasan jelas', out[0].route === 'wa_update' && /belum menyetujui akun WhatsApp Business/.test(out[0].response.warning), out[0].response)
+for (const [nama, extra] of [['CONNECTED', { status: 'CONNECTED' }], ['coexistence', { is_on_biz_app: true, platform_type: 'CLOUD_API' }]]) {
+  api = fakeGraph(pending(extra))
+  out = await run('api_route.js', apiFixture({ action: 'wa.connect', payload: { phone_number_id: PN, waba_id: '2000000000001', access_token: TOKEN } }), api.http)
+  check('wa.connect: nomor ' + nama + ' tidak didaftarkan ulang', out[0].route === 'wa_update' && api.find('POST', /\/register$/).length === 0, api.calls)
+}
+out = await run('api_route.js', apiFixture({ action: 'wa.connect', payload: { phone_number_id: PN, waba_id: '2000000000001', access_token: TOKEN, pin: '12' } }), fakeGraph().http)
+check('wa.connect: PIN bukan 6 angka ditolak', out[0].response.ok === false && /6 angka/.test(out[0].response.error), out)
 out = await run('api_route.js', apiFixture({ action: 'wa.connect', payload: { phone_number_id: PN2, waba_id: '2000000000001', access_token: TOKEN },
   accounts: [wa()], billing: [] }), fakeGraph().http)
 check('wa.connect: paket Gratis tidak bisa WhatsApp (khusus Bisnis)', out[0].response.ok === false && /paket Bisnis/.test(out[0].response.error), out)
@@ -252,6 +278,15 @@ check('events.list WA: dibatasi ke phone_number_id', out[0].route === 'events_li
 api = fakeGraph({ ['GET /' + PN]: { statusCode: 401, body: { error: { message: 'Error validating access token', code: 190 } } } })
 out = await run('api_route.js', apiFixture({ action: 'wa.status', accounts: [wa()] }), api.http)
 check('wa.status: token mati dicatat (token_error)', out[0].route === 'wa_update' && /tidak berlaku/.test(out[0].wa.token_error) && out[0].response.connected === true, out)
+api = fakeGraph({ ['GET /' + PN]: { statusCode: 200, body: { id: PN, status: 'PENDING', platform_type: 'NOT_APPLICABLE', health_status: { can_send_message: 'BLOCKED', entities: [
+  { entity_type: 'PHONE_NUMBER', can_send_message: 'BLOCKED', errors: [{ error_code: 141000, error_description: 'x' }, { error_code: 138024, error_description: 'SIP' }] },
+  { entity_type: 'BUSINESS', can_send_message: 'LIMITED', errors: [{ error_code: 141010, error_description: 'x' }] }, { entity_type: 'APP', can_send_message: 'AVAILABLE' }] } } } })
+out = await run('api_route.js', apiFixture({ action: 'wa.status', accounts: [wa()] }), api.http)
+check('wa.status: belum terdaftar + hambatan dari Meta dijelaskan', out[0].response.registered === false && out[0].response.health.map((h) => h.code).join() === '141000,141010', out[0].response)
+api = fakeGraph({ ['GET /' + PN]: (o) => (/health_status/.test(o.qs.fields) ? { statusCode: 400, body: { error: { message: '(#100) Tried accessing nonexisting field', code: 100 } } }
+  : { statusCode: 200, body: { id: PN, status: 'CONNECTED' } }) })
+out = await run('api_route.js', apiFixture({ action: 'wa.status', accounts: [wa()] }), api.http)
+check('wa.status: field tambahan tidak didukung -> tetap terbaca', out[0].response.registered === true && out[0].response.error === '', out[0].response)
 
 
 console.log('Mode app Meta milik penjual (App Secret per nomor)')
@@ -382,6 +417,52 @@ check('signup: nomor milik grup lain ditolak', out[0].response.ok === false && /
 api = fakeGraph()
 out = await run('api_route.js', apiFixture({ action: 'wa.register', accounts: [wa(PN, { pin: '135790' })] }), api.http)
 check('wa.register: daftar ulang memakai PIN tersimpan', api.find('POST', new RegExp('^/' + PN + '/register$'))[0].body.pin === '135790' && out[0].response.ok === true, { out, calls: api.calls })
+api = fakeGraph({ ['POST /' + PN + '/register']: { statusCode: 400, body: { error: { message: 'Two step verification PIN mismatch', code: 133005 } } } })
+out = await run('api_route.js', apiFixture({ action: 'wa.register', accounts: [wa()] }), api.http)
+check('wa.register: nomor sudah punya PIN -> minta PIN lama', out[0].response.need_pin === true && /PIN 6 digit/.test(out[0].response.error) && out[0].status === 400, out)
+api = fakeGraph()
+out = await run('api_route.js', apiFixture({ action: 'wa.register', payload: { pin: '778899' }, accounts: [wa(PN, { pin: '135790' })] }), api.http)
+check('wa.register: PIN dari penjual dipakai dan disimpan', api.find('POST', /\/register$/)[0].body.pin === '778899' && out[0].wa.pin === '778899' && !JSON.stringify(out[0].response).includes('778899'), out)
+
+console.log('wa.signup tanpa data nomor lengkap (coexistence / event popup hilang)')
+const signup = (payload, routes, extra = {}) => { api = fakeGraph(Object.assign({}, esRoutes, routes)); return run('api_route.js', apiFixture({ action: 'wa.signup', payload: { code: ES_CODE, ...payload }, extraSettings: esSet, ...extra }), api.http) }
+const nums = (...ids) => ({ 'GET /2000000000001/phone_numbers': { statusCode: 200, body: { data: ids.map((x) => (typeof x === 'string' ? { id: x } : x)) } } })
+out = await signup({ waba_id: '2000000000001' })
+check('hanya waba_id: nomor satu-satunya di WABA dipakai', out[0].route === 'wa_update' && out[0].wa.phone_number_id === PN && out[0].wa.waba_id === '2000000000001', out)
+out = await signup({}, { 'GET /debug_token': (o) => ({ statusCode: 200, body: { data: o.qs.input_token === BTOKEN && o.headers.Authorization === 'Bearer 4227|' + SECRET
+  ? { granular_scopes: [{ scope: 'whatsapp_business_management', target_ids: ['2000000000001'] }, { scope: 'whatsapp_business_messaging' }] } : {} } }) })
+check('hanya kode: WABA dibaca dari izin token', out[0].route === 'wa_update' && out[0].wa.phone_number_id === PN, out)
+out = await signup({}, { 'GET /debug_token': { statusCode: 200, body: { data: { granular_scopes: [{ scope: 'whatsapp_business_management' }] } } } })
+check('hanya kode, tanpa WABA di token -> pesan jelas', out[0].response.ok === false && /klik Selesai/.test(out[0].response.error), out)
+out = await signup({ waba_id: '2000000000001' }, nums({ id: PN, last_onboarded_time: '2026-01-01T00:00:00+0000' }, { id: PN2, last_onboarded_time: '2026-12-01T00:00:00+0000' }))
+check('beberapa nomor: yang terakhir di-onboarding dipakai', out[0].wa && out[0].wa.phone_number_id === PN2, out)
+out = await signup({ waba_id: '2000000000001' }, nums(PN, PN2), { accounts: [wa()] })
+check('beberapa nomor: yang belum terhubung dipakai', out[0].wa && out[0].wa.phone_number_id === PN2, out)
+out = await signup({ waba_id: '2000000000001' }, nums(PN, PN2))
+check('beberapa nomor tanpa petunjuk -> diminta memilih', out[0].response.ok === false && /pilih satu nomor/.test(out[0].response.error) && api.find('POST', /./).length === 0, out)
+out = await signup({ waba_id: '2000000000001' }, {}, { found: [wa(PN, { owner_id: 'u_lain' })] })
+check('nomor yang baru diketahui belakangan tetap dicek pemiliknya', out[0].response.ok === false && /akun Wanychat lain/.test(out[0].response.error) && api.find('POST', /./).length === 0, out)
+out = await signup({ waba_id: '2000000000001' }, { ['GET /' + PN]: { statusCode: 200, body: { id: PN, status: 'PENDING', is_on_biz_app: true, platform_type: 'CLOUD_API' } } })
+check('coexistence: tidak memanggil /register', out[0].route === 'wa_update' && api.find('POST', /\/register$/).length === 0 && out[0].wa.pin === '', out)
+out = await run('api_route.js', apiFixture({ action: 'wa.setup', extraSettings: esSet }), fakeGraph().http)
+check('wa.setup: popup Facebook bawaan belum dibuka untuk umum', out[0].response.signup.open === false, out[0].response)
+out = await run('api_route.js', apiFixture({ action: 'wa.setup', extraSettings: esSet.concat([{ key: 'wa_signup_mode', value: 'open' }]) }), fakeGraph().http)
+check('wa.setup: wa_signup_mode open', out[0].response.signup.open === true, out[0].response)
+out = await run('api_route.js', apiFixture({ action: 'wa.report', payload: { event: 'CANCEL' } }), fakeGraph().http)
+check('wa.report diterima', out[0].route === 'direct' && out[0].response.ok === true, out)
+
+console.log('Pelanggan dengan username WhatsApp (tanpa nomor, hanya BSUID)')
+const BS = 'ID.13491208655302741918'
+const noPhone = { object: 'whatsapp_business_account', entry: [{ id: '2000000000001', changes: [{ field: 'messages', value: { messaging_product: 'whatsapp', metadata: { phone_number_id: PN },
+  contacts: [{ profile: { name: 'Sari', username: 'sari' }, user_id: BS }], messages: [{ from_user_id: BS, id: 'wamid.b1', type: 'text', text: { body: 'harga' } }] } }] }] }
+api = fakeGraph()
+out = await run('wa_process.js', fixture({ body: noPhone }), api.http)
+s = api.sends()
+check('dibalas lewat field recipient, bukan to', s.length === 1 && s[0].body.recipient === BS && !('to' in s[0].body) && s[0].body.text.body.startsWith('Halo Sari'), s)
+check('kontak & log memakai BSUID', out.some((x) => x.kind === 'contact' && x.ig_user_id === BS) && logs(out, 'dm_in')[0].ig_user_id === BS, out)
+api = fakeGraph()
+await run('wa_ai_send.js', { 'Baca Settings': settings, 'Baca WhatsApp': [wa()], 'Rute WhatsApp': [{ ...aiItem, ig_user_id: BS }] }, api.http, { input: [llm('Ready kak')] })
+check('jawaban AI ke BSUID', api.sends().length === 2 && api.sends().every((c) => c.body.recipient === BS && !('to' in c.body)), api.sends())
 
 console.log(failN ? `\n${pass} lulus, ${failN} GAGAL` : `\nOK ${pass} tes`)
 process.exit(failN ? 1 : 0)

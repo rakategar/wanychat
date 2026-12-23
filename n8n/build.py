@@ -671,11 +671,16 @@ def admin_api():
                "String(a.owner_id) === " + grp_js + ")")
     wa_me = ("={{ " + wa_rows + ".map(a => String(a.phone_number_id)).find(id => id === String(" + sess + ".wa_phone_id)) || (" +
              wa_rows + "[0] || {}).phone_number_id || 'none' }}")
+    # Pemilik baris wany_wa_accounts yang cocok dengan nomor / WABA di payload wa.signup & wa.connect
+    wa_owner = ("={{ (() => { const b = $('Webhook API').first().json.body || {}; const q = b.payload || {}; const d = (x) => String(x || '').replace(/\\D/g, ''); "
+                "if (!['wa.signup', 'wa.connect'].includes(b.action)) return 'none'; const rows = $('Cari WhatsApp').all().map(i => i.json); "
+                "const r = rows.find(a => a.phone_number_id && String(a.phone_number_id) === d(q.phone_number_id)) "
+                "|| rows.find(a => a.waba_id && String(a.waba_id) === d(q.waba_id)); return String((r || {}).owner_id || 'none'); })() }}")
     routes = ["deny", "direct", "account_update", "logout", "rules_save", "rules_delete", "events_list",
               "followups_list", "logs_clear", "payment_insert", "billing_save", "payments_list", "session_switch",
               "account_unlink", "analytics", "user_update", "tt_update", "tt_unlink", "trial_check", "trial_sync",
               "fb_update", "fb_unlink", "product_save", "product_delete", "pay_save", "pay_delete",
-              "wa_update", "wa_unlink", "order_save", "beta_apply"]
+              "wa_update", "wa_unlink", "order_save", "beta_apply", "wa_takeover"]
     list_body = "={{ { ok: true, %s: $input.all().map(i => i.json).filter(r => r.id) } }}"
     first_resp = "={{ $('Proses Permintaan').first().json.response }}"
     rule_values = {c: "={{ $json." + c + " }}" for c in RULE_COLS}
@@ -698,9 +703,13 @@ def admin_api():
                alwaysOutputData=True, executeOnce=True),
         dt_get("Baca WhatsApp Grup", [660, -500], "wa_accounts", filters=[("owner_id", "eq", grp)],
                alwaysOutputData=True, executeOnce=True),
-        # Pemilik nomor yang sedang ditautkan (wa.connect): satu nomor hanya boleh milik satu grup
-        dt_get("Cari WhatsApp", [770, -500], "wa_accounts", filters=[("phone_number_id", "eq",
-               "={{ String((($('Webhook API').first().json.body || {}).payload || {}).phone_number_id || 'none').replace(/\\D/g, '') || 'none' }}")],
+        # Pemilik nomor yang sedang ditautkan: satu nomor hanya boleh milik satu grup. Semua baris dibaca hanya saat menautkan, karena
+        # wa.signup (coexistence) baru tahu nomornya setelah kode Facebook ditukar.
+        dt_get("Cari WhatsApp", [770, -500], "wa_accounts",
+               limit="={{ ['wa.signup', 'wa.connect'].includes(($('Webhook API').first().json.body || {}).action) ? 10000 : 1 }}",
+               alwaysOutputData=True, executeOnce=True),
+        # Email pemilik nomor itu (disamarkan) untuk pesan "sudah terhubung ke akun Wanychat lain"
+        dt_get("Pemilik WhatsApp", [880, -500], "users", filters=[("uid", "eq", wa_owner), ("group_id", "eq", wa_owner)], match="any",
                alwaysOutputData=True, executeOnce=True),
         dt_get("Baca Billing Akun", [660, 140], "billing", filters=[("account_id", "eq", grp)],
                alwaysOutputData=True, executeOnce=True),
@@ -816,6 +825,11 @@ def admin_api():
         dt_delete("Hapus Log WA", [1860, 4220], "events",
                   [("account_id", "eq", "={{ $('Proses Permintaan').first().json.wa.phone_number_id }}")], executeOnce=True),
         respond("Balas Lepas WA", [2100, 4220], first_resp, executeOnce=True),
+        # Nomor diambil alih dari akun Wanychat lain yang koneksinya sudah mati: rule & log pemilik lama dihapus dulu
+        dt_delete("Hapus Rule WA Lama", [1380, 4860], "rules", [("account_id", "eq", "={{ $json.wa.phone_number_id }}")], executeOnce=True),
+        dt_delete("Hapus Log WA Lama", [1620, 4860], "events",
+                  [("account_id", "eq", "={{ $('Proses Permintaan').first().json.wa.phone_number_id }}")], executeOnce=True),
+        wa_write("Ambil Alih WhatsApp", [1860, 4860], "$('Proses Permintaan').first().json.wa", executeOnce=True),
         # --- Pesanan: konfirmasi lunas (stok dikurangi) / tolak bukti / batalkan
         order_write("Simpan Pesanan", [1380, 4380], "$json.order", executeOnce=True),
         code_node("Pecah Stok", [1620, 4380], "order_stock_split.js"),
@@ -889,13 +903,13 @@ def admin_api():
     ]
     c = {}
     chain(c, "Webhook API", "Baca Settings", "Cari Sesi", "Baca User", "Baca Beta", "Baca Akun Grup", "Baca TikTok Grup", "Baca Halaman FB Grup",
-          "Baca WhatsApp Grup", "Cari WhatsApp", "Baca Billing Akun", "Baca Usage Akun", "Baca Kredit", "Baca Trial Grup", "Baca Produk", "Baca Metode Bayar", "Baca Media Grup",
+          "Baca WhatsApp Grup", "Cari WhatsApp", "Pemilik WhatsApp", "Baca Billing Akun", "Baca Usage Akun", "Baca Kredit", "Baca Trial Grup", "Baca Produk", "Baca Metode Bayar", "Baca Media Grup",
           "Baca Pesanan Grup", "Baca Rules Akun", "Proses Permintaan", "Rute API")
     targets = ["Tolak", "Balas", "Update Akun", "Hapus Sesi", "Simpan Rule", "Hapus Rule", "Baca Events",
                "Baca Follow Up", "Hapus Semua Log", "Simpan Checkout", "Simpan Billing", "Baca Pembayaran",
                "Pindah Akun", "Lepas Akun", "Baca Events Analitik", "Simpan User", "Simpan TikTok", "Lepas TikTok",
                "Baca Semua Trial", "Perbarui Trial", "Simpan Halaman FB", "Lepas Halaman FB", "Simpan Produk", "Hapus Produk",
-               "Simpan Metode Bayar", "Hapus Metode Bayar", "Simpan WhatsApp", "Lepas WhatsApp", "Simpan Pesanan", "Simpan Beta"]
+               "Simpan Metode Bayar", "Hapus Metode Bayar", "Simpan WhatsApp", "Lepas WhatsApp", "Simpan Pesanan", "Simpan Beta", "Hapus Rule WA Lama"]
     for i, t in enumerate(targets):
         connect(c, "Rute API", t, i)
     chain(c, "Update Akun", "Balas Update Akun")
@@ -931,6 +945,7 @@ def admin_api():
     chain(c, "Hapus Metode Bayar", "Balas Hapus Metode Bayar")
     chain(c, "Simpan WhatsApp", "Balas WhatsApp")
     chain(c, "Lepas WhatsApp", "Hapus Rule WA", "Hapus Log WA", "Balas Lepas WA")
+    chain(c, "Hapus Rule WA Lama", "Hapus Log WA Lama", "Ambil Alih WhatsApp", "Balas WhatsApp")
     chain(c, "Simpan Beta", "Kabari Tim Beta?")
     connect(c, "Kabari Tim Beta?", "Kirim Email Beta", 0)
     connect(c, "Kabari Tim Beta?", "Balas Beta", 1)
@@ -1566,7 +1581,8 @@ def inbox():
 
 # ---------------------------------------------------------------- WhatsApp (Cloud API resmi)
 def whatsapp():
-    msg_from = "={{ String(((($('Webhook WA Event').first().json.body || {}).entry || [])[0] || {}).changes?.[0]?.value?.messages?.[0]?.from || 'none') }}"
+    msg0 = "((($('Webhook WA Event').first().json.body || {}).entry || [])[0] || {}).changes?.[0]?.value?.messages?.[0]"
+    msg_from = "={{ String(" + msg0 + "?.from || " + msg0 + "?.from_user_id || 'none') }}"
     n = [
         webhook("Webhook WA Verify", [0, 0], "GET", "wany-wa", "responseNode"),
         dt_get("Baca Settings Verify", [220, 0], "settings", alwaysOutputData=True),

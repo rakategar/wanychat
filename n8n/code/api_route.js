@@ -134,7 +134,7 @@ async function notifySend(o, text) {
       const w = waRows.find(x => String(x.phone_number_id) === String(o.account_id));
       if (!w) return { ok: false, error: 'nomor WhatsApp sudah dilepas' };
       const r = await waCall(helpers, 'POST', '/' + w.phone_number_id + '/messages', w.access_token,
-        { secret: waOwnSecret(w), body: { messaging_product: 'whatsapp', recipient_type: 'individual', to: String(o.contact_id), type: 'text', text: { body: text, preview_url: false } } });
+        { secret: waOwnSecret(w), body: Object.assign({ messaging_product: 'whatsapp', recipient_type: 'individual', type: 'text', text: { body: text, preview_url: false } }, waTo(o.contact_id)) });
       return r.ok ? { ok: true } : { ok: false, error: r.error };
     }
     const isFbO = o.channel === 'facebook';
@@ -219,6 +219,31 @@ const switchSession = (response, ig, ttId, fbId, waId) => reply('session_switch'
 const needWa = () => fail('Hubungkan nomor WhatsApp Business dulu.', 409);
 const waApi = (method, path, opts) => waCall(helpers, method, path, wa.access_token, Object.assign({ secret: waOwnSecret(wa) }, opts || {}));
 const waRespondErr = (r) => fail(waTokenDead(r) ? 'Token WhatsApp tidak berlaku lagi. Hubungkan ulang nomor di menu WhatsApp.' : 'WhatsApp: ' + r.error);
+// Slot paket untuk nomor ini: nomor yang sudah milik grup selalu boleh ditautkan ulang
+const waMine = (pnid) => waRows.find(a => String(a.phone_number_id) === pnid) || null;
+const waFull = (pnid) => {
+  const wl = waLimit(plan);
+  if ((pnid && waMine(pnid)) || waRows.length < wl) return null;
+  return fail(wl ? 'Paket ' + plan.name + ' maksimal ' + wl + ' nomor WhatsApp. Upgrade di menu Langganan.' : waPlanMsg(), 402);
+};
+// Boleh menautkan nomor ini ke grup? Dipanggil setelah token terbukti punya akses ke nomor itu (petunjuk email tidak boleh terlihat orang lain).
+// Nomor milik grup lain ditolak, kecuali koneksi lamanya sudah mati (token dicabut): boleh diambil alih, rule & log pemilik lama dihapus di workflow.
+async function waClaim(pnid) {
+  const existing = $('Cari WhatsApp').all().map(i => i.json).find(a => a && String(a.phone_number_id) === pnid) || null;
+  const other = !!existing && !!existing.owner_id && existing.owner_id !== 'unlinked' && !!existing.access_token && String(existing.owner_id) !== gid;
+  if (other) {
+    const dead = !!existing.token_error || waTokenDead(await waCall(helpers, 'GET', '/' + pnid, String(existing.access_token),
+      { secret: waOwnSecret(existing), qs: { fields: 'id' }, timeout: 10000 }));
+    if (!dead) {
+      const u = $('Pemilik WhatsApp').all().map(i => i.json).find(x => x && x.uid && String(x.group_id || x.uid) === String(existing.owner_id));
+      const m = u ? /^([^@]+)@(.+)$/.exec(String(u.email || '')) : null;
+      // ap***@domain.com: cukup untuk mengenali akun sendiri
+      const hint = m ? ' (' + m[1].slice(0, Math.min(2, Math.max(1, m[1].length - 1))) + '***@' + m[2] + ')' : '';
+      return { error: fail('Nomor ini sudah terhubung ke akun Wanychat lain' + hint + '. Masuk ke akun itu, lepas nomornya di menu Pengaturan, lalu hubungkan lagi di sini.', 409) };
+    }
+  }
+  return { already: waMine(pnid), existing, route: other ? 'wa_takeover' : 'wa_update' };
+}
 const needFb = () => fail('Hubungkan Page Facebook dulu.', 409);
 const fbApi = (method, path, opts) => fbCall(helpers, method, path, fb.access_token, opts);
 const fbRespondErr = (r) => fail(fbTokenDead(r) ? 'Izin Facebook tidak berlaku lagi. Hubungkan ulang Page di menu Akun.' : 'Facebook: ' + r.error);
@@ -744,53 +769,89 @@ switch (action) {
     return reply('direct', { ok: true, ready: waReady(), webhook_url: base ? base + '/webhook/wany-wa' : '', verify_token: waVerifyToken(),
       wanychat_app_id: String(settings.fb_app_id || ''),
       // Embedded Signup: popup Facebook memakai app Wanychat (penjual tidak membuka Meta for Developers)
-      signup: waSignupReady() ? { app_id: String(settings.fb_app_id), config_id: String(settings.wa_config_id), version: waVersion() } : null });
+      // open = sudah boleh dipakai penjual umum (setelan wa_signup_mode); selain itu panel mengutamakan cara manual
+      signup: waSignupReady() ? { app_id: String(settings.fb_app_id), config_id: String(settings.wa_config_id), version: waVersion(), open: waSignupOpen() } : null });
+
+  case 'wa.report':
+    // Popup Facebook gagal sebelum sampai ke server. Tidak disimpan ke tabel: payload-nya (langkah, pesan galat, session_id untuk
+    // dukungan Meta) terlihat di riwayat eksekusi n8n.
+    return reply('direct', { ok: true });
 
   case 'wa.signup': {
     // Hasil Embedded Signup dari browser: kode OAuth (berlaku 5 menit) + phone_number_id & waba_id dari event WA_EMBEDDED_SIGNUP.
     // Kode ditukar server-ke-server menjadi token bisnis pelanggan untuk app Wanychat, lalu: cek nomor milik WABA,
     // langganan webhook WABA, dan daftarkan nomor ke Cloud API (PIN dua langkah dibuat & disimpan Wanychat).
+    // ID boleh kosong: mode coexistence hanya mengirim waba_id, dan event-nya bisa tidak sampai ke browser. Sisanya dicari dari token.
     if (!waSignupReady()) return fail('Hubungkan otomatis belum disiapkan admin Wanychat. Pakai cara manual.', 503);
-    const pnid = String(p.phone_number_id || '').replace(/\D/g, '');
-    const waba = String(p.waba_id || '').replace(/\D/g, '');
+    const digits = (x) => { const d = String(x || '').replace(/\D/g, ''); return /^\d{8,25}$/.test(d) ? d : ''; };
+    const asked = digits(p.phone_number_id);
+    const askedWaba = digits(p.waba_id);
     const code = String(p.code || '').trim();
-    if (!/^\d{8,25}$/.test(pnid) || !/^\d{8,25}$/.test(waba)) return fail('Data nomor dari Facebook tidak lengkap. Ulangi dan pilih nomor WhatsApp sampai selesai.');
     if (!/^[\w.#=-]{20,2000}$/.test(code)) return fail('Kode dari Facebook tidak valid. Ulangi hubungkan.');
-    const existing = $('Cari WhatsApp').all().map(i => i.json).filter(a => a && String(a.phone_number_id) === pnid);
-    const ownedElsewhere = existing.find(a => a.owner_id && a.owner_id !== 'unlinked' && a.access_token && String(a.owner_id) !== gid);
-    if (ownedElsewhere) return fail('Nomor ini sudah terhubung ke akun Wanychat lain. Lepas dulu dari akun tersebut.', 409);
-    const already = waRows.find(a => String(a.phone_number_id) === pnid);
-    if (!already) { const wl = waLimit(plan); if (waRows.length >= wl) return fail(wl ? 'Paket ' + plan.name + ' maksimal ' + wl + ' nomor WhatsApp. Upgrade di menu Langganan.' : waPlanMsg(), 402); }
-    const ex = await waCall(helpers, 'GET', '/oauth/access_token', '', { qs: { client_id: String(settings.fb_app_id), client_secret: String(settings.fb_app_secret), code } });
+    // Dicek sebelum kode dipakai (kode hanya bisa ditukar sekali)
+    if (asked && waFull(asked)) return waFull(asked);
+    const secret = String(settings.fb_app_secret);
+    const ex = await waCall(helpers, 'GET', '/oauth/access_token', '', { qs: { client_id: String(settings.fb_app_id), client_secret: secret, code } });
     const token = ex.ok ? String(ex.body.access_token || '') : '';
     if (!token) return fail('Kode dari Facebook tidak bisa ditukar (berlaku 5 menit). Ulangi hubungkan. ' + (ex.error ? '(' + ex.error + ')' : ''));
-    const secret = String(settings.fb_app_secret);
     const call = (method, path, opts) => waCall(helpers, method, path, token, Object.assign({ secret }, opts || {}));
-    const list = await call('GET', '/' + waba + '/phone_numbers', { qs: { fields: 'id', limit: 100 } });
-    if (!list.ok) return fail('Akun WhatsApp Business tidak bisa dibaca: ' + list.error);
-    if (!(list.body.data || []).some(x => String(x.id) === pnid)) return fail('Nomor yang dipilih bukan milik akun WhatsApp Business tersebut. Ulangi hubungkan.');
+    let wabas = askedWaba ? [askedWaba] : [];
+    if (!wabas.length) {
+      // Akun WhatsApp yang baru saja dibagikan ke app Wanychat tercatat di izin token
+      const dbg = await waCall(helpers, 'GET', '/debug_token', String(settings.fb_app_id) + '|' + secret, { qs: { input_token: token } });
+      const gs = dbg.ok ? ((dbg.body.data || {}).granular_scopes || []) : [];
+      wabas = [...new Set(gs.filter(g => g && g.scope === 'whatsapp_business_management').flatMap(g => g.target_ids || []).map(digits).filter(Boolean))].slice(0, 10);
+      if (!wabas.length) return fail('Facebook tidak mengirim akun WhatsApp Business yang dipilih. Ulangi, pilih akun dan nomor WhatsApp, lalu klik Selesai di langkah terakhir.');
+    }
+    const nums = [];
+    for (const id of wabas) {
+      const list = await call('GET', '/' + id + '/phone_numbers', { qs: { fields: 'id,display_phone_number,last_onboarded_time', limit: 100 } });
+      if (!list.ok) return fail('Akun WhatsApp Business tidak bisa dibaca: ' + list.error);
+      for (const x of list.body.data || []) if (x && x.id) nums.push({ waba: id, id: String(x.id), phone: String(x.display_phone_number || ''), at: String(x.last_onboarded_time || '') });
+    }
+    let num = asked ? nums.find(x => x.id === asked) : null;
+    if (asked && !num) return fail('Nomor yang dipilih bukan milik akun WhatsApp Business tersebut. Ulangi hubungkan.');
+    if (!num) {
+      if (!nums.length) return fail('Akun WhatsApp Business ini belum punya nomor. Ulangi dan masukkan nomor HP toko sampai kode verifikasinya diterima.');
+      const fresh = nums.filter(x => !waRows.some(w => String(w.phone_number_id) === x.id));
+      const dated = nums.filter(x => x.at).sort((x, y) => y.at.localeCompare(x.at));
+      num = nums.length === 1 ? nums[0] : fresh.length === 1 ? fresh[0] : dated[0] || null;
+      if (!num) return fail('Akun WhatsApp Business ini punya ' + nums.length + ' nomor (' + nums.map(x => x.phone || x.id).slice(0, 5).join(', ') + '). Ulangi dan pilih satu nomor di popup Facebook.');
+      if (waFull(num.id)) return waFull(num.id);
+    }
+    const pnid = num.id;
+    const claim = await waClaim(pnid);
+    if (claim.error) return claim.error;
+    const waba = num.waba;
+    const already = claim.already;
     const sub = await call('POST', '/' + waba + '/subscribed_apps');
     if (!sub.ok) return fail('Gagal berlangganan webhook WhatsApp: ' + sub.error);
-    const pin = waPin(already || existing[0]);
-    const reg = await call('POST', '/' + pnid + '/register', { body: { messaging_product: 'whatsapp', pin } });
-    const info = await call('GET', '/' + pnid, { qs: { fields: 'display_phone_number,verified_name,quality_rating,status' } });
+    const info = await call('GET', '/' + pnid, { qs: { fields: 'display_phone_number,verified_name,quality_rating,' + WA_REG_FIELDS } });
     const pi = info.ok ? info.body : {};
+    let pin = String((already && already.pin) || '');
+    let reg = { ok: true };
+    if (!waRegistered(pi)) {
+      pin = waPin(already || claim.existing);
+      reg = await call('POST', '/' + pnid + '/register', { body: { messaging_product: 'whatsapp', pin } });
+    }
     const row = waRow(already || {}, {
       phone_number_id: pnid, waba_id: waba, access_token: token, token_error: '', owner_id: gid,
-      display_phone: pi.display_phone_number || '', verified_name: pi.verified_name || '', quality: pi.quality_rating || '',
+      display_phone: pi.display_phone_number || num.phone || '', verified_name: pi.verified_name || '', quality: pi.quality_rating || '',
       connected_at: (already && already.connected_at) || new Date().toISOString(),
       app_id: String(settings.fb_app_id), app_secret: '', pin,
     });
-    return reply('wa_update', { ok: true, whatsapp: waPublic(row),
-      warning: reg.ok ? '' : 'Nomor tersambung, tapi pendaftaran ke WhatsApp Cloud API belum berhasil (' + reg.error + '). Buka dasbor WhatsApp lalu klik "Daftarkan nomor".' }, { wa: row });
+    return reply(claim.route, { ok: true, whatsapp: waPublic(row),
+      warning: reg.ok ? '' : 'Nomor tersambung, tapi belum bisa mengirim pesan. ' + waRegError(reg) + ' Setelah itu klik "Daftarkan nomor" di dasbor WhatsApp.' }, { wa: row });
   }
 
   case 'wa.register': {
-    // Daftarkan (ulang) nomor ke Cloud API dengan PIN dua langkah milik Wanychat (nomor Embedded Signup / status belum CONNECTED)
+    // Daftarkan (ulang) nomor ke Cloud API (status belum CONNECTED) dengan PIN dua langkah milik Wanychat, atau PIN lama yang diisi penjual
     if (!wa) return needWa();
-    const pin = waPin(wa);
+    const given = String(p.pin || '').trim();
+    if (given && !/^\d{6}$/.test(given)) return fail('PIN verifikasi dua langkah harus 6 angka.');
+    const pin = given || waPin(wa);
     const r = await waApi('POST', '/' + wa.phone_number_id + '/register', { body: { messaging_product: 'whatsapp', pin } });
-    if (!r.ok) return waRespondErr(r);
+    if (!r.ok) return waTokenDead(r) ? waRespondErr(r) : reply('direct', { ok: false, error: waRegError(r), need_pin: Number(r.code) === 133005 }, { status: 400 });
     if (String(wa.pin || '') === pin) return reply('direct', { ok: true });
     const row = waRow(wa, { pin });
     return reply('wa_update', { ok: true, whatsapp: waPublic(row) }, { wa: row });
@@ -812,13 +873,11 @@ switch (action) {
     const ownSecret = appSecret && appSecret !== String(settings.fb_app_secret || '') ? appSecret : '';
     if (!ownSecret && !settings.fb_app_secret) return fail('Mode app Wanychat belum disiapkan admin. Pilih "App Meta sendiri" dan isi App Secret app kamu.', 503);
     const proofSecret = ownSecret || String(settings.fb_app_secret);
-    const existing = $('Cari WhatsApp').all().map(i => i.json).filter(a => a && String(a.phone_number_id) === pnid);
-    const ownedElsewhere = existing.find(a => a.owner_id && a.owner_id !== 'unlinked' && a.access_token && String(a.owner_id) !== gid);
-    if (ownedElsewhere) return fail('Nomor ini sudah terhubung ke akun Wanychat lain. Lepas dulu dari akun tersebut.', 409);
-    const already = waRows.find(a => String(a.phone_number_id) === pnid);
-    if (!already) { const wl = waLimit(plan); if (waRows.length >= wl) return fail(wl ? 'Paket ' + plan.name + ' maksimal ' + wl + ' nomor WhatsApp. Upgrade di menu Langganan.' : waPlanMsg(), 402); }
+    const givenPin = String(p.pin || '').trim();
+    if (givenPin && !/^\d{6}$/.test(givenPin)) return fail('PIN verifikasi dua langkah harus 6 angka.');
+    if (waFull(pnid)) return waFull(pnid);
     const call = (method, path, opts) => waCall(helpers, method, path, token, Object.assign({ secret: proofSecret }, opts || {}));
-    const info = await call('GET', '/' + pnid, { qs: { fields: 'display_phone_number,verified_name,quality_rating' } });
+    const info = await call('GET', '/' + pnid, { qs: { fields: 'display_phone_number,verified_name,quality_rating,' + WA_REG_FIELDS } });
     if (!info.ok) {
       if (/appsecret_proof/i.test(String(info.error))) return fail(ownSecret ? 'App Secret tidak cocok dengan app Meta pemilik token ini.'
         : 'Token ini dibuat untuk app Meta lain, bukan app Wanychat. Pilih "App Meta sendiri" dan isi App Secret app tersebut.');
@@ -828,27 +887,42 @@ switch (action) {
     const list = await call('GET', '/' + waba + '/phone_numbers', { qs: { fields: 'id', limit: 100 } });
     if (!list.ok) return fail('WABA tidak bisa dibaca dengan token ini: ' + list.error);
     if (!(list.body.data || []).some(x => String(x.id) === pnid)) return fail('Phone number ID itu bukan milik WhatsApp Business Account ' + waba + '.');
+    const claim = await waClaim(pnid);
+    if (claim.error) return claim.error;
+    const already = claim.already;
     // Langganan webhook WABA ke app pemilik token (app Wanychat, atau app penjual yang webhook-nya diarahkan ke Wanychat)
     const sub = await call('POST', '/' + waba + '/subscribed_apps');
     if (!sub.ok) return fail('Gagal berlangganan webhook WhatsApp: ' + sub.error);
     const app = await call('GET', '/app', { qs: { fields: 'id,name' } });
+    // Nomor yang belum terdaftar di Cloud API (mis. baru ditambahkan di WhatsApp Manager) tidak bisa mengirim / menerima: daftarkan sekalian
+    let pin = String((already && already.pin) || '');
+    let reg = { ok: true };
+    if (info.body.status && !waRegistered(info.body)) {
+      pin = givenPin || waPin(already || claim.existing);
+      reg = await call('POST', '/' + pnid + '/register', { body: { messaging_product: 'whatsapp', pin } });
+    }
     const row = waRow(already || {}, {
       phone_number_id: pnid, waba_id: waba, access_token: token, token_error: '', owner_id: gid,
       display_phone: info.body.display_phone_number || '', verified_name: info.body.verified_name || '', quality: info.body.quality_rating || '',
       connected_at: (already && already.connected_at) || new Date().toISOString(),
-      app_id: app.ok && app.body.id ? String(app.body.id) : (ownSecret ? '' : String(settings.fb_app_id || '')), app_secret: ownSecret,
+      app_id: app.ok && app.body.id ? String(app.body.id) : (ownSecret ? '' : String(settings.fb_app_id || '')), app_secret: ownSecret, pin,
     });
-    return reply('wa_update', { ok: true, whatsapp: waPublic(row) }, { wa: row });
+    return reply(claim.route, { ok: true, whatsapp: waPublic(row),
+      warning: reg.ok ? '' : 'Nomor tersambung, tapi belum bisa mengirim pesan. ' + waRegError(reg) + ' Setelah itu klik "Daftarkan nomor" di dasbor WhatsApp.' }, { wa: row });
   }
 
   case 'wa.status': {
     if (!wa) return reply('direct', { ok: true, connected: false, ready: waReady() });
-    const info = await waApi('GET', '/' + wa.phone_number_id, { qs: { fields: 'display_phone_number,verified_name,quality_rating,code_verification_status,name_status,messaging_limit_tier,status' } });
+    const baseFields = 'display_phone_number,verified_name,quality_rating,code_verification_status,name_status,messaging_limit_tier,status';
+    let info = await waApi('GET', '/' + wa.phone_number_id, { qs: { fields: baseFields + ',is_on_biz_app,platform_type,health_status' } });
+    // Field tambahan tidak dikenal versi Graph ini: baca data dasarnya saja
+    if (!info.ok && Number(info.code) === 100) info = await waApi('GET', '/' + wa.phone_number_id, { qs: { fields: baseFields } });
     const subs = info.ok ? await waApi('GET', '/' + wa.waba_id + '/subscribed_apps') : null;
     const appId = String(wa.app_id || (waOwnSecret(wa) ? '' : settings.fb_app_id) || '');
     const res = { ok: true, connected: true, ready: waReady(), own_app: !!waOwnSecret(wa), verify_token: waOwnSecret(wa) ? waVerifyToken() : '', whatsapp: waPublic(wa), profile: info.ok ? info.body : null,
       error: info.ok ? '' : (waTokenDead(info) ? 'Token WhatsApp tidak berlaku lagi. Hubungkan ulang nomor.' : info.error),
       subscribed: subs && subs.ok ? (subs.body.data || []).some(a => { const d = a.whatsapp_business_api_data || a; return !appId || String(d.id) === appId; }) : null,
+      registered: info.ok && info.body.status ? waRegistered(info.body) : null, health: info.ok ? waHealth(info.body) : [],
       active: waActiveInGroup(wa, waRows, plan), rules_used: waRules.length,
       webhook_url: base ? base + '/webhook/wany-wa' : '' };
     const fields = info.ok ? { display_phone: info.body.display_phone_number || wa.display_phone, verified_name: info.body.verified_name || wa.verified_name,

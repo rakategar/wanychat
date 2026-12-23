@@ -1,7 +1,7 @@
 // Proses webhook WhatsApp Business Platform (Cloud API resmi, object "whatsapp_business_account").
 // Per pesan masuk: tandai dibaca -> tombol RULE: (balas konten) -> keyword automasi DM (balas teks / tombol) -> balasan AI
 // (konteks automasi AI + katalog + riwayat chat; node DeepSeek di hilir). Rule WhatsApp = wany_rules channel "dm",
-// account_id = phone_number_id. Kontak (jendela layanan 24 jam) di wany_contacts: account_id = phone_number_id, ig_user_id = wa_id.
+// account_id = phone_number_id. Kontak (jendela layanan 24 jam) di wany_contacts: account_id = phone_number_id, ig_user_id = wa_id (atau BSUID).
 //#include lib_plans.js
 //#include lib_catalog.js
 const crypto = require('crypto');
@@ -145,17 +145,18 @@ for (const entry of body.entry || []) {
       { secret, body: Object.assign({ messaging_product: 'whatsapp' }, message.status ? {} : { recipient_type: 'individual' }, message) });
     const rules = everyRule.filter(r => String(r.account_id) === pnid);
     const names = {};
-    for (const c of v.contacts || []) if (c && c.wa_id) names[String(c.wa_id)] = (c.profile && c.profile.name) || '';
+    for (const c of v.contacts || []) for (const id of [c && c.wa_id, c && c.user_id]) if (id) names[String(id)] = (c.profile && c.profile.name) || '';
 
     // Status kirim gagal (mis. di luar jendela 24 jam, nomor tidak terdaftar WA) dicatat supaya terlihat di Aktivitas
     for (const st of v.statuses || []) {
       if (st.status !== 'failed' || !st.id || seen('s:' + st.id)) continue;
       const er = (st.errors || [])[0] || {};
-      log({ type: 'wa_status', status: 'error', uid: String(st.recipient_id || ''), ref: st.id, error: (er.code ? er.code + ' ' : '') + (er.title || er.message || 'gagal terkirim') });
+      log({ type: 'wa_status', status: 'error', uid: String(st.recipient_id || st.recipient_user_id || ''), ref: st.id, error: (er.code ? er.code + ' ' : '') + (er.title || er.message || 'gagal terkirim') });
     }
 
     for (const m of v.messages || []) {
-      const uid = String(m.from || '');
+      // Pelanggan dengan username WhatsApp bisa datang tanpa nomor telepon: dikenali lewat BSUID (from_user_id)
+      const uid = String(m.from || m.from_user_id || '');
       const mid = String(m.id || '');
       if (!uid || !mid || seen('w:' + mid)) continue;
       const username = names[uid] || '';
@@ -196,11 +197,11 @@ for (const entry of body.entry || []) {
           const row = withProof(po, st);
           Object.assign(po, row);
           out.push({ json: { kind: 'order', order: row } });
-          const r = await send({ to: uid, type: 'text', text: { body: proofAck(po), preview_url: false } });
+          const r = await send({ ...waTo(uid), type: 'text', text: { body: proofAck(po), preview_url: false } });
           log({ type: 'order_proof', status: 'ok', uid, username, ref: po.order_id, text: 'Bukti bayar pesanan #' + po.order_id + ' diterima, menunggu dicek', error: r.ok ? '' : 'Balasan: ' + r.error });
         } else {
           const retry = proofRetry(st.error);
-          if (retry) await send({ to: uid, type: 'text', text: { body: retry, preview_url: false } });
+          if (retry) await send({ ...waTo(uid), type: 'text', text: { body: retry, preview_url: false } });
           log({ type: 'order_proof', status: 'error', uid, username, ref: po.order_id, text: 'Bukti bayar pesanan #' + po.order_id, error: st.error });
         }
         continue;
@@ -222,8 +223,8 @@ for (const entry of body.entry || []) {
         }
         const msg = wm(fill(reply, username)).slice(0, button ? 1024 : 4096);
         const r = await send(button
-          ? { to: uid, type: 'interactive', interactive: { type: 'button', body: { text: msg }, action: { buttons: [{ type: 'reply', reply: button }] } } }
-          : { to: uid, type: 'text', text: { body: msg, preview_url: true } });
+          ? { ...waTo(uid), type: 'interactive', interactive: { type: 'button', body: { text: msg }, action: { buttons: [{ type: 'reply', reply: button }] } } }
+          : { ...waTo(uid), type: 'text', text: { body: msg, preview_url: true } });
         if (r.ok) { u.dm++; g.dm++; u.changed = true; }
         log({ type: 'dm_out', status: r.ok ? 'ok' : 'error', rule, uid, username, ref: mid, text: msg, error: r.ok ? '' : r.error });
         continue;

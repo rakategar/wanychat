@@ -90,7 +90,8 @@ export async function demo(action: string): Promise<Record<string, unknown>> {
       { item_id: '7001', caption: 'Nasi goreng level 5 🔥', thumbnail_url: '/lp/kuliner.webp', comments: 12, likes: 230, video_views: 5400, create_time: Math.floor(now / 1000) - 7200 },
       { item_id: '7002', caption: 'Es kopi susu aren', thumbnail_url: '/lp/av/5.webp', comments: 3, likes: 41, video_views: 900, create_time: Math.floor(now / 1000) - 86400 },
     ] }
-    case 'wa.setup': return { ...base, ready: true, webhook_url: 'https://wanychat.remot.in/webhook/wany-wa', verify_token: 'wany-wa-3f9a1c0d7b2e4a6f8c1d0e9b', wanychat_app_id: '4227152544202744' }
+    case 'wa.setup': return { ...base, ready: true, webhook_url: 'https://wanychat.remot.in/webhook/wany-wa', verify_token: 'wany-wa-3f9a1c0d7b2e4a6f8c1d0e9b', wanychat_app_id: '4227152544202744',
+      signup: { app_id: '4227152544202744', config_id: '1799710137993650', version: 'v23.0', open: false } }
     case 'trial.start': throw new Error('Akun Instagram/TikTok yang terhubung sudah pernah memakai free trial.')
     default: return base
   }

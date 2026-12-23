@@ -220,6 +220,8 @@ const EDITABLE = {
   // WhatsApp Embedded Signup: configuration ID Facebook Login for Business (varian WhatsApp Embedded Signup)
   wa_config_id: { ok: (v) => v === '' || /^\d{5,25}$/.test(v) },
   wa_graph_version: { ok: (v) => v === '' || /^v\d{1,2}\.\d$/.test(v) },
+  // Popup Facebook WhatsApp: review (bawaan, menunggu verifikasi bisnis + App Review Meta) | open (untuk semua penjual)
+  wa_signup_mode: { ok: (v) => ['', 'review', 'open'].includes(v) },
   order_expiry_hours: { ok: (v) => v === '' || NUM(1, 168)(v) },
   tiktok_app_id: { ok: (v) => v === '' || /^\d{6,25}$/.test(v) },
   tiktok_secret: { secret: true, ok: (v) => /^[a-f0-9]{20,80}$/i.test(v) },

@@ -61,6 +61,49 @@ async function waCall(helpers, method, path, token, opts) {
     return { ok: false, error: err.message };
   }
 }
+// Penerima pesan: nomor telepon (wa_id) di field `to`; pelanggan yang memakai username WhatsApp bisa datang tanpa nomor, hanya
+// dengan BSUID ("ID.1349…"), dan dibalas lewat field `recipient`
+const WA_BSUID_RE = /^[A-Z]{2}\.[A-Za-z0-9._-]{1,200}$/;
+const waTo = (uid) => (WA_BSUID_RE.test(String(uid)) ? { recipient: String(uid) } : { to: String(uid) });
+// Popup Facebook baru bisa dipakai penjual umum setelah verifikasi bisnis + App Review (akses lanjutan) app Wanychat lolos.
+// Sampai superadmin mengubah setelan ini ke "open", panel mengutamakan cara manual (app Meta milik penjual).
+const waSignupOpen = () => String(settings.wa_signup_mode || 'review') === 'open';
+// Nomor sudah siap di Cloud API? CONNECTED = terdaftar. is_on_biz_app + CLOUD_API = coexistence (nomor tetap dipakai di aplikasi
+// WA Business): pendaftarannya diurus Meta, jadi POST /register tidak boleh dipanggil.
+const WA_REG_FIELDS = 'status,is_on_biz_app,platform_type';
+const waRegistered = (info) => !!info && (['CONNECTED', 'FLAGGED', 'RESTRICTED'].includes(String(info.status || ''))
+  || (!!info.is_on_biz_app && info.platform_type === 'CLOUD_API'));
+// Alasan POST /{phone_number_id}/register ditolak, dalam bahasa penjual
+function waRegError(r) {
+  const c = Number(r.code);
+  const e = String(r.error || '');
+  if (c === 133005) return 'Nomor ini sudah punya PIN verifikasi dua langkah. Isi PIN 6 digit yang lama, atau matikan verifikasi dua langkah nomor ini di WhatsApp Manager.';
+  if (c === 133008 || c === 133009) return 'Terlalu banyak salah PIN. Tunggu dulu sebelum mencoba PIN lain.';
+  if (c === 133016) return 'Nomor ini sudah terlalu sering didaftarkan (Meta membatasi 10 kali per 72 jam). Coba lagi setelah 3 hari.';
+  if (c === 133006) return 'Nomor ini perlu diverifikasi ulang dengan kode SMS/telepon di WhatsApp Manager, lalu daftarkan lagi.';
+  if (c === 133015) return 'Nomor ini baru saja dihapus dari WhatsApp. Tunggu 5 menit, lalu coba lagi.';
+  if (/tidak terverifikasi|not verified|unverified/i.test(e)) return 'Meta belum menyetujui akun WhatsApp Business nomor ini, jadi nomor belum bisa didaftarkan. Tunggu peninjauan akun selesai (cek di WhatsApp Manager), lalu coba lagi. Pesan Meta: ' + e;
+  return 'WhatsApp: ' + e;
+}
+// Hambatan kirim pesan dari health_status Graph (nomor, WABA, bisnis, app). 138xxx = panggilan suara, tidak dipakai Wanychat.
+const WA_HEALTH = {
+  141000: 'Nomor belum terdaftar di WhatsApp Cloud API. Klik "Daftarkan nomor".',
+  141006: 'Metode pembayaran belum diatur di WhatsApp Manager. Yang terhambat hanya pesan yang kamu mulai duluan (template).',
+  141010: 'Bisnis pemilik nomor belum lolos verifikasi Meta. Jumlah pesan yang kamu mulai duluan (template) dibatasi.',
+};
+function waHealth(info) {
+  const out = [];
+  for (const en of ((info && info.health_status && info.health_status.entities) || [])) {
+    if (!en || !en.can_send_message || en.can_send_message === 'AVAILABLE') continue;
+    for (const x of en.errors || []) {
+      const code = Number(x && x.error_code) || 0;
+      if (String(code).startsWith('138') || out.some(o => o.code === code)) continue;
+      const text = WA_HEALTH[code] || [x.error_description, x.possible_solution].filter(Boolean).join(' ').slice(0, 300);
+      if (text) out.push({ code, entity: String(en.entity_type || ''), text });
+    }
+  }
+  return out;
+}
 // 190 = token tidak valid / dicabut
 const waTokenDead = (r) => !!r && !r.ok && (Number(r.code) === 190 || /access token|session has been invalidated/i.test(String(r.error || '')));
 // Nomor WA aktif bila urutannya (terlama dulu) masih dalam batas akun paket (batas per platform, seperti Page Facebook)
