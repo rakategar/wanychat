@@ -676,9 +676,9 @@ def admin_api():
               "account_unlink", "analytics", "user_update", "tt_update", "tt_unlink", "trial_check", "trial_sync",
               "fb_update", "fb_unlink", "product_save", "product_delete", "pay_save", "pay_delete",
               "wa_update", "wa_unlink", "order_save", "beta_apply"]
-    routes.append("wa_photo")
     list_body = "={{ { ok: true, %s: $input.all().map(i => i.json).filter(r => r.id) } }}"
     first_resp = "={{ $('Proses Permintaan').first().json.response }}"
+    routes.append("wa_photo")
     rule_values = {c: "={{ $json." + c + " }}" for c in RULE_COLS}
     n = [
         # --- API panel
@@ -905,8 +905,6 @@ def admin_api():
                "Pindah Akun", "Lepas Akun", "Baca Events Analitik", "Simpan User", "Simpan TikTok", "Lepas TikTok",
                "Baca Semua Trial", "Perbarui Trial", "Simpan Halaman FB", "Lepas Halaman FB", "Simpan Produk", "Hapus Produk",
                "Simpan Metode Bayar", "Hapus Metode Bayar", "Simpan WhatsApp", "Lepas WhatsApp", "Simpan Pesanan", "Simpan Beta"]
-    targets.append("Unggah Foto WA")
-    chain(c, "Unggah Foto WA", "Pasang Foto WA", "Balas")
     for i, t in enumerate(targets):
         connect(c, "Rute API", t, i)
     chain(c, "Update Akun", "Balas Update Akun")
@@ -914,6 +912,8 @@ def admin_api():
     chain(c, "Simpan Rule", "Balas Rule Tersimpan")
     chain(c, "Hapus Rule", "Balas Hapus")
     connect(c, "Rute API", "Pecah Chat Pesanan", routes.index("order_save"))
+    connect(c, "Rute API", "Unggah Foto WA", routes.index("wa_photo"))
+    chain(c, "Unggah Foto WA", "Pasang Foto WA", "Balas")
     chain(c, "Pecah Chat Pesanan", "Rute Chat Pesanan")
     for i, t in enumerate(CHAT_NODES):
         connect(c, "Rute Chat Pesanan", t, i)
