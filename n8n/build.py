@@ -817,14 +817,6 @@ def admin_api():
         dt_delete("Hapus Log WA", [1860, 4220], "events",
                   [("account_id", "eq", "={{ $('Proses Permintaan').first().json.wa.phone_number_id }}")], executeOnce=True),
         respond("Balas Lepas WA", [2100, 4220], first_resp, executeOnce=True),
-        # --- Foto profil WhatsApp: isi file dikirim node HTTP Request (Code node merusak body biner), lalu handle-nya dipasang ke profil
-        node("Unggah Foto WA", "n8n-nodes-base.httpRequest", 4.2, [1380, 5020], {
-            "method": "POST", "url": "={{ $json.upload_url }}", "sendHeaders": True, "headerParameters": {"parameters": [
-                {"name": "Authorization", "value": "={{ 'OAuth ' + $json.wa.access_token }}"}, {"name": "file_offset", "value": "0"}]},
-            "sendBody": True, "contentType": "binaryData", "inputDataFieldName": "data",
-            "options": {"timeout": 30000, "response": {"response": {"fullResponse": True, "neverError": True, "responseFormat": "json"}}},
-        }, onError="continueRegularOutput"),
-        code_node("Pasang Foto WA", [1620, 5020], "wa_photo_set.js"),
         # --- Pesanan: konfirmasi lunas (stok dikurangi) / tolak bukti / batalkan
         order_write("Simpan Pesanan", [1380, 4380], "$json.order", executeOnce=True),
         code_node("Pecah Stok", [1620, 4380], "order_stock_split.js"),
@@ -895,6 +887,14 @@ def admin_api():
                  executeOnce=True, alwaysOutputData=True),
         redirect("Kembali ke Panel", [2440, 2880], "={{ $('Tukar Kode Login').first().json.location }}"),
         redirect("Tautkan Gagal", [1340, 3060], "={{ $json.location }}"),
+        # --- Foto profil WhatsApp: isi file dikirim node HTTP Request (Code node merusak body biner), lalu handle-nya dipasang ke profil
+        node("Unggah Foto WA", "n8n-nodes-base.httpRequest", 4.2, [1380, 5020], {
+            "method": "POST", "url": "={{ $json.upload_url }}", "sendHeaders": True, "headerParameters": {"parameters": [
+                {"name": "Authorization", "value": "={{ 'OAuth ' + $json.wa.access_token }}"}, {"name": "file_offset", "value": "0"}]},
+            "sendBody": True, "contentType": "binaryData", "inputDataFieldName": "data",
+            "options": {"timeout": 30000, "response": {"response": {"fullResponse": True, "neverError": True, "responseFormat": "json"}}},
+        }, onError="continueRegularOutput"),
+        code_node("Pasang Foto WA", [1620, 5020], "wa_photo_set.js"),
     ]
     c = {}
     chain(c, "Webhook API", "Baca Settings", "Cari Sesi", "Baca User", "Baca Beta", "Baca Akun Grup", "Baca TikTok Grup", "Baca Halaman FB Grup",
