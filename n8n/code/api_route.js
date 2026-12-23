@@ -17,6 +17,7 @@ const base = String(settings.public_url || '').replace(/\/$/, '');
 //#include lib_tiktok.js
 //#include lib_fb.js
 //#include lib_wa.js
+//#include lib_wa_profile.js
 //#include lib_s3.js
 //#include lib_orders.js
 //#include lib_beta.js
@@ -867,6 +868,44 @@ switch (action) {
     const r = await waApi('POST', '/' + wa.waba_id + '/subscribed_apps');
     if (!r.ok) return waRespondErr(r);
     return reply('direct', { ok: true });
+  }
+
+  case 'wa.profile': {
+    // Profil bisnis yang dilihat pelanggan di WhatsApp
+    if (!wa) return needWa();
+    const r = await waApi('GET', '/' + wa.phone_number_id + '/whatsapp_business_profile', { qs: { fields: WA_PROFILE_FIELDS } });
+    if (!r.ok) return waRespondErr(r);
+    return reply('direct', { ok: true, profile: waProfileOut(r.body) });
+  }
+
+  case 'wa.profile.save': {
+    if (!wa) return needWa();
+    const c = cleanWaProfile(p.profile);
+    if (c.error) return fail(c.error);
+    const path = '/' + wa.phone_number_id + '/whatsapp_business_profile';
+    const r = await waApi('POST', path, { body: Object.assign({ messaging_product: 'whatsapp' }, c.fields) });
+    if (!r.ok) return waRespondErr(r);
+    // Dibaca ulang supaya panel menampilkan yang benar-benar tersimpan di WhatsApp
+    const now = await waApi('GET', path, { qs: { fields: WA_PROFILE_FIELDS } });
+    return reply('direct', { ok: true, profile: now.ok ? waProfileOut(now.body) : null });
+  }
+
+  case 'wa.profile.photo': {
+    // Unggah bertahap Meta: 1) buka sesi unggah di app pemilik token, 2) kirim isi file, 3) pasang handle ke profil.
+    // Langkah 2 memakai node HTTP Request karena Code node mengubah Buffer di body menjadi JSON (foto rusak); langkah 3 di wa_photo_set.js.
+    if (!wa) return needWa();
+    const c = cleanWaPhoto(p.photo);
+    if (c.error) return fail(c.error);
+    const appId = String(wa.app_id || (waOwnSecret(wa) ? '' : settings.fb_app_id) || '');
+    if (!appId) return fail('ID app Meta nomor ini belum diketahui. Hubungkan ulang nomor di menu WhatsApp.');
+    const s = await waApi('POST', '/' + appId + '/uploads', { qs: { file_name: 'profil.jpg', file_length: c.size, file_type: 'image/jpeg' } });
+    if (!s.ok) return waRespondErr(s);
+    const id = String(s.body.id || '');
+    if (!/^upload:[^\s/]+$/.test(id)) return fail('WhatsApp tidak memberi tempat unggah foto. Coba lagi.');
+    const proof = waOwnSecret(wa) ? waProof(wa.access_token, waOwnSecret(wa)) : '';
+    const out = reply('wa_photo', { ok: true }, { wa: waRow(wa), upload_url: WAG() + '/' + id + (proof ? (id.includes('?') ? '&' : '?') + 'appsecret_proof=' + proof : '') });
+    out[0].binary = { data: { data: c.base64, mimeType: 'image/jpeg', fileName: 'profil.jpg' } };
+    return out;
   }
 
   case 'fb.posts': {

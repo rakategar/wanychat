@@ -676,6 +676,7 @@ def admin_api():
               "account_unlink", "analytics", "user_update", "tt_update", "tt_unlink", "trial_check", "trial_sync",
               "fb_update", "fb_unlink", "product_save", "product_delete", "pay_save", "pay_delete",
               "wa_update", "wa_unlink", "order_save", "beta_apply"]
+    routes.append("wa_photo")
     list_body = "={{ { ok: true, %s: $input.all().map(i => i.json).filter(r => r.id) } }}"
     first_resp = "={{ $('Proses Permintaan').first().json.response }}"
     rule_values = {c: "={{ $json." + c + " }}" for c in RULE_COLS}
@@ -816,6 +817,14 @@ def admin_api():
         dt_delete("Hapus Log WA", [1860, 4220], "events",
                   [("account_id", "eq", "={{ $('Proses Permintaan').first().json.wa.phone_number_id }}")], executeOnce=True),
         respond("Balas Lepas WA", [2100, 4220], first_resp, executeOnce=True),
+        # --- Foto profil WhatsApp: isi file dikirim node HTTP Request (Code node merusak body biner), lalu handle-nya dipasang ke profil
+        node("Unggah Foto WA", "n8n-nodes-base.httpRequest", 4.2, [1380, 5020], {
+            "method": "POST", "url": "={{ $json.upload_url }}", "sendHeaders": True, "headerParameters": {"parameters": [
+                {"name": "Authorization", "value": "={{ 'OAuth ' + $json.wa.access_token }}"}, {"name": "file_offset", "value": "0"}]},
+            "sendBody": True, "contentType": "binaryData", "inputDataFieldName": "data",
+            "options": {"timeout": 30000, "response": {"response": {"fullResponse": True, "neverError": True, "responseFormat": "json"}}},
+        }, onError="continueRegularOutput"),
+        code_node("Pasang Foto WA", [1620, 5020], "wa_photo_set.js"),
         # --- Pesanan: konfirmasi lunas (stok dikurangi) / tolak bukti / batalkan
         order_write("Simpan Pesanan", [1380, 4380], "$json.order", executeOnce=True),
         code_node("Pecah Stok", [1620, 4380], "order_stock_split.js"),
@@ -896,6 +905,8 @@ def admin_api():
                "Pindah Akun", "Lepas Akun", "Baca Events Analitik", "Simpan User", "Simpan TikTok", "Lepas TikTok",
                "Baca Semua Trial", "Perbarui Trial", "Simpan Halaman FB", "Lepas Halaman FB", "Simpan Produk", "Hapus Produk",
                "Simpan Metode Bayar", "Hapus Metode Bayar", "Simpan WhatsApp", "Lepas WhatsApp", "Simpan Pesanan", "Simpan Beta"]
+    targets.append("Unggah Foto WA")
+    chain(c, "Unggah Foto WA", "Pasang Foto WA", "Balas")
     for i, t in enumerate(targets):
         connect(c, "Rute API", t, i)
     chain(c, "Update Akun", "Balas Update Akun")

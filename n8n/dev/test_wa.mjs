@@ -383,5 +383,47 @@ api = fakeGraph()
 out = await run('api_route.js', apiFixture({ action: 'wa.register', accounts: [wa(PN, { pin: '135790' })] }), api.http)
 check('wa.register: daftar ulang memakai PIN tersimpan', api.find('POST', new RegExp('^/' + PN + '/register$'))[0].body.pin === '135790' && out[0].response.ok === true, { out, calls: api.calls })
 
+console.log('Profil bisnis WhatsApp')
+const PROF = '/' + PN + '/whatsapp_business_profile'
+const profRoutes = { ['GET ' + PROF]: { statusCode: 200, body: { data: [{ about: 'Buka', websites: ['https://toko.id/'], vertical: 'RETAIL', profile_picture_url: 'https://pps.whatsapp.net/a.jpg', messaging_product: 'whatsapp' }] } } }
+api = fakeGraph(profRoutes)
+out = await run('api_route.js', apiFixture({ action: 'wa.profile', accounts: [wa()] }), api.http)
+check('wa.profile: dibaca dari WhatsApp, field kosong jadi teks kosong', out[0].response.profile?.about === 'Buka' && out[0].response.profile.email === '' && out[0].response.profile.photo_url.startsWith('https://pps')
+  && out[0].response.profile.websites.length === 1, out)
+out = await run('api_route.js', apiFixture({ action: 'wa.profile' }), api.http)
+check('wa.profile tanpa nomor: 409', out[0].status === 409, out)
+const saveProf = async (profile, routes = profRoutes) => { api = fakeGraph(routes); out = await run('api_route.js', apiFixture({ action: 'wa.profile.save', payload: { profile }, accounts: [wa()] }), api.http); return api.find('POST', /whatsapp_business_profile$/) }
+let sent = await saveProf({ description: ' Kaos polos ', websites: ['toko.id', ''], access_token: 'x' })
+check('wa.profile.save: hanya field yang dikirim, situs diberi https://', sent.length === 1 && JSON.stringify(sent[0].body) === JSON.stringify({ messaging_product: 'whatsapp', description: 'Kaos polos', websites: ['https://toko.id'] })
+  && out[0].response.profile.vertical === 'RETAIL', { sent, out })
+sent = await saveProf({ email: '', websites: [] })
+check('wa.profile.save: email & situs bisa dikosongkan', sent[0]?.body.email === '' && sent[0].body.websites.length === 0, sent)
+for (const [n, bad] of Object.entries({ 'Tentang kosong': { about: ' ' }, 'Tentang 140 karakter': { about: 'a'.repeat(140) }, 'deskripsi 513 karakter': { description: 'a'.repeat(513) }, 'email salah': { email: 'toko' },
+  'situs javascript:': { websites: ['javascript:alert(1)'] }, '3 situs': { websites: ['a.id', 'b.id', 'c.id'] }, 'kategori asing': { vertical: 'HACK' }, 'tanpa perubahan': {} })) {
+  sent = await saveProf(bad)
+  check('wa.profile.save menolak: ' + n, out[0].status === 400 && !sent.length, { out, sent })
+}
+sent = await saveProf({ about: '😀'.repeat(139) })
+check('wa.profile.save: emoji dihitung satu karakter', sent.length === 1, out)
+await saveProf({ about: 'x' }, { ['POST ' + PROF]: { statusCode: 400, body: { error: { code: 100, message: '(#100) Invalid parameter' } } } })
+check('wa.profile.save: penolakan Meta diteruskan', out[0].status === 400 && /Invalid parameter/.test(out[0].response.error), out)
+
+const jpg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), crypto.randomBytes(3000)])
+const photo = async (v, acc = wa()) => { api = fakeGraph({ 'POST /\\w+/uploads': { statusCode: 200, body: { id: 'upload:MTphd?sig=ARZ' } } }); out = await run('api_route.js', apiFixture({ action: 'wa.profile.photo', payload: { photo: v }, accounts: [acc] }), api.http) }
+await photo('data:image/jpeg;base64,' + jpg.toString('base64'))
+check('wa.profile.photo: sesi unggah di app Wanychat, ukuran & jenis benar', out[0].route === 'wa_photo' && api.calls[0].path === '/4227/uploads' && api.calls[0].qs.file_length === jpg.length && api.calls[0].qs.file_type === 'image/jpeg'
+  && /\/upload:MTphd\?sig=ARZ$/.test(out[0].upload_url), { out, calls: api.calls })
+check('wa.profile.photo: token tidak ada di balasan browser', !JSON.stringify(out[0].response).includes('EAAtok'), out[0].response)
+await photo(jpg.toString('base64'), wa(PN, { app_secret: 'c'.repeat(32), app_id: '5550001' }))
+check('wa.profile.photo app sendiri: sesi unggah di app penjual', api.calls[0].path === '/5550001/uploads' && !!api.calls[0].qs.appsecret_proof && /&appsecret_proof=[0-9a-f]{64}$/.test(out[0].upload_url), { out, calls: api.calls })
+await photo(Buffer.from('<svg onload=alert(1)>'.repeat(20)).toString('base64'))
+check('wa.profile.photo: bukan JPEG ditolak sebelum memanggil Meta', out[0].status === 400 && !api.calls.length, out)
+const setPhoto = (body, routes = profRoutes) => { api = fakeGraph(routes); return run('wa_photo_set.js', { 'Baca Settings': settings, 'Proses Permintaan': { wa: wa() } }, api.http, { input: [body] }) }
+out = await setPhoto({ statusCode: 200, body: { h: '4::aW1h' } })
+check('foto: handle dipasang ke profil', out[0].status === 200 && api.find('POST', /whatsapp_business_profile$/)[0]?.body.profile_picture_handle === '4::aW1h' && out[0].response.profile.photo_url.startsWith('https://pps')
+  && !JSON.stringify(out).includes('EAAtok'), { out, calls: api.calls })
+out = await setPhoto({ statusCode: 400, body: { error: { message: 'Bad file' } } })
+check('foto: unggah gagal tidak mengubah profil', out[0].status === 400 && /Bad file/.test(out[0].response.error) && !api.calls.length, out)
+
 console.log(failN ? `\n${pass} lulus, ${failN} GAGAL` : `\nOK ${pass} tes`)
 process.exit(failN ? 1 : 0)

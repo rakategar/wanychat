@@ -23,13 +23,14 @@ import CatalogPage from './pages/Catalog'
 import OrdersPage from './pages/Orders'
 import InboxPage from './pages/Inbox'
 import WhatsAppPage, { WhatsAppConnect } from './pages/WhatsApp'
+import WhatsAppProfilePage from './pages/WhatsAppProfile'
 import { BetaGate, BetaLanding, BetaWelcome } from './pages/Beta'
 
 // Dasbor superadmin dimuat terpisah: tidak ikut terunduh oleh pengguna biasa
 const AdminApp = lazy(() => import('./admin/AdminApp'))
 
 // 'tiktok' = alamat lama (redirect OAuth TikTok): membuka dasbor kanal TikTok
-export type Page = 'dashboard' | 'automations' | 'comments' | 'activity' | 'analytics' | 'billing' | 'settings' | 'tiktok' | 'posting' | 'messenger' | 'catalog' | 'payments' | 'whatsapp' | 'orders' | 'inbox'
+export type Page = 'dashboard' | 'automations' | 'comments' | 'activity' | 'analytics' | 'billing' | 'settings' | 'tiktok' | 'posting' | 'messenger' | 'catalog' | 'payments' | 'whatsapp' | 'profile' | 'orders' | 'inbox'
 type Channel = SocialAccount['type'] | 'none'
 type NavItem = { id: Page; label: string; icon: IconName }
 
@@ -59,6 +60,7 @@ const CHANNEL_NAV: Record<Channel, NavItem[]> = {
   whatsapp: [
     { id: 'dashboard', label: 'Beranda', icon: 'home' },
     { id: 'automations', label: 'Automasi', icon: 'flow' },
+    { id: 'profile', label: 'Profil', icon: 'user' },
     { id: 'activity', label: 'Aktivitas', icon: 'list' },
   ],
   none: [{ id: 'dashboard', label: 'Beranda', icon: 'home' }, { id: 'posting', label: 'Posting', icon: 'send' }],
@@ -76,7 +78,7 @@ const ACCOUNT_NAV: NavItem[] = [
   { id: 'billing', label: 'Langganan', icon: 'card' },
   { id: 'settings', label: 'Pengaturan', icon: 'gear' },
 ]
-const PAGES: Page[] = ['dashboard', 'automations', 'comments', 'activity', 'analytics', 'billing', 'settings', 'tiktok', 'posting', 'messenger', 'catalog', 'payments', 'whatsapp', 'orders', 'inbox']
+const PAGES: Page[] = ['dashboard', 'automations', 'comments', 'activity', 'analytics', 'billing', 'settings', 'tiktok', 'posting', 'messenger', 'catalog', 'payments', 'whatsapp', 'profile', 'orders', 'inbox']
 const AUTH_MODES: AuthMode[] = ['login', 'register', 'verify', 'forgot', 'reset']
 
 // Hash route: "" / "#/" = landing (tanpa panggilan API), "#/login" dst = halaman akun, "#/onboarding" = user baru,
@@ -319,6 +321,7 @@ function UserApp() {
         {channel === 'whatsapp' && me.whatsapp && ['dashboard', 'automations', 'activity'].includes(page) && (
           <WhatsAppPage key={me.whatsapp.phone_number_id} view={page as 'dashboard'} wa={me.whatsapp} accounts={accounts} billing={billing} go={go} reload={loadMe} />
         )}
+        {channel === 'whatsapp' && me.whatsapp && page === 'profile' && <WhatsAppProfilePage key={me.whatsapp.phone_number_id} wa={me.whatsapp} />}
         {page === 'whatsapp' && <WhatsAppConnect accounts={accounts} billing={billing} />}
         {channel !== 'tiktok' && channel !== 'facebook' && channel !== 'whatsapp' && <>
           {page === 'dashboard' && <Dashboard me={me} go={go} reload={loadMe} />}

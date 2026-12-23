@@ -70,6 +70,7 @@ export async function demo(action: string): Promise<Record<string, unknown>> {
       { id: 3, kind: 'qris', label: 'QRIS Warung Senja', account_no: '', account_name: '', note: '', image: 'q', image_url: '/brand/maskot.webp', active: true },
     ] }
     case 'wa.status': return { ...base, connected: true, ready: true, whatsapp: me.whatsapp, profile: { display_phone_number: '+62 811-2233-4455', verified_name: 'Warung Senja', quality_rating: 'GREEN', messaging_limit_tier: 'TIER_1K' }, error: '', subscribed: true, active: true, rules_used: 1, webhook_url: '' }
+    case 'wa.profile': case 'wa.profile.save': case 'wa.profile.photo': return { ...base, profile: { about: 'Buka setiap hari 10.00-22.00', address: 'Jl. Kemang Raya 12, Jakarta Selatan', description: 'Masakan rumahan khas Jawa. Pesan antar, katering, dan nasi box.', email: 'halo@warungsenja.id', websites: ['https://warungsenja.id'], vertical: 'RESTAURANT', photo_url: '/lp/kuliner.webp' } }
     case 'orders.list': return { ...base, storage: true, orders: [
       { order_id: 'W261211-K7QD', channel: 'whatsapp', account_id: '1060', account_name: '+62 811-2233-4455', contact_id: '6281', contact_name: 'Budi Santoso',
         items: [{ product_id: 1, code: 'NG-01', name: 'Nasi Goreng Senja', qty: 2, price: 25000, unit: 'porsi' }, { product_id: 2, code: 'ES-02', name: 'Es Kopi Susu Aren', qty: 1, price: 18000, unit: 'gelas' }],
