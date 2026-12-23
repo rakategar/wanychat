@@ -568,6 +568,8 @@ def scheduler():
         dt_get("Baca Billing", [660, -160], "billing", alwaysOutputData=True, executeOnce=True),
         dt_get("Baca Usage", [660, 160], "usage", filters=[("month", "eq", MONTH)], alwaysOutputData=True, executeOnce=True),
         dt_get("Baca Follow Up Pending", [880, 0], "followups", filters=[("status", "eq", "pending")], executeOnce=True),
+        dt_get("Baca Jeda Bot", [880, 160], "events", filters=[("type", "eq", "paused")], order=("createdAt", "DESC"), limit=1000,
+               alwaysOutputData=True, executeOnce=True),
         code_node("Kirim Follow Up", [1100, 0], "sched_followup.js"),
         switch("Rute Hasil", [1320, 0], "kind", ["update", "log", "usage"] + CHAT_KINDS),
         *chat_writes(1820, -100),
@@ -639,7 +641,7 @@ def scheduler():
     ]
     c = {}
     chain(c, "Cek Follow Up", "Baca Settings", "Baca Akun", "Baca Halaman FB", "Baca Kontak", "Baca Billing", "Baca Usage",
-          "Baca Follow Up Pending", "Kirim Follow Up", "Rute Hasil")
+          "Baca Follow Up Pending", "Baca Jeda Bot", "Kirim Follow Up", "Rute Hasil")
     connect(c, "Rute Hasil", "Update Follow Up", 0)
     connect(c, "Rute Hasil", "Simpan Log", 1)
     connect(c, "Rute Hasil", "Simpan Usage", 2)

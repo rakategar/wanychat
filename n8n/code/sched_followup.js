@@ -5,6 +5,7 @@ const helpers = this.helpers;
 const settings = {};
 for (const it of $('Baca Settings').all()) if (it.json.key) settings[it.json.key] = it.json.value ?? '';
 //#include lib_chat.js
+//#include lib_loop.js
 const chat = chatBook();
 const contacts = {};
 for (const it of $('Baca Kontak').all()) if (it.json.ig_user_id) contacts[it.json.account_id + ':' + it.json.ig_user_id] = it.json;
@@ -37,9 +38,29 @@ const now = Date.now();
 const DAY = 24 * 3600 * 1000;
 const out = [];
 
-for (const item of $('Baca Follow Up Pending').all()) {
-  const f = item.json;
-  if (!f.id || f.status !== 'pending') continue;
+// Satu kontak bisa memicu automasi yang sama berkali-kali: hanya jadwal terbarunya yang dikirim, bukan satu follow-up per pesan
+const pending = $('Baca Follow Up Pending').all().map(i => i.json).filter(f => f && f.id && f.status === 'pending');
+const dueMs = (f) => new Date(f.due_at).getTime() || 0;
+const fuKey = (f) => [f.account_id, f.ig_user_id, f.rule_id].join(':');
+const newest = {};
+for (const f of pending) {
+  const n = newest[fuKey(f)];
+  if (!n || dueMs(f) > dueMs(n) || (dueMs(f) === dueMs(n) && Number(f.id) > Number(n.id))) newest[fuKey(f)] = f;
+}
+
+// Kontak yang dikenali sebagai bot dalam 24 jam terakhir tidak dikirimi follow-up: pesan itu akan memancingnya membalas lagi
+const bots = new Set($('Baca Jeda Bot').all().map(i => i.json)
+  .filter(e => e && String(e.text || '').startsWith(LOOP_MARK) && now - new Date(e.createdAt).getTime() < DAY).map(e => e.account_id + ':' + e.ig_user_id));
+
+for (const f of pending) {
+  if (bots.has(f.account_id + ':' + f.ig_user_id)) {
+    out.push({ json: { kind: 'update', id: f.id, status: 'expired', sent_at: null, error: 'lawan bicara sepertinya bot' } });
+    continue;
+  }
+  if (newest[fuKey(f)] !== f) {
+    out.push({ json: { kind: 'update', id: f.id, status: 'expired', sent_at: null, error: 'digabung dengan follow-up yang lebih baru' } });
+    continue;
+  }
   const due = new Date(f.due_at).getTime();
   if (!(due <= now)) continue;
 
