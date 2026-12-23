@@ -83,11 +83,16 @@ for (const it of $('Baca Metode Bayar').all()) if (it.json && it.json.id && it.j
 const openOrders = $('Baca Pesanan Terbuka').all().map(i => i.json).filter(o => o && o.order_id && o.owner_id);
 // Riwayat DM per pengirim (dibaca Engine untuk pengirim pertama di webhook) -> konteks AI DM
 const dmHist = {};
+const loopHist = {}; // semua jenis log, untuk mengenali lawan bicara yang bot (lib_loop.js)
 for (const it of $('Baca Riwayat DM').all()) {
   const e = it.json || {};
+  if (e.ig_user_id) (loopHist[e.account_id + ':' + e.ig_user_id] = loopHist[e.account_id + ':' + e.ig_user_id] || []).push(e);
   if (e.ig_user_id && ['dm_in', 'dm_out', 'admin_reply'].includes(e.type) && e.status !== 'error' && e.text) (dmHist[String(e.account_id) + ':' + String(e.ig_user_id)] = dmHist[String(e.account_id) + ':' + String(e.ig_user_id)] || []).push(e);
 }
 const isPage = body.object === 'page';
+// Pengirim DM Instagram yang akunnya juga terhubung ke Wanychat (ID pengirim berbeda per akun, jadi dikenali dari username)
+const ownNames = new Set($('Baca Akun').all().map(i => i.json).filter(a => a && a.username && a.access_token).map(a => String(a.username).toLowerCase()));
+const ownBot = (username) => !isPage && ownNames.has(String(username || '').toLowerCase());
 const G = isPage
   ? 'https://graph.facebook.com/' + (settings.fb_graph_version || settings.graph_version || 'v23.0')
   : 'https://graph.instagram.com/' + (settings.graph_version || 'v23.0');
@@ -503,8 +508,8 @@ for (const entry of body.entry || []) {
     if (!reply && !rule && !sys && !payload && !refCode && text.trim()) {
       const aiRule = rules.find(r => r.channel === 'dm' && isTrue(r.ai_fallback));
       if (aiRule && account.ai_enabled !== false && account.ai_enabled !== 'false' && settings.gemini_enabled !== 'false') {
-        const loop = loopStop(dmHist[accId + ':' + uid]);
-        if (loop) { log({ type: 'paused', status: 'skipped', rule: aiRule, uid, username, ref: mid, text: loopText(loop) }); continue; }
+        const loop = loopStop(loopHist[accId + ':' + uid], { text, known: ownBot(username) });
+        if (loop) { log({ type: 'paused', status: 'skipped', rule: aiRule, uid, username, ref: mid, text: loop }); continue; }
         // Kuota AI paket dulu, lalu kredit top-up (sama seperti balasan komentar)
         if (g.ai < Number(plan.ai || 0)) { u.ai++; g.ai++; }
         else if (creditBalance(g) > 0) { g.used++; g.changed = true; }
@@ -534,8 +539,8 @@ for (const entry of body.entry || []) {
     if (!reply) continue;
     const logRule = rule || { id: '', name: label };
     const body = wm(fill(reply, username));
-    const loop = payload || refCode ? '' : loopStop(dmHist[accId + ':' + uid], body);
-    if (loop) { log({ type: 'paused', status: 'skipped', rule: logRule, uid, username, ref: mid, text: loopText(loop) }); continue; }
+    const loop = payload || refCode ? '' : loopStop(loopHist[accId + ':' + uid], { text, body, known: ownBot(username) });
+    if (loop) { log({ type: 'paused', status: 'skipped', rule: logRule, uid, username, ref: mid, text: loop }); continue; }
     if (!dmLeft()) { quotaLog({ what: 'DM', limit: plan.dm, rule: logRule, uid, username, ref: mid }); continue; }
 
     const r = quick ? Object.assign(await api.send({ id: uid }, { text: body, quick_replies: quick }), { text: body })
