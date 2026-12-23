@@ -186,7 +186,47 @@ export interface Me {
   billing: Billing
   announcement: string
   orders_pending?: number // bukti bayar yang menunggu dicek penjual
+  inbox?: boolean // fitur Inbox dibuka untuk akun ini (setelan superadmin)
 }
+
+// ----- Inbox: DM dari akun-akun yang terhubung -----
+export interface InboxAccount { channel: 'instagram' | 'facebook'; id: string; name: string; avatar: string; active: boolean; error: string }
+export interface InboxConv {
+  id: string
+  channel: InboxAccount['channel']
+  account_id: string
+  contact_id: string
+  username: string
+  name: string
+  avatar: string
+  last_text: string
+  last_type: string
+  last_dir: 'in' | 'out' | ''
+  last_source: string
+  last_at: string
+  last_in_at: string // jendela balas Meta: 24 jam sejak pesan terakhir pelanggan
+  unread: boolean
+  done: boolean
+  paused_until: string // bot diam sampai waktu ini
+}
+export interface InboxMedia { t: string; url: string; name: string; mime: string }
+export interface InboxMsg {
+  id: number
+  mid: string
+  dir: 'in' | 'out'
+  source: 'customer' | 'bot' | 'ai' | 'admin' | 'app'
+  type: string
+  text: string
+  status: 'ok' | 'error' | 'sending'
+  error: string
+  ref: string // penanda kiriman dari browser, supaya kiriman ulang tidak dobel
+  rule: string
+  at: string
+  media: InboxMedia[]
+}
+export interface InboxOrder { order_id: string; status: OrderStatus; total: number; items: { name: string; qty: number }[]; created_at: string }
+export interface InboxSync { cursor: string; full: boolean; unread: number; conversations: InboxConv[]; messages: InboxMsg[]; accounts?: InboxAccount[] }
+export interface InboxThread { conversation: InboxConv; more: boolean; messages: InboxMsg[]; orders: InboxOrder[] }
 
 export interface Media {
   id: string
@@ -328,8 +368,14 @@ export async function saApi<T = Record<string, unknown>>(action: string, payload
   return post<T>('/sa-api', { 'x-wany-sa': '1' }, action, payload)
 }
 
+// Inbox punya webhook sendiri yang ringan karena dipanggil tiap beberapa detik
+export async function inboxApi<T = Record<string, unknown>>(action: string, payload?: unknown): Promise<T> {
+  return post<T>('/inbox-api', {}, action, payload)
+}
+
 async function post<T>(url: string, headers: Record<string, string>, action: string, payload?: unknown): Promise<T> {
   if (import.meta.env.VITE_DEMO && url === '/api') return (await import('./demo')).demo(action) as Promise<T>
+  if (import.meta.env.VITE_DEMO && url === '/inbox-api') return (await import('./demo')).demoInbox(action, payload as Record<string, unknown>) as Promise<T>
   let res: Response
   try {
     res = await fetch(url, {

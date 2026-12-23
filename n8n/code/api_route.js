@@ -21,6 +21,7 @@ const base = String(settings.public_url || '').replace(/\/$/, '');
 //#include lib_orders.js
 //#include lib_beta.js
 //#include lib_mail.js
+//#include lib_chat.js
 
 const session = $('Cari Sesi').first().json;
 const sessionValid = !!(session && session.token && session.user_id && (!session.expires_at || new Date(session.expires_at) > new Date()));
@@ -120,6 +121,14 @@ const fmtNum = (n) => Math.round(n).toLocaleString('id-ID');
 // Kabari pelanggan lewat kanal asal pesanan. Di luar jendela 24 jam Instagram / WhatsApp menolak pesan bebas;
 // Messenger memakai tag POST_PURCHASE_UPDATE (update pembelian) bila balasan biasa ditolak.
 async function notifyCustomer(o, text) {
+  const r = await notifySend(o, text);
+  if (['instagram', 'facebook'].includes(o.channel) && r.ok) {
+    chat.add({ gid, channel: o.channel, acc: o.account_id, contact: o.contact_id, dir: 'out', source: 'bot', mid: r.id, text: String(text).slice(0, 1000), rule: 'Pesanan' });
+  }
+  return r;
+}
+const chat = chatBook(); // pesan ke pelanggan dari sini ikut tercatat di Inbox (route order_save -> node "Pecah Chat Pesanan")
+async function notifySend(o, text) {
   try {
     if (o.channel === 'whatsapp') {
       const w = waRows.find(x => String(x.phone_number_id) === String(o.account_id));
@@ -137,7 +146,7 @@ async function notifyCustomer(o, text) {
         body: Object.assign({ recipient: { id: String(o.contact_id) }, message: { text: text.slice(0, 1000) } }, extra),
         json: true, ignoreHttpStatusErrors: true, returnFullResponse: true, timeout: 20000 });
       const b = res.body || {};
-      return res.statusCode < 400 && !b.error ? { ok: true } : { ok: false, error: (b.error && b.error.message) || ('HTTP ' + res.statusCode) };
+      return res.statusCode < 400 && !b.error ? { ok: true, id: b.message_id || '' } : { ok: false, error: (b.error && b.error.message) || ('HTTP ' + res.statusCode) };
     };
     if (!isFbO) return await post({});
     const r = await post({ messaging_type: 'RESPONSE' });
@@ -389,7 +398,7 @@ switch (action) {
   case 'auth.me': {
     const res = { ok: true, user: publicUser(user), account: acc ? publicAccount() : null, tiktok: tt ? ttPublic(tt) : null, facebook: fb ? fbPublic(fb) : null,
       whatsapp: wa ? waPublic(wa) : null, accounts: listAccounts(), billing: billingView(), announcement: settings.announcement || '',
-      orders_pending: orderRows.filter(o => o.status === 'menunggu_verifikasi').length, beta: publicBeta(beta, betaRow, settings) };
+      orders_pending: orderRows.filter(o => o.status === 'menunggu_verifikasi').length, inbox: chatOn(gid), beta: publicBeta(beta, betaRow, settings) };
     if (sessionStale()) return switchSession(res);
     // Akun yang ditautkan selama trial ikut dicatat di ledger, jadi tidak bisa dipakai untuk trial berikutnya
     if (trialRow && billing && billing.status === 'trial') {
@@ -1093,7 +1102,7 @@ switch (action) {
     }
     const n = p.notify === false ? { ok: false, skipped: true } : await notifyCustomer(o, msg);
     return reply('order_save', { ok: true, status: row.status, warning, notified: !!n.ok,
-      notify_error: n.ok || n.skipped ? '' : 'Pelanggan tidak bisa dikabari otomatis (' + n.error + '). Kabari manual lewat aplikasi chat.' }, { order: row, stock });
+      notify_error: n.ok || n.skipped ? '' : 'Pelanggan tidak bisa dikabari otomatis (' + n.error + '). Kabari manual lewat aplikasi chat.' }, { order: row, stock, chat: chat.items().map(i => i.json) });
   }
 
   case 'logs.clear':

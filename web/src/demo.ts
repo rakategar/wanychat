@@ -1,7 +1,7 @@
 // Mode demo khusus pengembangan (VITE_DEMO=1): data palsu agar tampilan dasbor bisa dicek tanpa login.
 // Tidak ikut ke build produksi: api.ts hanya mengimpor file ini di cabang import.meta.env.VITE_DEMO.
 import { DEFAULT_PLANS } from './plans'
-import type { BetaInfo, BetaStatus, Billing, EventRow, Me, Rule } from './api'
+import type { BetaInfo, BetaStatus, Billing, EventRow, InboxConv, InboxMsg, InboxOrder, Me, Rule } from './api'
 
 const now = Date.now()
 const ago = (min: number) => new Date(now - min * 60000).toISOString()
@@ -21,7 +21,7 @@ const me: Me = {
     { type: 'tiktok', id: 'tt-demo', username: 'warungsenja', name: 'Warung Senja', avatar: '/lp/av/5.webp', current: true, active: true, connected_at: ago(2000), token_refresh_error: '' },
     { type: 'facebook', id: '1029', username: 'Warung Senja Official', name: 'Warung Senja Official', avatar: '/lp/av/5.webp', current: true, active: true, connected_at: ago(3000), token_refresh_error: '' },
     { type: 'whatsapp', id: '1060', username: '+62 811-2233-4455', name: 'Warung Senja', avatar: '/brand/whatsapp.png', current: true, active: true, connected_at: ago(1500), token_refresh_error: '' }],
-  billing, announcement: '', orders_pending: 1,
+  billing, announcement: '', orders_pending: 1, inbox: true,
 }
 const ev = (id: number, type: string, username: string, text: string, min: number, status = 'ok'): EventRow =>
   ({ id, type, status, rule_id: 'r1', rule_name: 'Kirim katalog', ig_user_id: 'u' + id, username, ref_id: '', media_id: 'm1', text, error: '', createdAt: ago(min) }) as EventRow
@@ -93,5 +93,56 @@ export async function demo(action: string): Promise<Record<string, unknown>> {
     case 'wa.setup': return { ...base, ready: true, webhook_url: 'https://wanychat.remot.in/webhook/wany-wa', verify_token: 'wany-wa-3f9a1c0d7b2e4a6f8c1d0e9b', wanychat_app_id: '4227152544202744' }
     case 'trial.start': throw new Error('Akun Instagram/TikTok yang terhubung sudah pernah memakai free trial.')
     default: return base
+  }
+}
+
+// ----- Inbox demo: percakapan palsu di memori, balasan yang dikirim ikut tersimpan sampai halaman dimuat ulang -----
+const cv = (n: number, name: string, username: string, min: number, extra: Partial<InboxConv> = {}): InboxConv => ({
+  id: 'instagram:1784:' + n, channel: 'instagram', account_id: '1784', contact_id: String(n), username, name, avatar: n % 2 ? `/lp/av/${(n % 6) + 1}.webp` : '',
+  last_text: '', last_type: 'text', last_dir: 'in', last_source: 'customer', last_at: ago(min), last_in_at: ago(min), unread: false, done: false, paused_until: '', ...extra })
+let seq = 100
+const mg = (source: InboxMsg['source'], text: string, min: number, extra: Partial<InboxMsg> = {}): InboxMsg => ({
+  id: ++seq, mid: 'm' + seq, dir: source === 'customer' ? 'in' : 'out', source, type: 'text', text, status: 'ok', error: '', ref: '', rule: '', at: ago(min), media: [], ...extra })
+const boxConvs: InboxConv[] = [
+  cv(1, 'Nadia Rahma', 'nadia.r', 3, { unread: true, last_text: 'Kalau ambil 3 box bisa dikirim sore ini kak?' }),
+  cv(2, 'Dimas Kurnia', 'dimas.k', 18, { last_dir: 'out', last_source: 'ai', last_text: 'Hari ini buka sampai jam 9 malam ya kak.' }),
+  cv(3, 'Tika Wulandari', 'tika.w', 46, { unread: true, last_type: 'image' }),
+  cv(4, 'Bagas', 'bagas.jpg', 1330, { last_text: 'min masih ada slot katering sabtu?' }),
+  cv(6, 'Toko Melati', '', 95, { id: 'facebook:1029:6', channel: 'facebook', account_id: '1029', last_dir: 'out', last_source: 'admin', last_text: 'Siap kak, saya catat dulu.', paused_until: new Date(now + 25 * 60000).toISOString() }),
+  cv(5, 'Sinta Dewi', 'sintadewi', 2900, { last_text: 'Oke makasih kak!' }),
+  cv(8, 'Rudi', 'rudi.hartono', 4400, { done: true, last_text: 'Sudah sampai, enak!' }),
+]
+const boxMsgs: Record<string, InboxMsg[]> = {
+  [boxConvs[0].id]: [
+    mg('customer', 'Kak, sambal goreng ati masih ada?', 1500), mg('bot', 'Halo Nadia! Masih ada kak. Ini daftar harga lengkapnya: warungsenja.id/menu', 1500, { rule: 'Kirim katalog' }),
+    mg('customer', 'Harga box isi 4 berapa ya', 42), mg('ai', 'Box isi 4 harganya Rp85.000 kak, sudah termasuk nasi dan kerupuk.', 41, { rule: 'Balasan AI' }),
+    mg('customer', '', 9, { type: 'image', media: [{ t: 'image', url: '/lp/av/5.webp', name: '', mime: 'image/webp' }] }), mg('customer', 'Yang ini kan?', 9),
+    mg('app', 'Betul kak, yang itu.', 7), mg('customer', 'Kalau ambil 3 box bisa dikirim sore ini kak?', 3)],
+  [boxConvs[2].id]: [mg('customer', 'kak ini bukti transfernya', 47), mg('customer', '', 46, { type: 'image', media: [{ t: 'image', url: '/lp/av/3.webp', name: '', mime: 'image/webp' }] })],
+}
+const boxOrders: InboxOrder[] = [{ order_id: 'WS1042', status: 'menunggu_bayar', total: 255123, items: [{ name: 'Box sambal goreng isi 4', qty: 3 }], created_at: ago(2) }]
+export async function demoInbox(action: string, p: Record<string, unknown> = {}): Promise<Record<string, unknown>> {
+  await new Promise((r) => setTimeout(r, 200))
+  const c = boxConvs.find((x) => x.id === p.conv)
+  const unread = () => boxConvs.filter((x) => x.unread && !x.done).length
+  switch (action) {
+    case 'inbox.count': return { ok: true, unread: unread() }
+    case 'inbox.sync':
+      if (c && p.seen) c.unread = false
+      return { ok: true, cursor: new Date().toISOString(), full: !p.after, unread: unread(), conversations: boxConvs.map((x) => ({ ...x })), messages: [], accounts: p.after ? undefined : [
+        { channel: 'instagram', id: '1784', name: '@warungsenja', avatar: '', active: true, error: '' }, { channel: 'facebook', id: '1029', name: 'Warung Senja Official', avatar: '', active: true, error: '' }] }
+    case 'inbox.thread':
+      c!.unread = false
+      return { ok: true, conversation: { ...c }, more: false, orders: c === boxConvs[0] ? boxOrders : [], messages: boxMsgs[c!.id] || [mg(c!.last_source as 'customer', c!.last_text, (Date.now() - +new Date(c!.last_at)) / 60000)] }
+    case 'inbox.send': {
+      const bad = /gagal/.test(String(p.text))
+      const m = mg('admin', String(p.text), 0, { ref: String(p.ref), at: new Date().toISOString(), ...(bad ? { status: 'error', error: 'Ditolak Meta: contoh pesan gagal.' } : {}) })
+      ;(boxMsgs[c!.id] = boxMsgs[c!.id] || []).push(m)
+      if (!bad) Object.assign(c!, { last_text: m.text, last_type: 'text', last_dir: 'out', last_source: 'admin', last_at: m.at, paused_until: new Date(Date.now() + 3600000).toISOString() })
+      return { ok: true, message: m, paused_until: bad ? '' : c!.paused_until }
+    }
+    case 'inbox.mark': Object.assign(c!, p.unread ? { unread: true, done: false } : { done: !!p.done, unread: false }); return { ok: true }
+    case 'inbox.pause': c!.paused_until = Number(p.minutes) ? new Date(Date.now() + Number(p.minutes) * 60000).toISOString() : ''; return { ok: true, paused_until: c!.paused_until }
+    default: return { ok: true }
   }
 }

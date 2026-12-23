@@ -241,6 +241,9 @@ const EDITABLE = {
   beta_plan: { ok: (v) => v === 'none' || loadPlans(settings).some(x => x.id === v && x.id !== 'free') },
   beta_days: { ok: NUM(1, 365) },
   beta_allow: { ok: (v) => v === '' || (v.length <= 2000 && v.split(/[\s,;]+/).filter(Boolean).every(x => /^[^\s@<>"]+@[^\s@<>"]+\.[a-z]{2,}$/i.test(x))) },
+  // Inbox: off | test (hanya akun di inbox_test) | on. inbox_groups dihitung dari inbox_test saat disimpan (dibaca Engine)
+  inbox_mode: { ok: (v) => ['off', 'test', 'on'].includes(v) },
+  inbox_test: { ok: (v) => v === '' || (v.length <= 2000 && v.split(/[\s,;]+/).filter(Boolean).every(x => /^[^\s@<>"]+@[^\s@<>"]+\.[a-z]{2,}$/i.test(x))) },
 };
 
 // ID grup langganan: akun Wanychat baru (u_...) atau grup lama berbasis ID Instagram
@@ -318,9 +321,18 @@ switch (action) {
       if (i >= 0) pairs.splice(i, 1);
       pairs.push(['beta_since', new Date(now).toISOString()]);
     }
+    // Email penguji Inbox -> ID grup langganannya (Engine hanya mengenal grup). Dihitung ulang setiap kali salah satunya disimpan
+    if (pairs.some(([k]) => k === 'inbox_test' || k === 'inbox_mode')) {
+      const emails = after('inbox_test').toLowerCase().split(/[\s,;]+/).filter(Boolean);
+      const found = emails.map(e => wanyUsers.filter(u => String(u.email || '').toLowerCase() === e).sort((a, b) => Number(b.id) - Number(a.id))[0]);
+      const none = emails.filter((e, i) => !found[i]);
+      if (none.length) return done(400, { ok: false, error: 'Belum ada akun Wanychat dengan email: ' + none.join(', ') });
+      const groups = [...new Set(found.map(u => String(u.group_id || u.uid)))].join(',');
+      if (groups !== String(settings.inbox_groups ?? '')) pairs.push(['inbox_groups', groups]);
+    }
     if (!pairs.length) return done(200, { ok: true, changed: [] });
     return saveSettings(pairs, { ok: true, changed: pairs.map(x => x[0]) }, 'settings_save',
-      pairs.map(([k, v]) => k + '=' + (EDITABLE[k].secret ? '••••' + v.slice(-4) : v.slice(0, 80))).join('; '));
+      pairs.map(([k, v]) => k + '=' + ((EDITABLE[k] || {}).secret ? '••••' + v.slice(-4) : v.slice(0, 80))).join('; '));
   }
 
   case 'sa.plans.save': {

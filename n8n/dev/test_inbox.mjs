@@ -1,0 +1,200 @@
+#!/usr/bin/env node
+// Uji unit Inbox: pencatatan pesan di Engine / AI / follow-up / kabar pesanan, jeda saat admin membalas, echo Instagram,
+// salin lampiran, Inbox API, dan setelan superadmin. Graph API & bucket tiruan (tanpa n8n).
+//   node n8n/dev/test_inbox.mjs
+import fs from 'node:fs'
+import path from 'node:path'
+import crypto from 'node:crypto'
+import { createRequire } from 'node:module'
+
+const CODE = path.join(path.dirname(new URL(import.meta.url).pathname), '..', 'code')
+const require = createRequire(import.meta.url)
+const src = (f) => fs.readFileSync(path.join(CODE, f), 'utf8').replace(/^\/\/#include (\S+)$/gm, (_, g) => fs.readFileSync(path.join(CODE, g), 'utf8'))
+const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor
+async function run(file, nodes, http = async () => ({ statusCode: 200, body: {} }), input = []) {
+  const $ = (name) => {
+    if (!(name in nodes)) throw new Error('node tidak ada di fixture: ' + name)
+    const items = (Array.isArray(nodes[name]) ? nodes[name] : [nodes[name]]).map((json) => ({ json }))
+    return { first: () => items[0] || { json: {} }, all: () => items, itemMatching: (i) => items[i] }
+  }
+  const inp = input.map((json) => ({ json }))
+  const fn = new AsyncFunction('$', '$input', '$getWorkflowStaticData', 'require', src(file))
+  return (await fn.call({ helpers: { httpRequest: http } }, $, { all: () => inp, first: () => inp[0] || { json: {} } }, () => ({}), require)).map((i) => i.json)
+}
+let pass = 0, failN = 0
+const check = (name, cond, info) => { if (cond) pass++; else failN++; console.log((cond ? '  OK   ' : '  GAGAL') + ' ' + name + (cond ? '' : '  -> ' + JSON.stringify(info).slice(0, 700))) }
+
+const GID = 'u_' + 'a'.repeat(24), OTHER = 'u_' + 'b'.repeat(24)
+const IG = '17840000000000001', PAGE = '110000000000001', UID = '7700001'
+const SECRET = 'a'.repeat(32)
+const ago = (min) => new Date(Date.now() - min * 60000).toISOString()
+const base = { app_secret: SECRET, fb_app_id: '222', ig_app_id: '111', public_url: 'https://wanychat.test', inbox_mode: 'on' }
+const S = (extra = {}) => Object.entries({ ...base, ...extra }).map(([key, value]) => ({ key, value }))
+const S3 = { s3_endpoint: 'https://r2.test', s3_bucket: 'b', s3_access_key: 'K'.repeat(20), s3_secret_key: 'S'.repeat(40) }
+const igAcc = { id: 1, ig_user_id: IG, username: 'warung', access_token: 'tok', owner_id: GID, ai_enabled: true, connected_at: ago(9999) }
+const dmRule = (extra = {}) => ({ id: 1, account_id: IG, name: 'Harga', active: true, channel: 'dm', keywords: 'harga', match_mode: 'contains', dm_message: 'Halo {nama}', post_ids: '*', ...extra })
+const pro = [{ id: 1, account_id: GID, plan: 'pro', period_end: new Date(Date.now() + 9e9).toISOString() }]
+function engine({ messaging, changes, settings = {}, rules = [dmRule()], paused = [], open = [], history = [], object = 'instagram' }) {
+  const body = { object, entry: [{ id: object === 'page' ? PAGE : IG, messaging, changes }] }
+  const raw = JSON.stringify(body)
+  return { 'Webhook IG Event': { body }, 'Ambil Body Mentah': { raw, signature: 'sha256=' + crypto.createHmac('sha256', SECRET).update(raw).digest('hex') }, 'Cek Tanda Tangan': { key: 'k' },
+    'Baca Settings': S(settings), 'Baca Akun': [igAcc], 'Baca Akun TikTok': [], 'Baca Halaman FB': [{ id: 1, page_id: PAGE, name: 'Toko', access_token: 'ptok', owner_id: GID, connected_at: ago(999) }],
+    'Baca Rules': rules, 'Baca Billing': pro, 'Baca Usage': [], 'Baca Kredit': [], 'Baca Kontak Dijeda': paused, 'Baca Produk': [], 'Baca Metode Bayar': [], 'Baca Riwayat DM': history, 'Baca Pesanan Terbuka': open }
+}
+function graph(over = {}) {
+  const calls = []
+  const http = async (o) => {
+    calls.push(o)
+    if (over.fail && o.method === 'POST' && /\/messages$/.test(o.url)) return { statusCode: 400, body: { error: over.fail } }
+    if (/r2\.test/.test(o.url)) return { statusCode: 200, body: Buffer.from(''), headers: {} }
+    if (/cdn\.test/.test(o.url)) return { statusCode: 200, body: Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4, 5, 6, 7, 8, 9]), headers: { 'content-type': over.type || 'image/jpeg' } }
+    if (o.method === 'POST' && /\/messages$/.test(o.url)) return { statusCode: 200, body: { recipient_id: o.body.recipient.id || UID, message_id: 'mid.out' + calls.length } }
+    return { statusCode: over.noProfile ? 400 : 200, body: over.noProfile ? { error: { message: 'x' } } : { username: 'nadia.r', name: 'Nadia', profile_pic: 'https://x.fbcdn.net/p.jpg' } }
+  }
+  return { http, calls, sent: () => calls.filter((c) => c.method === 'POST' && /\/messages$/.test(c.url)) }
+}
+const dm = (message, extra = {}) => ({ sender: { id: UID }, recipient: { id: IG }, timestamp: Date.now(), message, ...extra })
+const kind = (out, k) => out.filter((x) => x.kind === k)
+const CHAT = ['msg', 'conv_in', 'conv_out', 'media', 'echo', 'unsend']
+
+console.log('Engine: pencatatan pesan')
+let g = graph()
+let out = await run('engine_process.js', engine({ messaging: [dm({ mid: 'm1', text: 'harga?' })] }), g.http)
+let m = kind(out, 'msg')
+check('pesan pelanggan + balasan bot dicatat berurutan', m.length === 2 && m[0].source === 'customer' && m[0].mid === 'm1' && m[1].source === 'bot' && /^mid\.out/.test(m[1].mid) && m[1].rule_name === 'Harga', out)
+let c = kind(out, 'conv_in')
+check('satu baris percakapan: identitas kontak + pesan terakhir', c.length === 1 && c[0].username === 'nadia.r' && c[0].name === 'Nadia' && c[0].last_dir === 'out' && c[0].last_in_at && !kind(out, 'conv_out').length, c)
+g = graph()
+out = await run('engine_process.js', engine({ messaging: [dm({ mid: 'm1', text: 'harga?' })], settings: { inbox_mode: 'off' } }), g.http)
+check('Inbox mati: tidak ada yang dicatat, balasan tetap jalan', !out.some((x) => CHAT.includes(x.kind)) && g.sent().length === 1 && g.calls.find((x) => x.method === 'GET').qs.fields === 'username', out)
+out = await run('engine_process.js', engine({ messaging: [dm({ mid: 'm1', text: 'harga?' })], settings: { inbox_mode: 'test', inbox_groups: OTHER } }), graph().http)
+check('mode uji: grup lain tidak dicatat', !out.some((x) => CHAT.includes(x.kind)), out)
+out = await run('engine_process.js', engine({ messaging: [dm({ mid: 'm1', text: 'harga?' })], settings: { inbox_mode: 'test', inbox_groups: OTHER + ',' + GID } }), graph().http)
+check('mode uji: grup terdaftar dicatat', kind(out, 'msg').length === 2, out)
+out = await run('engine_process.js', engine({ messaging: [dm({ mid: 'm1', text: 'halo' })], history: [{ id: 1, account_id: IG, ig_user_id: UID, username: 'lama.r', type: 'dm_in', status: 'ok', text: 'x' }] }), graph({ noProfile: true }).http)
+check('profil gagal dibaca: nama lama dipertahankan', kind(out, 'conv_in')[0]?.username === 'lama.r', out)
+out = await run('engine_process.js', engine({ messaging: [dm({ mid: 'm1', text: 'harga?' })] }), graph({ fail: { message: 'ditolak' } }).http)
+check('balasan gagal: tercatat gagal, cuplikan tetap pesan pelanggan', kind(out, 'msg')[1]?.status === 'error' && kind(out, 'conv_in')[0].last_dir === 'in', out)
+out = await run('engine_process.js', engine({ changes: [{ field: 'comments', value: { id: 'c1', from: { id: UID, username: 'nadia.r' }, media: { id: 'p1' }, text: 'harga' } }], rules: [dmRule({ channel: 'comment', comment_replies: '' })] }), graph().http)
+check('private reply komentar: conv_out (tanpa pesan masuk)', kind(out, 'msg').length === 1 && kind(out, 'conv_out').length === 1 && !kind(out, 'conv_in').length, out)
+
+const typed = async (message) => kind(await run('engine_process.js', engine({ messaging: [dm({ mid: 'x', ...message })], rules: [] }), graph().http), 'msg')[0]
+const U = 'https://cdn.test/a'
+check('foto', (await typed({ attachments: [{ type: 'image', payload: { url: U } }] })).type === 'image')
+check('pesan suara', (await typed({ attachments: [{ type: 'audio', payload: { url: U } }] })).type === 'audio')
+check('postingan dibagikan', (await typed({ attachments: [{ type: 'ig_reel', payload: { url: U, title: 'Reel' } }] })).type === 'share')
+check('sebut di story', (await typed({ attachments: [{ type: 'story_mention', payload: { url: U } }] })).type === 'story_mention')
+const st = await typed({ text: 'cantik', reply_to: { story: { url: U, id: '1' } } })
+check('balas story: teks + tautan story', st.type === 'story_reply' && st.text === 'cantik' && JSON.parse(st.media)[0].t === 'story', st)
+check('jenis tidak didukung', (await typed({ is_unsupported: true })).type === 'unsupported')
+check('alamat bukan https dibuang', (await typed({ attachments: [{ type: 'image', payload: { url: 'javascript:alert(1)' } }] })).media === '')
+out = await run('engine_process.js', engine({ messaging: [dm({ mid: 'x', reply_to: { story: { url: U } }, text: 'a' })], rules: [] }), graph().http)
+check('story tidak disalin ke bucket', !kind(out, 'media').length, out)
+out = await run('engine_process.js', engine({ messaging: [dm({ mid: 'x', is_deleted: true })] }), graph().http)
+check('pesan ditarik', kind(out, 'unsend')[0]?.mid === 'x' && !kind(out, 'msg').length, out)
+
+console.log('Engine: admin membalas')
+const paused = [{ account_id: IG, ig_user_id: UID, paused_until: new Date(Date.now() + 6e5).toISOString() }]
+g = graph()
+out = await run('engine_process.js', engine({ messaging: [dm({ mid: 'm2', text: 'harga?' })], paused }), g.http)
+check('dijeda: pesan tetap dicatat, bot diam', !g.sent().length && kind(out, 'msg').length === 1 && out.some((x) => x.type === 'paused'), out)
+g = graph()
+const order = { id: 1, order_id: 'W1', owner_id: GID, channel: 'instagram', account_id: IG, contact_id: UID, items: '[]', total: 1000, status: 'menunggu_bayar', created_at: ago(5), expires_at: new Date(Date.now() + 9e6).toISOString() }
+out = await run('engine_process.js', engine({ messaging: [dm({ mid: 'm3', attachments: [{ type: 'image', payload: { url: U } }] })], paused, open: [order], settings: S3 }), g.http)
+check('dijeda: bukti bayar tetap diterima', kind(out, 'order').length === 1 && kind(out, 'msg').length === 2, out)
+const echo = (extra = {}) => ({ sender: { id: IG }, recipient: { id: UID }, timestamp: Date.now(), message: { mid: 'e1', text: 'Siap kak', is_echo: true, ...extra } })
+out = await run('engine_process.js', engine({ messaging: [echo()] }), graph().http)
+check('echo Instagram diteruskan untuk dicocokkan, belum menjeda', kind(out, 'echo')[0]?.contact_id === UID && !kind(out, 'pause').length && !kind(out, 'msg').length, out)
+out = await run('engine_process.js', engine({ messaging: [echo({ app_id: 111 })] }), graph().http)
+check('echo ber-app_id Wanychat dilewati', !kind(out, 'echo').length, out)
+out = await run('engine_process.js', engine({ messaging: [echo()], settings: { inbox_mode: 'off' } }), graph().http)
+check('Inbox mati: echo diabaikan seperti sebelumnya', !kind(out, 'echo').length, out)
+out = await run('engine_process.js', engine({ object: 'page', messaging: [{ sender: { id: PAGE }, recipient: { id: UID }, timestamp: Date.now(), message: { mid: 'pe', text: 'Hai', is_echo: true, app_id: 9 } }] }), graph().http)
+check('Messenger: balasan admin langsung menjeda + dicatat', kind(out, 'pause').length === 1 && kind(out, 'msg')[0]?.source === 'app', out)
+
+const e = { owner_id: GID, channel: 'instagram', account_id: IG, contact_id: UID, conv_id: `instagram:${IG}:${UID}`, mid: 'e1', type: 'text', text: 'Siap kak', media: '[]', sent_ms: Date.now() }
+out = await run('chat_echo_new.js', { 'Tunggu Echo': [e, { ...e, mid: 'e2' }] }, undefined, [{ id: 5, owner_id: GID, mid: 'e1' }])
+check('echo kiriman sendiri disaring', out.length === 1 && out[0].mid === 'e2', out)
+const conv = (lastIn) => ({ id: 1, conv_id: e.conv_id, owner_id: GID, username: 'nadia.r', last_in_at: lastIn })
+out = await run('chat_echo.js', { 'Baca Settings': S(), 'Echo Baru': [e], 'Baca Percakapan Echo': [conv(ago(3))] })
+check('balasan dari aplikasi: dicatat, jeda 60 menit, log', kind(out, 'msg')[0]?.source === 'app' && kind(out, 'conv_echo').length === 1 && Date.parse(kind(out, 'pause')[0]?.paused_until) > Date.now() + 3500000 && kind(out, 'log')[0]?.type === 'admin_reply', out)
+out = await run('chat_echo.js', { 'Baca Settings': S(), 'Echo Baru': [e], 'Baca Percakapan Echo': [conv(new Date(e.sent_ms - 1500).toISOString())] })
+check('balasan otomatis bawaan Instagram (< 5 detik): dicatat tanpa menjeda', kind(out, 'msg').length === 1 && !kind(out, 'pause').length, out)
+
+console.log('AI, follow-up, kabar pesanan, lampiran')
+const ai = { platform: 'instagram', account_id: IG, ig_user_id: UID, username: 'nadia.r', mid: 'm1', rule_id: '1', rule_name: 'AI', owner_id: GID }
+const aiNodes = (over = {}) => ({ 'Baca Settings': S(over), 'Baca Akun': [igAcc], 'Baca Halaman FB': [], 'Baca Produk': [], 'Baca Metode Bayar': [], 'Baca Pesanan Terbuka': [], 'Rute Aksi': [ai] })
+out = await run('engine_ai_dm_send.js', aiNodes(), graph().http, [{ text: 'Ready kak' }])
+check('jawaban AI dicatat dengan sumber ai', kind(out, 'msg')[0]?.source === 'ai' && kind(out, 'conv_out').length === 1, out)
+out = await run('engine_ai_dm_send.js', aiNodes({ inbox_mode: 'off' }), graph().http, [{ text: 'Ready kak' }])
+check('Inbox mati: AI tidak mencatat', out.length === 1, out)
+const fu = (paused_until) => ({ 'Baca Settings': S(), 'Baca Akun': [igAcc], 'Baca Halaman FB': [], 'Baca Kontak': [{ account_id: IG, ig_user_id: UID, last_user_msg_at: ago(60), paused_until }], 'Baca Billing': pro, 'Baca Usage': [],
+  'Baca Follow Up Pending': [{ id: 1, status: 'pending', account_id: IG, ig_user_id: UID, due_at: ago(5), message: 'Masih minat?' }] })
+out = await run('sched_followup.js', fu(null), graph().http)
+check('follow-up dicatat', kind(out, 'msg')[0]?.rule_name === 'Follow-up', out)
+g = graph(); out = await run('sched_followup.js', fu(new Date(Date.now() + 6e5).toISOString()), g.http)
+check('follow-up Instagram ditahan saat admin membalas', !g.sent().length && !out.length, out)
+const med = { mid: 'm1', owner_id: GID, media: JSON.stringify([{ t: 'image', u: U, n: '' }, { t: 'story', u: U, n: '' }]) }
+g = graph(); out = await run('chat_media.js', { 'Baca Settings': S(S3) }, g.http, [med])
+let ml = JSON.parse(out[0]?.media || '[]')
+check('lampiran disalin ke kunci privat acak', out[0]?.has_media && new RegExp('^inbox/' + GID + '/[a-f0-9]{40}-0$').test(ml[0].k) && ml[0].m === 'image/jpeg' && !ml[1].k, out)
+g = graph({ type: 'text/html' }); out = await run('chat_media.js', { 'Baca Settings': S(S3) }, g.http, [med])
+check('HTML disimpan sebagai unduhan biasa', JSON.parse(out[0].media)[0].m === 'application/octet-stream' && g.calls.find((x) => x.method === 'PUT').headers['content-type'] === 'application/octet-stream', out)
+check('bucket belum disetel: pesan tetap memakai URL asli', (await run('chat_media.js', { 'Baca Settings': S() }, graph().http, [med])).length === 0)
+g = graph(); out = await run('chat_purge.js', { 'Baca Settings': S(S3) }, g.http, [{ id: 3, mid: 'm1', owner_id: GID, media: JSON.stringify([{ t: 'image', k: 'inbox/a/b-0' }, { t: 'image', k: 'proofs/jangan' }]) }])
+check('hapus lampiran hanya di folder inbox/', out[0]?.id === 3 && g.calls.length === 1 && g.calls[0].method === 'DELETE', g.calls)
+
+console.log('Inbox API')
+const CV = `instagram:${IG}:${UID}`
+const TOK = { id: 1, token: 't', user_id: GID, expires_at: new Date(Date.now() + 9e6).toISOString() }
+const routeNodes = (action, payload = {}, o = {}) => ({ 'Webhook Inbox': { headers: { origin: o.origin ?? 'https://wanychat.test' }, body: { action, payload } }, 'Baca Settings': S(o.settings), 'Cari Sesi': o.session ?? TOK,
+  'Baca User': [{ id: 1, uid: GID, group_id: GID, email: 'a@b.id', createdAt: ago(99) }], 'Baca Beta': [], 'Baca Billing Akun': o.billing || pro, 'Baca Akun Grup': o.accounts || [igAcc], 'Baca Halaman FB Grup': [] })
+const route = async (...a) => (await run('inbox_route.js', routeNodes(...a)))[0]
+let r = await route('inbox.sync')
+check('sync', r.route === 'sync' && r.gid === GID && r.conv === 'none' && r.accounts[0].id === IG, r)
+check('sesi kedaluwarsa 401', (await route('inbox.sync', {}, { session: { ...TOK, expires_at: ago(1) } })).status === 401)
+check('origin lain 403', (await route('inbox.sync', {}, { origin: 'https://jahat.test' })).status === 403)
+check('Inbox mati 403', (await route('inbox.sync', {}, { settings: { inbox_mode: 'off' } })).status === 403)
+check('mode beta menahan akun baru', (await route('inbox.sync', {}, { settings: { beta_mode: 'true', beta_since: ago(500) } })).response?.beta_hold === true)
+check('akun dinonaktifkan 403', (await route('inbox.sync', {}, { billing: [{ ...pro[0], suspended: true }] })).status === 403)
+check('percakapan akun lain 404', (await route('inbox.thread', { conv: 'instagram:999:1' })).status === 404)
+check('akun yang sudah dilepas 404', (await route('inbox.thread', { conv: CV }, { accounts: [{ ...igAcc, access_token: '' }] })).status === 404)
+check('conv berisi karakter lain ditolak', (await route('inbox.thread', { conv: CV + "' OR 1" })).status === 404)
+check('kirim: teks kosong ditolak', (await route('inbox.send', { conv: CV, text: '  ', ref: 'abcdefgh1' })).status === 400)
+check('kirim: tanpa ref ditolak', (await route('inbox.send', { conv: CV, text: 'a' })).status === 400)
+check('kirim: batas 1000 byte (emoji = 4)', (await route('inbox.send', { conv: CV, text: '😀'.repeat(251), ref: 'abcdefgh1' })).status === 400)
+r = await route('inbox.send', { conv: CV, text: ' Halo ', ref: 'abcdefgh1' })
+check('kirim', r.route === 'send' && r.text === 'Halo' && r.contact_id === UID, r)
+check('jeda terlalu lama ditolak', (await route('inbox.pause', { conv: CV, minutes: 99999 })).status === 400)
+
+const crow = (extra = {}) => ({ id: 1, conv_id: CV, owner_id: GID, channel: 'instagram', account_id: IG, contact_id: UID, username: 'nadia.r', last_at: ago(1), last_in_at: ago(1), updatedAt: ago(1), ...extra })
+const q = { gid: GID, conv: CV, account_id: IG, contact_id: UID, channel: 'instagram', accounts: [{ channel: 'instagram', id: IG }], text: 'Halo', ref: 'abcdefgh1', after: '', cursor: 'c' }
+const sync = async (rows, qx = {}) => (await run('inbox_sync.js', { 'Baca Settings': S(), 'Cek Permintaan': { ...q, ...qx }, 'Baca Jeda': [], 'Baca Percakapan': rows, 'Baca Pesan Baru': [] }))[0]
+r = await sync([crow(), crow({ id: 2, conv_id: 'b', read_at: ago(0) }), crow({ id: 3, conv_id: 'c', done_at: ago(0) }), crow({ id: 4, conv_id: 'd', last_in_at: null }), crow({ id: 5, conv_id: 'e', account_id: '999' })])
+check('belum dibaca / selesai dihitung; bot-saja & akun terlepas disembunyikan', r.response.unread === 1 && r.response.conversations.map((x) => x.id).join() === CV + ',b,c' && r.response.conversations[2].done, r)
+r = await sync([crow()], { seen: true })
+check('percakapan yang sedang dilihat ditandai dibaca', r.mark && r.response.unread === 0, r)
+const pre = async (o = {}) => (await run('inbox_presend.js', { 'Baca Settings': S(), 'Cek Permintaan': q, 'Baca Percakapan Kirim': [o.conv || crow()], 'Cari Kiriman': o.dup || [{}] }))[0]
+r = await pre(); check('sebelum kirim: baris sending', r.route === 'send' && r.status === 'sending' && r.client_ref === q.ref, r)
+r = await pre({ conv: crow({ last_in_at: ago(1441) }) }); check('jendela 24 jam tertutup', r.status === 409 && r.response.closed, r)
+r = await pre({ dup: [{ id: 9, mid: 'x', client_ref: q.ref, text: 'Halo', dir: 'out', status: 'ok' }] }); check('kiriman dobel tidak dikirim ulang', r.route === 'direct' && r.response.message.id === 9, r)
+const send = (http, contact = {}) => run('inbox_send.js', { 'Baca Settings': S(), 'Cek Permintaan': q, 'Catat Kiriman': { id: 7, mid: 'send:x', text: 'Halo', dir: 'out', source: 'admin' }, 'Baca Percakapan Kirim': [crow()], 'Baca Kontak Kirim': [contact], 'Baca Akun Grup': [igAcc], 'Baca Halaman FB Grup': [] }, http)
+out = await send(graph().http, { ig_user_id: UID, paused_until: new Date(Date.now() + 864e5).toISOString() })
+check('terkirim: pesan, percakapan, jeda (tidak memendekkan jeda yang lebih lama), log', kind(out, 'msg')[0].status === 'ok' && kind(out, 'conv')[0].read_at && Date.parse(kind(out, 'pause')[0].paused_until) > Date.now() + 8e7 && kind(out, 'log')[0].type === 'admin_reply', out)
+out = await send(graph({ fail: { message: 'outside of allowed window', error_subcode: 2534022 } }).http)
+check('ditolak Meta: alasan jelas, bot tidak dijeda', /24 jam/.test(kind(out, 'resp')[0].response.message.error) && !kind(out, 'pause').length, out)
+out = await send(async () => { throw new Error('timeout') })
+check('koneksi putus: diminta cek dulu sebelum kirim ulang', /Cek dulu/.test(kind(out, 'resp')[0].response.message.error), out)
+
+console.log('Superadmin: setelan Inbox')
+const saNodes = (values) => ({ 'Baca Users SA': [{ id: 1, uid: GID, group_id: GID, email: 'uji@toko.id' }], 'Baca Beta SA': [], 'Baca Billing': [], 'Baca Settings': S({ inbox_mode: 'off' }),
+  'Cari Sesi Admin': { token_hash: 'h', expires_at: new Date(Date.now() + 9e6).toISOString() }, 'Webhook SA': { headers: { 'x-wany-sa': '1', origin: 'https://wanychat.test' }, body: { action: 'sa.settings.save', payload: { values } } } })
+try {
+  out = await run('sa_auth.js', saNodes({ inbox_mode: 'test', inbox_test: 'UJI@toko.id' }))
+  check('email penguji diubah menjadi grup', out.some((x) => x.key === 'inbox_groups' && x.value === GID) && out.some((x) => x.key === 'inbox_mode' && x.value === 'test'), out)
+  out = await run('sa_auth.js', saNodes({ inbox_test: 'tidakada@toko.id' }))
+  check('email tanpa akun ditolak', !out.some((x) => x.route === 'settings_save') && /tidakada/.test(JSON.stringify(out)), out)
+} catch (err) { check('sa_auth berjalan', false, err.message) }
+
+console.log(`\n${pass} lolos, ${failN} gagal`)
+process.exit(failN ? 1 : 0)

@@ -6,6 +6,8 @@
 const helpers = this.helpers;
 const settings = {};
 for (const it of $('Baca Settings').all()) if (it.json.key) settings[it.json.key] = it.json.value ?? '';
+//#include lib_chat.js
+const chat = chatBook();
 const accounts = {};
 for (const it of $('Baca Akun').all()) if (it.json.ig_user_id) accounts[String(it.json.ig_user_id)] = it.json;
 for (const it of $('Baca Halaman FB').all()) if (it.json && it.json.page_id) accounts['fb:' + it.json.page_id] = it.json;
@@ -52,12 +54,16 @@ for (let i = 0; i < $input.all().length; i++) {
       });
       const b = res.body || {};
       const ok = res.statusCode < 400 && !b.error;
-      return { ok, error: ok ? '' : (b.error && b.error.message) || ('HTTP ' + res.statusCode) };
+      return { ok, id: b.message_id || '', error: ok ? '' : (b.error && b.error.message) || ('HTTP ' + res.statusCode) };
     } catch (err) {
       return { ok: false, error: err.message };
     }
   }
+  // Catat pesan keluar ke Inbox (lib_chat.js); source ai = jawaban AI, bot = pesan sistem (ringkasan pesanan, QRIS)
+  const note = (r, text, source, media) => chat.add({ gid: String(src.owner_id || ''), channel: fb ? 'facebook' : 'instagram', acc: src.account_id, contact: src.ig_user_id,
+    dir: 'out', source, mid: r.id, text, type: media ? 'image' : 'text', media, status: r.ok ? 'ok' : 'error', error: r.error, rule: src.rule_name });
   const sent = await send({ text: answer });
+  note(sent, answer, 'ai');
   out.push({ json: Object.assign({}, base, { type: 'dm_out', status: sent.ok ? 'ok' : 'error', text: answer, error: sent.ok ? '' : 'Balasan AI: ' + sent.error }) });
   if (!sent.ok || !wantOrder) continue;
 
@@ -67,6 +73,7 @@ for (let i = 0; i < $input.all().length; i++) {
   if (!built.order || built.reason === 'duplicate') {
     if (built.error) {
       const r = await send({ text: built.error });
+      note(r, built.error, 'bot');
       out.push({ json: Object.assign({}, base, { type: 'dm_out', status: r.ok ? 'ok' : 'error', text: built.error, error: r.ok ? '' : 'Pesan pesanan: ' + r.error }) });
     }
     out.push({ json: Object.assign({}, base, { type: 'order_error', status: 'skipped', text: built.reason === 'duplicate' ? 'Pesanan sama sudah tercatat #' + built.order.order_id
@@ -79,6 +86,7 @@ for (let i = 0; i < $input.all().length; i++) {
   let err = '';
   for (const part of chunkText(orderSummary(order, methods), 1000)) {
     const r = await send({ text: part });
+    note(r, part, 'bot');
     if (!r.ok) { ok = false; err = r.error; break; }
   }
   if (!ok) {
@@ -91,7 +99,9 @@ for (let i = 0; i < $input.all().length; i++) {
     text: 'Pesanan #' + order.order_id + ': ' + orderItems(order).map(x => x.name + ' x' + x.qty).join(', ') + ' — ' + catRp(order.total), error: '' }) });
   for (const q of orderQris(methods, mediaBase)) {
     const r = await send({ attachment: { type: 'image', payload: { url: q.url, is_reusable: true } } });
+    note(r, q.caption, 'bot', [{ t: 'image', u: q.url, n: '' }]);
     if (!r.ok) out.push({ json: Object.assign({}, base, { type: 'dm_out', status: 'error', text: '[gambar QRIS] ' + q.caption, error: 'Gambar QRIS: ' + r.error }) });
   }
 }
+out.push(...chat.items());
 return out;
