@@ -493,6 +493,11 @@ button.var-chip:focus-visible { outline: 2px solid var(--focus); outline-offset:
 .fb-guide { max-width: 480px; }
 .fb-guide-steps { margin: 0; padding-left: 20px; display: grid; gap: 10px; line-height: 1.5; }
 .fb-guide-steps b { font-weight: 600; }
+.ig-guide { font-size: 13px; line-height: 1.5; text-align: left; margin-top: 10px; }
+.ig-guide summary { cursor: pointer; font-weight: 600; }
+.ig-guide ol { margin: 8px 0; padding-left: 20px; display: grid; gap: 4px; }
+.ig-guide p { margin: 0; }
+.ig-guide b { font-weight: 600; }
 .callout { border-radius: var(--r); padding: 11px 14px; background: var(--brand-soft); color: #0d3d77; font-size: 14px; border: 0; }
 .callout.yellow { background: var(--warn-soft); color: #6d4700; }
 .callout.pink { background: var(--danger-soft); color: #8a1c08; }
