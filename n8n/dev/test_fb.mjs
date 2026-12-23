@@ -44,6 +44,8 @@ function fakeGraph(routes = {}) {
   return api
 }
 
+// Jawaban DeepSeek seperti dari node HTTP Request
+const llm = (content, finish_reason = 'stop') => ({ choices: [{ index: 0, finish_reason, message: { role: 'assistant', content } }] })
 let pass = 0, failN = 0
 const check = (name, cond, info) => { if (cond) pass++; else failN++; console.log((cond ? '  OK   ' : '  GAGAL') + ' ' + name + (cond ? '' : '  -> ' + JSON.stringify(info).slice(0, 600))) }
 const logs = (out, t) => out.filter((x) => x.kind === 'log' && x.type === t)
@@ -177,7 +179,7 @@ const ai = out.find((x) => x.kind === 'ai')
 check('AI fallback: item ber-platform facebook', ai && ai.platform === 'facebook' && ai.account_id === PAGE && ai.comment_id === 'c9', out)
 check('AI fallback ikut menyukai komentar', api.find('POST', /^\/c9\/likes$/).length === 1, api.calls)
 api = fakeGraph()
-const aiOut = await run('engine_ai_send.js', { 'Baca Settings': settings, 'Baca Akun': [], 'Baca Halaman FB': [page()], 'Rute Aksi': [ai] }, api.http, { input: [{ text: 'Iya kak, 100% katun.' }] })
+const aiOut = await run('engine_ai_send.js', { 'Baca Settings': settings, 'Baca Akun': [], 'Baca Halaman FB': [page()], 'Rute Aksi': [ai] }, api.http, { input: [llm('Iya kak, 100% katun.')] })
 check('balasan AI ke graph.facebook.com/{comment}/comments dengan token Page', api.calls[0]?.host === 'fb' && api.calls[0]?.path === '/c9/comments'
   && api.calls[0]?.qs.access_token === 'ptok1' && aiOut[0].status === 'ok', { calls: api.calls, aiOut })
 
@@ -424,16 +426,16 @@ check('AI DM: diam saat admin sedang membalas manual', !out.some((x) => x.kind =
 
 api = fakeGraph()
 aiDm = { kind: 'ai_dm', platform: 'facebook', account_id: PAGE, ig_user_id: 'psid-ai', username: 'Budi', mid: 'mid.x', rule_id: '30', rule_name: 'AI DM', watermark: '' }
-let dmOut = await run('engine_ai_dm_send.js', { 'Baca Settings': settings, 'Baca Akun': [], 'Baca Halaman FB': [page()], 'Rute Aksi': [aiDm] }, api.http, { input: [{ text: '"Ready kak, stok 4 pcs."' }] })
+let dmOut = await run('engine_ai_dm_send.js', { 'Baca Settings': settings, 'Baca Akun': [], 'Baca Halaman FB': [page()], 'Rute Aksi': [aiDm] }, api.http, { input: [llm('"Ready kak, stok 4 pcs."')] })
 const dmCall = api.find('POST', new RegExp('^/' + PAGE + '/messages$'))[0]
 check('kirim AI DM Messenger: PSID + RESPONSE + token Page, log dm_out ok', dmCall && dmCall.host === 'fb' && dmCall.body.recipient.id === 'psid-ai' && dmCall.body.message.text === 'Ready kak, stok 4 pcs.'
   && dmCall.body.messaging_type === 'RESPONSE' && dmCall.qs.access_token === 'ptok1' && dmOut[0].type === 'dm_out' && dmOut[0].status === 'ok', { dmCall, dmOut })
 api = fakeGraph()
-dmOut = await run('engine_ai_dm_send.js', { 'Baca Settings': settings, 'Baca Akun': [], 'Baca Halaman FB': [page()], 'Rute Aksi': [aiDm] }, api.http, { input: [{ text: 'SKIP' }] })
+dmOut = await run('engine_ai_dm_send.js', { 'Baca Settings': settings, 'Baca Akun': [], 'Baca Halaman FB': [page()], 'Rute Aksi': [aiDm] }, api.http, { input: [llm('SKIP')] })
 check('AI DM SKIP -> tidak mengirim, log ai_dm skipped', !api.calls.length && dmOut[0].type === 'ai_dm' && dmOut[0].status === 'skipped', dmOut)
 api = fakeGraph()
 dmOut = await run('engine_ai_dm_send.js', { 'Baca Settings': settings, 'Baca Akun': [{ ig_user_id: IG, access_token: 'igtok' }], 'Baca Halaman FB': [],
-  'Rute Aksi': [{ ...aiDm, platform: 'instagram', account_id: IG, watermark: 'via Wanychat' }] }, api.http, { input: [{ text: 'Ready kak' }] })
+  'Rute Aksi': [{ ...aiDm, platform: 'instagram', account_id: IG, watermark: 'via Wanychat' }] }, api.http, { input: [llm('Ready kak')] })
 const igAi = api.find('POST', /\/messages$/)[0]
 check('kirim AI DM Instagram: tanpa messaging_type, watermark paket gratis', igAi?.host === 'ig' && igAi.body.messaging_type === undefined && igAi.body.message.text === 'Ready kak\n\nvia Wanychat', igAi)
 

@@ -21,6 +21,8 @@ async function run(file, nodes, http = async () => ({ statusCode: 200, body: {} 
   const fn = new AsyncFunction('$', '$input', '$getWorkflowStaticData', 'require', src(file))
   return (await fn.call({ helpers: { httpRequest: http } }, $, { all: () => inp, first: () => inp[0] || { json: {} } }, () => ({}), require)).map((i) => i.json)
 }
+// Jawaban DeepSeek seperti dari node HTTP Request
+const llm = (content, finish_reason = 'stop') => ({ choices: [{ index: 0, finish_reason, message: { role: 'assistant', content } }] })
 let pass = 0, failN = 0
 const check = (name, cond, info) => { if (cond) pass++; else failN++; console.log((cond ? '  OK   ' : '  GAGAL') + ' ' + name + (cond ? '' : '  -> ' + JSON.stringify(info).slice(0, 700))) }
 
@@ -124,9 +126,9 @@ check('balasan otomatis bawaan Instagram (< 5 detik): dicatat tanpa menjeda', ki
 console.log('AI, follow-up, kabar pesanan, lampiran')
 const ai = { platform: 'instagram', account_id: IG, ig_user_id: UID, username: 'nadia.r', mid: 'm1', rule_id: '1', rule_name: 'AI', owner_id: GID }
 const aiNodes = (over = {}) => ({ 'Baca Settings': S(over), 'Baca Akun': [igAcc], 'Baca Halaman FB': [], 'Baca Produk': [], 'Baca Metode Bayar': [], 'Baca Pesanan Terbuka': [], 'Rute Aksi': [ai] })
-out = await run('engine_ai_dm_send.js', aiNodes(), graph().http, [{ text: 'Ready kak' }])
+out = await run('engine_ai_dm_send.js', aiNodes(), graph().http, [llm('Ready kak')])
 check('jawaban AI dicatat dengan sumber ai', kind(out, 'msg')[0]?.source === 'ai' && kind(out, 'conv_out').length === 1, out)
-out = await run('engine_ai_dm_send.js', aiNodes({ inbox_mode: 'off' }), graph().http, [{ text: 'Ready kak' }])
+out = await run('engine_ai_dm_send.js', aiNodes({ inbox_mode: 'off' }), graph().http, [llm('Ready kak')])
 check('Inbox mati: AI tidak mencatat', out.length === 1, out)
 const fu = (paused_until) => ({ 'Baca Settings': S(), 'Baca Akun': [igAcc], 'Baca Halaman FB': [], 'Baca Kontak': [{ account_id: IG, ig_user_id: UID, last_user_msg_at: ago(60), paused_until }], 'Baca Billing': pro, 'Baca Usage': [],
   'Baca Follow Up Pending': [{ id: 1, status: 'pending', account_id: IG, ig_user_id: UID, due_at: ago(5), message: 'Masih minat?' }] })

@@ -3,6 +3,7 @@
 // Automasi dengan pencatatan pesanan: penanda [[ORDER ...]] di jawaban AI -> pesanan baru (ringkasan + cara bayar + QRIS dikirim sistem).
 //#include lib_catalog.js
 //#include lib_orders.js
+//#include lib_ai.js
 const helpers = this.helpers;
 const settings = {};
 for (const it of $('Baca Settings').all()) if (it.json.key) settings[it.json.key] = it.json.value ?? '';
@@ -26,12 +27,12 @@ for (let i = 0; i < $input.all().length; i++) {
     kind: 'log', account_id: src.account_id, rule_id: src.rule_id, rule_name: src.rule_name, ig_user_id: src.ig_user_id,
     username: src.username, ref_id: src.mid, media_id: '',
   };
-  const llmError = $input.all()[i].json.error;
-  if (llmError) {
-    out.push({ json: Object.assign({}, base, { type: 'ai_dm', status: 'error', text: '', error: 'AI gagal: ' + String(llmError.message || llmError).slice(0, 400) }) });
+  const ai = aiAnswer($input.all()[i].json);
+  if (ai.error) {
+    out.push({ json: Object.assign({}, base, { type: 'ai_dm', status: 'error', text: '', error: 'AI gagal: ' + ai.error }) });
     continue;
   }
-  const raw = String($input.all()[i].json.text || '').trim().replace(/^["']|["']$/g, '');
+  const raw = ai.text.replace(/^["']|["']$/g, '');
   // Penanda pesanan selalu dibuang dari teks; hanya diproses bila automasi mengizinkan pencatatan pesanan
   const marker = parseOrderMarker(raw);
   const wantOrder = !!src.orders_on && !!marker.lines && marker.lines.length > 0;

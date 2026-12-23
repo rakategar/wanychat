@@ -27,6 +27,8 @@ async function run(file, nodes, http, { sd = {}, input = [] } = {}) {
 const lib = new Function('require', src('lib_catalog.js') + '\n' + src('lib_orders.js') +
   '\nreturn { parseOrderMarker, buildOrder, withAvailable, reservedBy, orderStatus, orderSummary, chunkText, proofOrder, sniffImage, productCode, catalogContext };')(require)
 
+// Jawaban DeepSeek seperti dari node HTTP Request
+const llm = (content, finish_reason = 'stop') => ({ choices: [{ index: 0, finish_reason, message: { role: 'assistant', content } }] })
 let pass = 0, failN = 0
 const check = (name, cond, info) => { if (cond) pass++; else failN++; console.log((cond ? '  OK   ' : '  GAGAL') + ' ' + name + (cond ? '' : '  -> ' + JSON.stringify(info).slice(0, 700))) }
 
@@ -168,7 +170,7 @@ const waAi = (extra = {}) => ({ kind: 'ai', platform: 'whatsapp', account_id: PN
 const waSendNodes = (item, open = []) => ({ 'Baca Settings': settings, 'Baca WhatsApp': [wa()], 'Rute WhatsApp': [item], 'Baca Produk': products, 'Baca Metode Bayar': methods, 'Baca Pesanan Terbuka': open })
 api = fakeHttp()
 out = await run('wa_ai_send.js', waSendNodes(waAi({ qris: JSON.stringify([{ url: 'https://media.wany.test/u/qris.jpg', caption: 'QRIS Toko' }]) })), api.http,
-  { input: [{ text: 'Siap kak Budi, 2 kaos hitam ya.\n[[ORDER KP-01=2]]' }] })
+  { input: [llm('Siap kak Budi, 2 kaos hitam ya.\n[[ORDER KP-01=2]]')] })
 let s = api.sends()
 check('jawaban AI terkirim tanpa penanda', s[0] && s[0].body.text.body === 'Siap kak Budi, 2 kaos hitam ya.', s[0])
 check('ringkasan pesanan terkirim (tebal WA, total, rekening)', s[1] && s[1].body.text.body.includes('*Pesanan #W') && /Total bayar: Rp150\.\d{3}/.test(s[1].body.text.body), s[1])
@@ -178,18 +180,18 @@ check('item order ke tabel: baris utuh, tanggal kosong = null', ord && ord.order
   && ord.order.proof_at === null && ord.order.paid_at === null && ord.order.status === 'menunggu_bayar', ord)
 check('log order_new', out.some((x) => x.kind === 'log' && x.type === 'order_new' && x.ref_id === ord.order.order_id), out)
 api = fakeHttp()
-out = await run('wa_ai_send.js', waSendNodes(waAi({ orders_on: false })), api.http, { input: [{ text: 'Oke kak [[ORDER KP-01=2]]' }] })
+out = await run('wa_ai_send.js', waSendNodes(waAi({ orders_on: false })), api.http, { input: [llm('Oke kak [[ORDER KP-01=2]]')] })
 check('automasi tanpa pesanan: penanda dibuang, tidak ada pesanan', api.sends().length === 1 && api.sends()[0].body.text.body === 'Oke kak' && !out.some((x) => x.kind === 'order'), out)
 api = fakeHttp()
-out = await run('wa_ai_send.js', waSendNodes(waAi()), api.http, { input: [{ text: 'Siap\n[[ORDER KP-01=5]]' }] })
+out = await run('wa_ai_send.js', waSendNodes(waAi()), api.http, { input: [llm('Siap\n[[ORDER KP-01=5]]')] })
 s = api.sends()
 check('stok kurang: pelanggan diberi tahu, tanpa pesanan', s.length === 2 && /tinggal 3/.test(s[1].body.text.body) && !out.some((x) => x.kind === 'order')
   && out.some((x) => x.type === 'order_error' && x.status === 'skipped'), out)
 api = fakeHttp({ sendFail: (b) => /Pesanan #/.test((b.text || {}).body || '') })
-out = await run('wa_ai_send.js', waSendNodes(waAi()), api.http, { input: [{ text: 'Siap\n[[ORDER KP-01=1]]' }] })
+out = await run('wa_ai_send.js', waSendNodes(waAi()), api.http, { input: [llm('Siap\n[[ORDER KP-01=1]]')] })
 check('ringkasan gagal terkirim -> pesanan tidak dibuat', !out.some((x) => x.kind === 'order') && out.some((x) => x.type === 'order_error' && x.status === 'error'), out)
 api = fakeHttp({ sendFail: () => true })
-out = await run('wa_ai_send.js', waSendNodes(waAi()), api.http, { input: [{ text: 'Siap\n[[ORDER KP-01=1]]' }] })
+out = await run('wa_ai_send.js', waSendNodes(waAi()), api.http, { input: [llm('Siap\n[[ORDER KP-01=1]]')] })
 check('jawaban AI gagal -> tidak lanjut ke pesanan', api.sends().length === 1 && !out.some((x) => x.kind === 'order'), out)
 
 console.log('WhatsApp: bukti bayar')
@@ -227,7 +229,7 @@ const igAi = (extra = {}) => ({ kind: 'ai_dm', platform: 'instagram', account_id
 const engSend = (item) => ({ 'Baca Settings': settings, 'Baca Akun': [{ ig_user_id: IG, access_token: 'igtok', owner_id: GID }], 'Baca Halaman FB': [{ page_id: PAGE, access_token: 'pgtok', owner_id: GID }],
   'Rute Aksi': [item], 'Baca Produk': products, 'Baca Metode Bayar': methods, 'Baca Pesanan Terbuka': [] })
 api = fakeHttp()
-out = await run('engine_ai_dm_send.js', engSend(igAi()), api.http, { input: [{ text: 'Siap kak!\n[[ORDER KP-01=1, P2=2]]' }] })
+out = await run('engine_ai_dm_send.js', engSend(igAi()), api.http, { input: [llm('Siap kak!\n[[ORDER KP-01=1, P2=2]]')] })
 s = api.sends()
 check('IG: jawaban tanpa penanda, ringkasan polos (tanpa *), QRIS sebagai lampiran gambar', s[0].body.message.text === 'Siap kak!' && /Pesanan #W/.test(s[1].body.message.text)
   && !s[1].body.message.text.includes('*') && s[s.length - 1].body.message.attachment.payload.url === 'https://media.wany.test/u/qris.jpg', s.map((x) => x.body.message))
@@ -235,7 +237,7 @@ check('IG: semua pesan <= 1000 karakter', s.every((x) => !x.body.message.text ||
 const igOrd = out.find((x) => x.kind === 'order')
 check('IG: pesanan channel instagram, total 75rb + 80rb + kode unik', igOrd && igOrd.order.channel === 'instagram' && igOrd.order.subtotal === 155000 && igOrd.order.account_id === IG, igOrd)
 api = fakeHttp()
-out = await run('engine_ai_dm_send.js', engSend(igAi({ platform: 'facebook', account_id: PAGE, ig_user_id: 'psid1' })), api.http, { input: [{ text: 'Oke\n[[ORDER P2=1]]' }] })
+out = await run('engine_ai_dm_send.js', engSend(igAi({ platform: 'facebook', account_id: PAGE, ig_user_id: 'psid1' })), api.http, { input: [llm('Oke\n[[ORDER P2=1]]')] })
 check('Messenger: messaging_type RESPONSE + pesanan facebook', api.sends().every((x) => x.body.messaging_type === 'RESPONSE') && out.find((x) => x.kind === 'order').order.channel === 'facebook', out)
 
 const SIG = (raw) => 'sha256=' + crypto.createHmac('sha256', SECRET).update(raw).digest('hex')
