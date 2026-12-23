@@ -943,6 +943,52 @@ switch (action) {
     return reply('direct', { ok: true });
   }
 
+  case 'wa.profile': {
+    // Profil yang dilihat pelanggan + status nama tampilan, langsung dari Meta (tidak disimpan di tabel)
+    if (!wa) return needWa();
+    const [prof, name] = await Promise.all([waProfileRead(waApi, wa.phone_number_id), waNameRead(waApi, wa.phone_number_id)]);
+    if (!prof.ok) return waRespondErr(prof);
+    return reply('direct', { ok: true, profile: prof.profile, name: name.ok ? name.name : null });
+  }
+
+  case 'wa.profile.save': {
+    if (!wa) return needWa();
+    const c = waProfileClean(p);
+    if (c.error) return fail(c.error);
+    if (!p.photo) {
+      if (!Object.keys(c.fields).length) return fail('Tidak ada yang diubah.');
+      const r = await waProfileWrite(waApi, wa.phone_number_id, c.fields);
+      return r.ok ? reply('direct', r) : waRespondErr(r);
+    }
+    // Foto: sesi unggah Resumable Upload dibuka di sini, isinya dikirim node "Unggah Foto WA" (helpers.httpRequest di Code node tidak
+    // bisa diandalkan untuk isi biner bila n8n memakai task runner), lalu wa_profile_save.js menyimpan handle foto + field lainnya
+    const ph = waPhoto(p.photo);
+    if (ph.error) return fail(ph.error);
+    let appId = String(wa.app_id || (waOwnSecret(wa) ? '' : settings.fb_app_id) || '');
+    if (!appId) { const app = await waApi('GET', '/app', { qs: { fields: 'id' } }); appId = app.ok ? String(app.body.id || '') : ''; }
+    if (!/^\d+$/.test(appId)) return fail('App Meta pemilik token nomor ini tidak ditemukan. Hubungkan ulang nomor di menu WhatsApp.');
+    const up = await waApi('POST', '/' + appId + '/uploads', { qs: { file_name: 'profil.' + ph.ext, file_length: ph.size, file_type: ph.mime } });
+    if (!up.ok) return waRespondErr(up);
+    const id = String(up.body.id || '');
+    if (!id.startsWith('upload:')) return fail('WhatsApp tidak membuka sesi unggah foto. Coba lagi.');
+    const proof = waOwnSecret(wa) ? (id.includes('?') ? '&' : '?') + 'appsecret_proof=' + waProof(wa.access_token, waOwnSecret(wa)) : '';
+    const out = reply('wa_photo', { ok: true }, { phone_number_id: String(wa.phone_number_id), fields: c.fields,
+      upload: { url: WAG() + '/' + id + proof, auth: 'OAuth ' + wa.access_token } });
+    out[0].binary = { photo: { data: ph.base64, mimeType: ph.mime, fileName: 'profil.' + ph.ext, fileExtension: ph.ext } };
+    return out;
+  }
+
+  case 'wa.name.save': {
+    // Ajukan nama tampilan baru: ditinjau Meta, nama lama tetap dipakai sampai disetujui (Meta: maks. 10 kali per 30 hari)
+    if (!wa) return needWa();
+    const name = String(p.name || '').replace(/\s+/g, ' ').trim();
+    if (name.length < 3 || name.length > 100) return fail('Nama tampilan harus 3 sampai 100 karakter.');
+    const r = await waApi('POST', '/' + wa.phone_number_id, { qs: { new_display_name: name } });
+    if (!r.ok) return waRespondErr(r);
+    const now = await waNameRead(waApi, wa.phone_number_id);
+    return reply('direct', { ok: true, name: now.ok ? now.name : null });
+  }
+
   case 'fb.posts': {
     // Post Page untuk pemilih post automasi; bentuknya disamakan dengan media Instagram (ig.media)
     if (!fb) return needFb();

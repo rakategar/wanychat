@@ -22,7 +22,7 @@ async function run(file, nodes, http, { sd = {}, input = [] } = {}) {
   }
   const inp = input.map((json) => ({ json }))
   const fn = new AsyncFunction('$', '$input', '$getWorkflowStaticData', 'require', src(file))
-  return (await fn.call({ helpers: { httpRequest: http } }, $, { all: () => inp, first: () => inp[0] || { json: {} } }, () => sd, require)).map((i) => i.json)
+  return (await fn.call({ helpers: { httpRequest: http } }, $, { all: () => inp, first: () => inp[0] || { json: {} } }, () => sd, require)).map((i) => Object.assign(i.json, i.binary ? { $binary: i.binary } : {}))
 }
 
 function fakeGraph(routes = {}) {
@@ -463,6 +463,60 @@ check('kontak & log memakai BSUID', out.some((x) => x.kind === 'contact' && x.ig
 api = fakeGraph()
 await run('wa_ai_send.js', { 'Baca Settings': settings, 'Baca WhatsApp': [wa()], 'Rute WhatsApp': [{ ...aiItem, ig_user_id: BS }] }, api.http, { input: [llm('Ready kak')] })
 check('jawaban AI ke BSUID', api.sends().length === 2 && api.sends().every((c) => c.body.recipient === BS && !('to' in c.body)), api.sends())
+
+console.log('Profil bisnis WhatsApp (bio, foto, alamat, ...) dan nama tampilan')
+const PROFILE = { about: 'Kaos polos', address: 'Bandung', description: 'Toko kaos', email: 'a@toko.id', websites: ['https://toko.id/'], vertical: 'APPAREL', profile_picture_url: 'https://pps.whatsapp.net/x.jpg', messaging_product: 'whatsapp' }
+const profRoutes = { ['GET /' + PN + '/whatsapp_business_profile']: { statusCode: 200, body: { data: [PROFILE] } },
+  ['GET /' + PN]: { statusCode: 200, body: { verified_name: 'Toko Kaos', name_status: 'APPROVED', new_display_name: 'Toko Kaos Raka', new_name_status: 'PENDING_REVIEW' } } }
+const PROF = new RegExp('^/' + PN + '/whatsapp_business_profile$')
+const prof = async (action, payload, routes = {}, acc = wa(PN, { app_id: '4227' })) => { api = fakeGraph(Object.assign({}, profRoutes, routes)); out = await run('api_route.js', apiFixture({ action, payload, accounts: acc ? [acc] : [] }), api.http); return out[0] }
+let o1 = await prof('wa.profile')
+check('wa.profile: profil + status nama dari Meta', o1.response.ok && o1.response.profile.about === 'Kaos polos' && o1.response.profile.photo_url === PROFILE.profile_picture_url
+  && o1.response.name.current === 'Toko Kaos' && o1.response.name.requested_status === 'PENDING_REVIEW' && o1.response.name.can_apply === false && !JSON.stringify(o1.response).includes('EAAtok'), o1)
+o1 = await prof('wa.profile', {}, { ['GET /' + PN]: (o) => (/new_display_name/.test(o.qs.fields) ? { statusCode: 400, body: { error: { message: 'nonexisting field', code: 100 } } } : { statusCode: 200, body: { verified_name: 'Toko Kaos' } }) })
+check('wa.profile: field nama baru tidak dikenal -> tetap terbaca', o1.response.ok && o1.response.name.current === 'Toko Kaos', o1)
+o1 = await prof('wa.profile', {}, { ['GET /' + PN]: { statusCode: 200, body: { verified_name: 'Toko Kaos', new_display_name: 'Baru', new_name_status: 'APPROVED' } } })
+check('nama baru disetujui -> bisa dipasang', o1.response.name.can_apply === true, o1)
+o1 = await prof('wa.profile', {}, { ['GET /' + PN]: { statusCode: 200, body: { verified_name: 'Toko Kaos', new_display_name: 'Baru', new_name_status: 'APPROVED', is_on_biz_app: true } } })
+check('coexistence: nama baru tidak didaftarkan ulang dari panel', o1.response.name.can_apply === false, o1)
+o1 = await prof('wa.profile', {}, {}, null)
+check('wa.profile tanpa nomor -> 409', o1.status === 409, o1)
+o1 = await prof('wa.profile.save', { about: ' Halo ', websites: ['toko.id', ' '] })
+s = api.find('POST', PROF)
+check('hanya field yang dikirim panel yang disimpan', s.length === 1 && JSON.stringify(s[0].body) === JSON.stringify({ messaging_product: 'whatsapp', about: 'Halo', websites: ['https://toko.id'] }) && o1.response.ok && !o1.response.not_cleared.length, { s, o1 })
+o1 = await prof('wa.profile.save', { address: '', websites: [] })
+check('field yang tidak jadi dikosongkan Meta dilaporkan', o1.response.ok && o1.response.not_cleared.join() === 'Alamat,Website', o1)
+for (const [label, p] of [['bio kosong', { about: ' ' }], ['bio terlalu panjang', { about: 'x'.repeat(140) }], ['deskripsi terlalu panjang', { description: 'x'.repeat(513) }], ['email salah', { email: 'abc' }],
+  ['website salah', { websites: ['bukan alamat'] }], ['website lebih dari 2', { websites: ['a.id', 'b.id', 'c.id'] }], ['kategori asing', { vertical: 'APA' }], ['tidak ada perubahan', {}], ['foto bukan gambar', { photo: 'data:image/jpeg;base64,' + Buffer.from('<html>').toString('base64') }],
+  ['foto format lain', { photo: 'data:image/svg+xml;base64,AAAA' }], ['foto terlalu besar', { photo: 'data:image/jpeg;base64,' + Buffer.concat([Buffer.from([255, 216, 255]), Buffer.alloc(2100000)]).toString('base64') }]]) {
+  o1 = await prof('wa.profile.save', p)
+  check('ditolak sebelum memanggil Meta: ' + label, o1.response.ok === false && o1.status === 400 && !api.calls.length, { o1, calls: api.calls })
+}
+const JPG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(500, 7)])
+const PHOTO = 'data:image/jpeg;base64,' + JPG.toString('base64')
+const upRoute = { 'POST /4227/uploads': { statusCode: 200, body: { id: 'upload:MTph?sig=ARZ' } } }
+o1 = await prof('wa.profile.save', { photo: PHOTO, about: 'Baru' }, upRoute)
+s = api.find('POST', /\/uploads$/)
+check('foto: sesi unggah dibuka, isi file diteruskan ke node unggah', o1.route === 'wa_photo' && s[0].qs.file_length === JPG.length && s[0].qs.file_type === 'image/jpeg' && o1.upload.url.endsWith('/upload:MTph?sig=ARZ')
+  && o1.upload.auth === 'OAuth EAAtok1' && o1.$binary.photo.data === JPG.toString('base64') && o1.fields.about === 'Baru' && !api.find('POST', PROF).length, { o1, s })
+o1 = await prof('wa.profile.save', { photo: PHOTO }, { 'POST /5550001/uploads': upRoute['POST /4227/uploads'] }, wa(PN, { app_id: '5550001', app_secret: 'c'.repeat(32) }))
+check('foto app sendiri: app penjual + appsecret_proof', o1.route === 'wa_photo' && /\?sig=ARZ&appsecret_proof=[a-f0-9]{64}$/.test(o1.upload.url), o1)
+o1 = await prof('wa.profile.save', { photo: PHOTO }, { 'GET /app': { statusCode: 200, body: { id: '777' } }, 'POST /777/uploads': upRoute['POST /4227/uploads'] }, wa(PN, { app_secret: 'c'.repeat(32) }))
+check('foto: ID app dicari dari token bila belum tersimpan', o1.route === 'wa_photo' && api.find('POST', /^\/777\/uploads$/).length === 1, o1)
+const photoSave = async (up, routes = {}) => { api = fakeGraph(Object.assign({}, profRoutes, routes)); return (await run('wa_profile_save.js', { 'Baca Settings': settings, 'Baca WhatsApp Grup': [wa(PN2), wa()], 'Proses Permintaan': [{ phone_number_id: PN, fields: { about: 'Baru' } }] }, api.http, { input: [up] }))[0] }
+o1 = await photoSave({ h: '2:c2Ft' })
+s = api.find('POST', PROF)
+check('handle foto disimpan bersama field lain memakai token nomor itu', s.length === 1 && s[0].body.profile_picture_handle === '2:c2Ft' && s[0].body.about === 'Baru' && s[0].auth === 'Bearer EAAtok1' && o1.status === 200 && o1.response.ok, { s, o1 })
+for (const up of [{ error: { message: 'Invalid file' } }, { error: 'Invalid file' }, {}]) {
+  o1 = await photoSave(up)
+  check('unggah foto gagal -> profil tidak diubah ' + JSON.stringify(up), o1.status === 400 && /belum diubah/.test(o1.response.error) && !api.calls.length, o1)
+}
+o1 = await photoSave({ h: 'x' }, { ['POST /' + PN + '/whatsapp_business_profile']: { statusCode: 400, body: { error: { message: 'Bad image', code: 100 } } } })
+check('Meta menolak foto -> alasannya diteruskan', o1.status === 400 && /Bad image/.test(o1.response.error), o1)
+o1 = await prof('wa.name.save', { name: '  Toko  Kaos Raka ' })
+check('wa.name.save: nama baru diajukan', api.find('POST', new RegExp('^/' + PN + '$'))[0].qs.new_display_name === 'Toko Kaos Raka' && o1.response.name.requested === 'Toko Kaos Raka', { o1, calls: api.calls })
+o1 = await prof('wa.name.save', { name: 'ab' })
+check('wa.name.save: nama terlalu pendek ditolak', o1.status === 400 && !api.calls.length, o1)
 
 console.log(failN ? `\n${pass} lulus, ${failN} GAGAL` : `\nOK ${pass} tes`)
 process.exit(failN ? 1 : 0)

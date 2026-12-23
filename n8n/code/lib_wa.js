@@ -104,6 +104,74 @@ function waHealth(info) {
   }
   return out;
 }
+// ---- Profil bisnis: yang dilihat pelanggan saat membuka info kontak (foto, bio, deskripsi, alamat, email, website, kategori) ----
+const WA_PROFILE_FIELDS = 'about,address,description,email,profile_picture_url,websites,vertical';
+// Batas karakter dari Meta. Bio tidak bisa dikosongkan.
+const WA_PROFILE_MAX = { about: 139, address: 256, description: 512, email: 128 };
+const WA_PROFILE_LABEL = { about: 'Bio', address: 'Alamat', description: 'Deskripsi', email: 'Email', websites: 'Website', vertical: 'Kategori' };
+// Kategori yang ditawarkan panel (web/src/pages/WaProfile.tsx). Meta juga punya kategori judi, sengaja tidak ditawarkan.
+const WA_VERTICALS = ['', 'OTHER', 'ALCOHOL', 'APPAREL', 'AUTO', 'BEAUTY', 'EDU', 'ENTERTAIN', 'EVENT_PLAN', 'FINANCE', 'GOVT', 'GROCERY', 'HEALTH',
+  'HOTEL', 'NONPROFIT', 'OTC_DRUGS', 'PROF_SERVICES', 'RESTAURANT', 'RETAIL', 'TRAVEL'];
+// Hanya field yang dikirim panel yang diperiksa dan diubah; sisanya di Meta tidak disentuh
+function waProfileClean(p) {
+  const f = {};
+  for (const k of Object.keys(WA_PROFILE_MAX)) {
+    if (p[k] === undefined) continue;
+    f[k] = String(p[k] === null ? '' : p[k]).trim();
+    if (f[k].length > WA_PROFILE_MAX[k]) return { error: WA_PROFILE_LABEL[k] + ' maksimal ' + WA_PROFILE_MAX[k] + ' karakter.' };
+  }
+  if (f.about === '') return { error: 'Bio tidak boleh kosong (aturan WhatsApp).' };
+  if (f.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(f.email)) return { error: 'Email tidak valid.' };
+  if (p.websites !== undefined) {
+    f.websites = (Array.isArray(p.websites) ? p.websites : []).map(x => String(x || '').trim()).filter(Boolean).map(x => (/^https?:\/\//i.test(x) ? x : 'https://' + x));
+    if (f.websites.length > 2) return { error: 'Website maksimal 2.' };
+    if (f.websites.some(x => x.length > 256 || !/^https?:\/\/[^\s/]+\.[^\s]+$/i.test(x))) return { error: 'Alamat website tidak valid.' };
+  }
+  if (p.vertical !== undefined) {
+    f.vertical = String(p.vertical || '');
+    if (!WA_VERTICALS.includes(f.vertical)) return { error: 'Kategori tidak dikenal.' };
+  }
+  return { fields: f };
+}
+// call = (method, path, opts) => waCall(...) dengan token nomor ini
+async function waProfileRead(call, pnid) {
+  const r = await call('GET', '/' + pnid + '/whatsapp_business_profile', { qs: { fields: WA_PROFILE_FIELDS } });
+  if (!r.ok) return r;
+  const d = (Array.isArray(r.body.data) ? r.body.data[0] : r.body.data) || {};
+  return { ok: true, profile: { about: d.about || '', address: d.address || '', description: d.description || '', email: d.email || '',
+    websites: Array.isArray(d.websites) ? d.websites.map(String) : [], vertical: d.vertical || '', photo_url: d.profile_picture_url || '' } };
+}
+// Nama tampilan: nama yang berlaku + pengajuan nama baru. Setelah Meta menyetujui, nomor didaftarkan ulang supaya nama baru dipakai;
+// nomor coexistence diurus aplikasi WA Business, jadi tidak didaftarkan ulang dari sini.
+async function waNameRead(call, pnid) {
+  const base = 'verified_name,name_status';
+  let r = await call('GET', '/' + pnid, { qs: { fields: base + ',new_display_name,new_name_status,is_on_biz_app' } });
+  if (!r.ok && Number(r.code) === 100) r = await call('GET', '/' + pnid, { qs: { fields: base } });
+  if (!r.ok) return r;
+  const b = r.body;
+  return { ok: true, name: { current: b.verified_name || '', status: b.name_status || '', requested: b.new_display_name || '', requested_status: b.new_name_status || '',
+    can_apply: !!b.new_display_name && b.new_name_status === 'APPROVED' && !b.is_on_biz_app } };
+}
+// Simpan field (dan handle foto hasil Resumable Upload), lalu baca ulang: Meta bisa menjawab sukses tanpa mengosongkan field
+async function waProfileWrite(call, pnid, fields, handle) {
+  const r = await call('POST', '/' + pnid + '/whatsapp_business_profile', { body: Object.assign({ messaging_product: 'whatsapp' }, fields, handle ? { profile_picture_handle: handle } : {}) });
+  if (!r.ok) return r;
+  const now = await waProfileRead(call, pnid);
+  const kept = now.ok ? Object.keys(fields).filter(k => !fields[k].length && now.profile[k].length) : [];
+  return { ok: true, profile: now.ok ? now.profile : null, not_cleared: kept.map(k => WA_PROFILE_LABEL[k]) };
+}
+// Foto profil dari panel: data URL JPEG/PNG (sudah dipotong persegi di browser)
+const WA_PHOTO_MAX = 2 * 1024 * 1024;
+function waPhoto(dataUrl) {
+  const m = /^data:image\/(jpeg|png);base64,([A-Za-z0-9+/]+={0,2})$/.exec(String(dataUrl || ''));
+  if (!m) return { error: 'Foto harus JPG atau PNG.' };
+  const buf = Buffer.from(m[2], 'base64');
+  if (buf.length > WA_PHOTO_MAX) return { error: 'Foto terlalu besar.' };
+  const jpg = buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff;
+  const png = buf.subarray(0, 4).toString('latin1') === '\x89PNG';
+  if (m[1] === 'jpeg' ? !jpg : !png) return { error: 'Isi file bukan foto JPG atau PNG.' };
+  return { size: buf.length, mime: 'image/' + m[1], ext: jpg ? 'jpg' : 'png', base64: m[2] };
+}
 // 190 = token tidak valid / dicabut
 const waTokenDead = (r) => !!r && !r.ok && (Number(r.code) === 190 || /access token|session has been invalidated/i.test(String(r.error || '')));
 // Nomor WA aktif bila urutannya (terlama dulu) masih dalam batas akun paket (batas per platform, seperti Page Facebook)

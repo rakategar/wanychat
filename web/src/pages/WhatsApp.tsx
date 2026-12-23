@@ -7,8 +7,9 @@ import { Icon } from '../components/Icon'
 import { ChannelLogo } from '../components/Connect'
 import { ActivityLog } from './Activity'
 import { OrdersCheck } from './RuleEditor'
+import WaProfile from './WaProfile'
 
-export type WaView = 'dashboard' | 'automations' | 'activity'
+export type WaView = 'dashboard' | 'automations' | 'activity' | 'profile'
 
 interface Status {
   connected: boolean
@@ -45,6 +46,7 @@ export default function WhatsAppPage({ wa, accounts, billing, view, go, reload }
   )
   if (view === 'automations') return <>{banner}<WaAutomations key={wa.phone_number_id} billing={billing} /></>
   if (view === 'activity') return <>{banner}<ActivityLog key={wa.phone_number_id} type="whatsapp" /></>
+  if (view === 'profile') return <>{banner}<WaProfile key={wa.phone_number_id} wa={wa} /></>
   return <>{banner}<Dashboard wa={wa} billing={billing} go={go} reload={reload} /></>
 }
 
@@ -95,7 +97,7 @@ function Dashboard({ wa, billing, go, reload }: { wa: WhatsAppNumber; billing: B
             <span className="avatar wa-avatar" style={{ width: 64, height: 64 }}><ChannelLogo type="whatsapp" size={34} /></span>
             <div style={{ minWidth: 0 }}>
               <div style={{ fontWeight: 700, fontSize: 22, letterSpacing: '-0.02em' }} className="ellipsis">{w.verified_name || w.display_phone}</div>
-              <div className="muted small row" style={{ gap: 6 }}><ChannelLogo type="whatsapp" size={14} /> {w.display_phone || 'WhatsApp Business'}</div>
+              <div className="muted small row" style={{ gap: 6 }}><ChannelLogo type="whatsapp" size={14} /> {w.display_phone || 'WhatsApp Business'} <a href="#/profile">Edit profil</a></div>
               {q && <div className="row small" style={{ gap: 8, marginTop: 4 }}><span className={'badge ' + q[0]}>{q[1]}</span>
                 {st?.profile?.messaging_limit_tier && <span className="muted">Batas {st.profile.messaging_limit_tier.replace('TIER_', '').toLowerCase()} percakapan/hari</span>}</div>}
             </div>

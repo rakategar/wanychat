@@ -680,7 +680,7 @@ def admin_api():
               "followups_list", "logs_clear", "payment_insert", "billing_save", "payments_list", "session_switch",
               "account_unlink", "analytics", "user_update", "tt_update", "tt_unlink", "trial_check", "trial_sync",
               "fb_update", "fb_unlink", "product_save", "product_delete", "pay_save", "pay_delete",
-              "wa_update", "wa_unlink", "order_save", "beta_apply", "wa_takeover"]
+              "wa_update", "wa_unlink", "order_save", "beta_apply", "wa_takeover", "wa_photo"]
     list_body = "={{ { ok: true, %s: $input.all().map(i => i.json).filter(r => r.id) } }}"
     first_resp = "={{ $('Proses Permintaan').first().json.response }}"
     rule_values = {c: "={{ $json." + c + " }}" for c in RULE_COLS}
@@ -830,6 +830,15 @@ def admin_api():
         dt_delete("Hapus Log WA Lama", [1620, 4860], "events",
                   [("account_id", "eq", "={{ $('Proses Permintaan').first().json.wa.phone_number_id }}")], executeOnce=True),
         wa_write("Ambil Alih WhatsApp", [1860, 4860], "$('Proses Permintaan').first().json.wa", executeOnce=True),
+        # Foto profil WhatsApp: isi file dikirim ke sesi Resumable Upload Meta, lalu handle-nya disimpan ke profil nomor
+        node("Unggah Foto WA", "n8n-nodes-base.httpRequest", 4.2, [1380, 5020], {
+            "method": "POST", "url": "={{ $json.upload.url }}", "sendHeaders": True,
+            "headerParameters": {"parameters": [{"name": "Authorization", "value": "={{ $json.upload.auth }}"}, {"name": "file_offset", "value": "0"}]},
+            "sendBody": True, "contentType": "binaryData", "inputDataFieldName": "photo",
+            "options": {"timeout": 30000, "response": {"response": {"neverError": True, "responseFormat": "json"}}},
+        }, onError="continueRegularOutput", executeOnce=True),
+        code_node("Simpan Profil WA", [1620, 5020], "wa_profile_save.js"),
+        respond("Balas Profil WA", [1860, 5020], "={{ $json.response }}", "{{ $json.status || 200 }}", executeOnce=True),
         # --- Pesanan: konfirmasi lunas (stok dikurangi) / tolak bukti / batalkan
         order_write("Simpan Pesanan", [1380, 4380], "$json.order", executeOnce=True),
         code_node("Pecah Stok", [1620, 4380], "order_stock_split.js"),
@@ -909,7 +918,7 @@ def admin_api():
                "Baca Follow Up", "Hapus Semua Log", "Simpan Checkout", "Simpan Billing", "Baca Pembayaran",
                "Pindah Akun", "Lepas Akun", "Baca Events Analitik", "Simpan User", "Simpan TikTok", "Lepas TikTok",
                "Baca Semua Trial", "Perbarui Trial", "Simpan Halaman FB", "Lepas Halaman FB", "Simpan Produk", "Hapus Produk",
-               "Simpan Metode Bayar", "Hapus Metode Bayar", "Simpan WhatsApp", "Lepas WhatsApp", "Simpan Pesanan", "Simpan Beta", "Hapus Rule WA Lama"]
+               "Simpan Metode Bayar", "Hapus Metode Bayar", "Simpan WhatsApp", "Lepas WhatsApp", "Simpan Pesanan", "Simpan Beta", "Hapus Rule WA Lama", "Unggah Foto WA"]
     for i, t in enumerate(targets):
         connect(c, "Rute API", t, i)
     chain(c, "Update Akun", "Balas Update Akun")
@@ -946,6 +955,7 @@ def admin_api():
     chain(c, "Simpan WhatsApp", "Balas WhatsApp")
     chain(c, "Lepas WhatsApp", "Hapus Rule WA", "Hapus Log WA", "Balas Lepas WA")
     chain(c, "Hapus Rule WA Lama", "Hapus Log WA Lama", "Ambil Alih WhatsApp", "Balas WhatsApp")
+    chain(c, "Unggah Foto WA", "Simpan Profil WA", "Balas Profil WA")
     chain(c, "Simpan Beta", "Kabari Tim Beta?")
     connect(c, "Kabari Tim Beta?", "Kirim Email Beta", 0)
     connect(c, "Kabari Tim Beta?", "Balas Beta", 1)
