@@ -100,6 +100,7 @@ One page (`#/inbox`) to read and answer the DMs of every connected Instagram acc
 - **Retention** (daily scheduler): text 12 months, attachments 90 days, conversations of unlinked accounts removed, at most 150,000 message rows. n8n Data Tables share one size limit (`N8N_DATA_TABLES_MAX_SIZE_BYTES`, default 200 MiB) and **every** insert fails once it is reached, so check that limit before switching to `on`.
 - **Deploy**: `python3 tables.py cloud` → `TARGET=cloud python3 build.py` → `python3 deploy_cloud.py IgarEngine000001 IgarSchedule0001 IgarAdminApi0001 WanyInbox0000001 WanySuperAdmin01` → merge the web part → set `inbox_mode`.
 - Tests: `node n8n/dev/test_inbox.mjs`.
+- After every `build.py`, run `node n8n/dev/test_expr.mjs`: it parses every `{{ }}` expression in all built workflows and renders the four AI prompts. n8n only reports a broken expression ("invalid syntax") when the node runs. In `build.py`, write `\\n` for a newline inside a JS string in `{{ }}`.
 
 ## Multi-platform posting (`#/posting`)
 One photo, video, or carousel goes to several Instagram and TikTok accounts of the same Wanychat account. Workflow `Wanychat · Posting` (WanyPosting00001):

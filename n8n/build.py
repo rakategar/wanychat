@@ -453,7 +453,7 @@ def engine():
                     "Jangan pernah menyatakan pembayaran sudah diterima atau lunas; bukti bayar dicek manual oleh penjual. "
                     "Untuk nego harga, komplain, atau hal yang butuh keputusan penjual, katakan admin akan segera membantu. "
                     "Jika pesan spam, kasar, atau tidak perlu dibalas, tulis persis: SKIP"
-                    "{{ $json.order_rules ? '\n\n' + $json.order_rules : '' }}",
+                    "{{ $json.order_rules ? '\\n\\n' + $json.order_rules : '' }}",
         }, onError="continueRegularOutput"),
         node("DeepSeek Model DM", "@n8n/n8n-nodes-langchain.lmChatDeepSeek", 1, [1360, 1820],
              {"model": "deepseek-flash", "options": {"temperature": 0.5, "maxTokens": 400, "timeout": 60000}},
@@ -1606,7 +1606,7 @@ def whatsapp():
                     "Jangan pernah menyatakan pembayaran sudah diterima atau lunas; bukti bayar dicek manual oleh penjual. "
                     "Untuk nego harga, komplain, atau hal yang butuh keputusan penjual, katakan admin akan segera membantu. "
                     "Jika pesan spam, kasar, atau tidak perlu dibalas, tulis persis: SKIP"
-                    "{{ $json.order_rules ? '\n\n' + $json.order_rules : '' }}",
+                    "{{ $json.order_rules ? '\\n\\n' + $json.order_rules : '' }}",
         }, onError="continueRegularOutput"),
         node("DeepSeek Model WA", "@n8n/n8n-nodes-langchain.lmChatDeepSeek", 1, [1360, 980],
              {"model": "deepseek-flash", "options": {"temperature": 0.5, "maxTokens": 500, "timeout": 60000}},
