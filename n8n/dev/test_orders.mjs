@@ -21,7 +21,22 @@ async function run(file, nodes, http, { sd = {}, input = [] } = {}) {
   }
   const inp = input.map((json) => ({ json }))
   const fn = new AsyncFunction('$', '$input', '$getWorkflowStaticData', 'require', src(file))
-  return (await fn.call({ helpers: { httpRequest: http } }, $, { all: () => inp, first: () => inp[0] || { json: {} } }, () => sd, require)).map((i) => i.json)
+  return (await fn.call({ helpers: { httpRequest: http } }, $, { all: () => inp, first: () => inp[0] || { json: {} } }, () => sd, require)).map((i) => (i.binary ? { ...i.json, binary: i.binary } : i.json))
+}
+// Seperti di workflow: keluaran "proof" -> node HTTP "Unggah Bukti" -> node "Bukti Tersimpan"
+async function runProof(file, nodes, api, opts) {
+  const out = await run(file, nodes, api.http, opts)
+  const proofs = out.filter((x) => x.kind === 'proof')
+  if (!proofs.length) return out
+  const input = []
+  for (const x of proofs) {
+    try {
+      const r = await api.http({ method: 'PUT', url: x.put_url, body: Buffer.from(x.binary.file.data, 'base64'), headers: { 'content-type': x.binary.file.mimeType } })
+      input.push({ data: r.body, statusCode: r.statusCode, headers: {} })
+    } catch (e) { input.push({ error: { message: e.message } }) }
+  }
+  const wa = file === 'wa_process.js'
+  return out.filter((x) => x.kind !== 'proof').concat(await run(wa ? 'wa_proof.js' : 'engine_proof.js', { ...nodes, [wa ? 'Rute WhatsApp' : 'Rute Aksi']: proofs }, api.http, { input }))
 }
 // Pustaka saja (tanpa node n8n): kembalikan fungsi-fungsi lib_orders.js
 const lib = new Function('require', src('lib_catalog.js') + '\n' + src('lib_orders.js') +
@@ -40,7 +55,7 @@ function fakeHttp(opts = {}) {
     const url = String(o.url)
     api.calls.push({ method: o.method, url, qs: o.qs || {}, body: o.body, headers: o.headers || {} })
     if (url.startsWith('https://acc.r2.test/')) {
-      if (o.method === 'PUT') { api.puts.push({ url, body: o.body, headers: o.headers }); return { statusCode: opts.s3Fail ? 500 : 200, body: '' } }
+      if (o.method === 'PUT') { api.puts.push({ url, body: o.body, headers: o.headers }); if (opts.s3Down) throw new Error('ETIMEDOUT'); return { statusCode: opts.s3Fail ? 500 : 200, body: '' } }
       return { statusCode: 200, body: '' }
     }
     if (url.startsWith('https://lookaside.wa.test/') || url.startsWith('https://cdn.fbsbx.test/')) {
@@ -197,12 +212,13 @@ check('jawaban AI gagal -> tidak lanjut ke pesanan', api.sends().length === 1 &&
 console.log('WhatsApp: bukti bayar')
 api = fakeHttp()
 const sd = {}
-out = await run('wa_process.js', waFixture({ body: waBody([imgMsg('wamid.20', 'wamedia777')]), open: [order('W1')] }), api.http, { sd })
+out = await runProof('wa_process.js', waFixture({ body: waBody([imgMsg('wamid.20', 'wamedia777')]), open: [order('W1')] }), api, { sd })
 const up = out.find((x) => x.kind === 'order')
 check('bukti: status menunggu_verifikasi + hash + key privat', up && up.order.status === 'menunggu_verifikasi' && up.order.proof_hash === crypto.createHash('sha256').update(JPEG).digest('hex')
   && /^proofs\/u_a+\/W1-[a-f0-9]{12}-[a-f0-9]{12}\.jpg$/.test(up.order.proof_key) && up.order.total === 150123, up)
-check('bukti: diunduh dengan token Bearer lalu diunggah ke bucket (payload ditandatangani)', api.calls.some((c) => c.url.startsWith('https://lookaside.wa.test/') && c.headers.Authorization === 'Bearer EAAtok1')
-  && api.puts.length === 1 && api.puts[0].url.startsWith('https://acc.r2.test/wany/proofs/') && api.puts[0].headers['x-amz-content-sha256'] === up.order.proof_hash, api.puts)
+check('bukti: diunduh dengan token Bearer lalu diunggah utuh ke URL bertanda tangan', api.calls.some((c) => c.url.startsWith('https://lookaside.wa.test/') && c.headers.Authorization === 'Bearer EAAtok1')
+  && api.puts.length === 1 && api.puts[0].url.startsWith('https://acc.r2.test/wany/proofs/') && JPEG.equals(api.puts[0].body) && api.puts[0].headers['content-type'] === 'image/jpeg'
+  && api.puts[0].url.includes(up.order.proof_key) && /SignedHeaders=content-length%3Bcontent-type%3Bhost.*X-Amz-Signature=[a-f0-9]{64}$/.test(api.puts[0].url), api.puts)
 check('bukti: pelanggan dapat konfirmasi diterima (bukan lunas)', api.sends().some((c) => /bukti pembayaran untuk pesanan #W1 sudah kami terima/.test(c.body.text.body)) && !api.sends().some((c) => /lunas/i.test(c.body.text.body)), api.sends())
 check('bukti: log order_proof ok, tidak ada balasan AI', out.some((x) => x.type === 'order_proof' && x.status === 'ok') && !out.some((x) => x.kind === 'ai'), out)
 api = fakeHttp({ download: Buffer.from('%PDF-1.4 bukan gambar sama sekali') })
@@ -212,14 +228,17 @@ api = fakeHttp({ fileSize: 6 * 1024 * 1024 })
 out = await run('wa_process.js', waFixture({ body: waBody([imgMsg('wamid.22', 'wamedia779')]), open: [order('W1')] }), api.http)
 check('lebih dari 5 MB: tidak diunduh', !api.calls.some((c) => c.url.startsWith('https://lookaside')) && out.some((x) => x.type === 'order_proof' && /5 MB/.test(x.error)), out)
 api = fakeHttp({ s3Fail: true })
-out = await run('wa_process.js', waFixture({ body: waBody([imgMsg('wamid.23', 'wamedia780')]), open: [order('W1')] }), api.http)
-check('bucket gagal: dicatat, pelanggan tidak disuruh kirim ulang', !out.some((x) => x.kind === 'order') && !api.sends().length && out.some((x) => x.type === 'order_proof' && x.status === 'error'), out)
+out = await runProof('wa_process.js', waFixture({ body: waBody([imgMsg('wamid.23', 'wamedia780')]), open: [order('W1')] }), api)
+check('bucket gagal: dicatat, pelanggan tidak disuruh kirim ulang', !out.some((x) => x.kind === 'order') && !api.sends().length && out.some((x) => x.type === 'order_proof' && x.status === 'error' && x.error === 'unggah bukti gagal: HTTP 500'), out)
+api = fakeHttp({ s3Down: true })
+out = await runProof('wa_process.js', waFixture({ body: waBody([imgMsg('wamid.27', 'wamedia784')]), open: [order('W1')] }), api)
+check('bucket tidak menjawab: pesanan tidak berubah, alasannya dicatat', !out.some((x) => x.kind === 'order') && !api.sends().length && out.some((x) => x.type === 'order_proof' && /ETIMEDOUT/.test(x.error)), out)
 api = fakeHttp()
 out = await run('wa_process.js', waFixture({ body: waBody([imgMsg('wamid.24', 'wamedia781')]), open: [order('W1', { contact_id: '628999' })] }), api.http)
 check('gambar tanpa pesanan terbuka: tidak diproses', !api.puts.length && !out.some((x) => x.kind === 'order'), out)
 out = await run('wa_process.js', waFixture({ body: waBody([imgMsg('wamid.25', 'wamedia782')]), open: [order('W1', { expires_at: hoursAgo(80) })] }), fakeHttp().http)
 check('pesanan lewat batas > 3 hari: bukti tidak dicocokkan', !out.some((x) => x.kind === 'order'), out)
-out = await run('wa_process.js', waFixture({ body: waBody([imgMsg('wamid.26', 'wamedia783')]), open: [order('W1', { expires_at: hoursAgo(5) })] }), fakeHttp().http)
+out = await runProof('wa_process.js', waFixture({ body: waBody([imgMsg('wamid.26', 'wamedia783')]), open: [order('W1', { expires_at: hoursAgo(5) })] }), fakeHttp())
 check('bukti telat (< 3 hari lewat batas) tetap diterima', out.some((x) => x.kind === 'order' && x.order.status === 'menunggu_verifikasi'), out)
 
 // ------------------------------------------------------------------ Instagram / Messenger
@@ -251,8 +270,8 @@ function engineFixture(body, open) {
 const igImg = (mid, url) => ({ object: 'instagram', entry: [{ id: IG, time: Date.now(), messaging: [{ sender: { id: 'igs1' }, recipient: { id: IG }, timestamp: Date.now(),
   message: { mid, attachments: [{ type: 'image', payload: { url } }] } }] }] })
 api = fakeHttp()
-out = await run('engine_process.js', engineFixture(igImg('mid.img1', 'https://cdn.fbsbx.test/x.jpg'), [order('W5', { channel: 'instagram', account_id: IG, contact_id: 'igs1' })]), api.http)
-check('IG: lampiran gambar + pesanan terbuka -> bukti tersimpan', out.some((x) => x.kind === 'order' && x.order.order_id === 'W5' && x.order.status === 'menunggu_verifikasi') && api.puts.length === 1, out)
+out = await runProof('engine_process.js', engineFixture(igImg('mid.img1', 'https://cdn.fbsbx.test/x.jpg'), [order('W5', { channel: 'instagram', account_id: IG, contact_id: 'igs1' })]), api)
+check('IG: lampiran gambar + pesanan terbuka -> bukti tersimpan', out.some((x) => x.kind === 'order' && x.order.order_id === 'W5' && x.order.status === 'menunggu_verifikasi') && api.puts.length === 1 && JPEG.equals(api.puts[0].body), out)
 check('IG: ack terkirim, dm_in tercatat sebagai [gambar]', api.sends().some((c) => /sudah kami terima/.test(c.body.message.text)) && out.some((x) => x.type === 'dm_in' && x.text === '[gambar]'), out)
 api = fakeHttp()
 out = await run('engine_process.js', engineFixture(igImg('mid.img2', 'https://cdn.fbsbx.test/y.jpg'), []), api.http)

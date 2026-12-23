@@ -1,14 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Page } from '../App'
-import { api, emptyRule, switchAccount, type Billing, type Rule, type SocialAccount, type WhatsAppNumber } from '../api'
+import { api, ApiError, emptyRule, switchAccount, type Billing, type Rule, type SocialAccount, type WhatsAppNumber } from '../api'
 import { Confirm, Empty, Field, Loader, Segmented, Spinner, Switch, timeAgo, useToast } from '../components/ui'
 import { TemplateInput, TemplateText, VARS } from '../components/TemplateInput'
 import { Icon } from '../components/Icon'
 import { ChannelLogo } from '../components/Connect'
 import { ActivityLog } from './Activity'
 import { OrdersCheck } from './RuleEditor'
+import WaProfile from './WaProfile'
 
-export type WaView = 'dashboard' | 'automations' | 'activity'
+export type WaView = 'dashboard' | 'automations' | 'activity' | 'profile'
 
 interface Status {
   connected: boolean
@@ -17,6 +18,8 @@ interface Status {
   profile: { display_phone_number?: string; verified_name?: string; quality_rating?: string; name_status?: string; messaging_limit_tier?: string; code_verification_status?: string; status?: string } | null
   error: string
   subscribed: boolean | null
+  registered?: boolean | null // nomor sudah terdaftar di Cloud API (server lama: tidak ada, dihitung dari profile.status)
+  health?: { code: number; entity: string; text: string }[] // hambatan kirim pesan menurut Meta
   active: boolean
   rules_used: number
   webhook_url: string
@@ -43,6 +46,7 @@ export default function WhatsAppPage({ wa, accounts, billing, view, go, reload }
   )
   if (view === 'automations') return <>{banner}<WaAutomations key={wa.phone_number_id} billing={billing} /></>
   if (view === 'activity') return <>{banner}<ActivityLog key={wa.phone_number_id} type="whatsapp" /></>
+  if (view === 'profile') return <>{banner}<WaProfile key={wa.phone_number_id} wa={wa} /></>
   return <>{banner}<Dashboard wa={wa} billing={billing} go={go} reload={reload} /></>
 }
 
@@ -50,10 +54,10 @@ function Dashboard({ wa, billing, go, reload }: { wa: WhatsAppNumber; billing: B
   const toast = useToast()
   const [st, setSt] = useState<Status | null>(null)
   const [busy, setBusy] = useState(false)
+  const [pin, setPin] = useState<string | null>(null) // diisi hanya bila nomor sudah punya PIN dua langkah
 
-  useEffect(() => {
-    api<Status>('wa.status').then(setSt).catch((e) => toast(e.message, 'error'))
-  }, [toast])
+  const load = useCallback(() => { api<Status>('wa.status').then(setSt).catch((e) => toast(e.message, 'error')) }, [toast])
+  useEffect(load, [load])
 
   const subscribe = async () => {
     setBusy(true)
@@ -61,12 +65,22 @@ function Dashboard({ wa, billing, go, reload }: { wa: WhatsAppNumber; billing: B
   }
   const register = async () => {
     setBusy(true)
-    try { await api('wa.register'); toast('Nomor terdaftar di WhatsApp Cloud API.'); setSt((s) => s && { ...s, profile: s.profile && { ...s.profile, status: 'CONNECTED' } }) } catch (e) { toast((e as Error).message, 'error') } finally { setBusy(false) }
+    try {
+      await api('wa.register', { phone_number_id: wa.phone_number_id, ...(pin ? { pin } : {}) })
+      setPin(null)
+      toast('Nomor terdaftar di WhatsApp Cloud API.')
+      load()
+    } catch (e) {
+      if (e instanceof ApiError && e.data?.need_pin) setPin((x) => x ?? '')
+      toast((e as Error).message, 'error')
+    } finally { setBusy(false) }
   }
   const w = st?.whatsapp || wa
   const broken = !!(st?.error || w.token_error)
   // Nomor hasil Embedded Signup harus didaftarkan ke Cloud API (status CONNECTED) sebelum bisa mengirim/menerima pesan
-  const unregistered = !!st?.profile?.status && !['CONNECTED', 'FLAGGED', 'RESTRICTED'].includes(st.profile.status)
+  const unregistered = st?.registered === undefined
+    ? !!st?.profile?.status && !['CONNECTED', 'FLAGGED', 'RESTRICTED'].includes(st.profile.status)
+    : st.registered === false
   const q = QUALITY[st?.profile?.quality_rating || w.quality || '']
 
   return (
@@ -83,7 +97,7 @@ function Dashboard({ wa, billing, go, reload }: { wa: WhatsAppNumber; billing: B
             <span className="avatar wa-avatar" style={{ width: 64, height: 64 }}><ChannelLogo type="whatsapp" size={34} /></span>
             <div style={{ minWidth: 0 }}>
               <div style={{ fontWeight: 700, fontSize: 22, letterSpacing: '-0.02em' }} className="ellipsis">{w.verified_name || w.display_phone}</div>
-              <div className="muted small row" style={{ gap: 6 }}><ChannelLogo type="whatsapp" size={14} /> {w.display_phone || 'WhatsApp Business'}</div>
+              <div className="muted small row" style={{ gap: 6 }}><ChannelLogo type="whatsapp" size={14} /> {w.display_phone || 'WhatsApp Business'} <a href="#/profile">Edit profil</a></div>
               {q && <div className="row small" style={{ gap: 8, marginTop: 4 }}><span className={'badge ' + q[0]}>{q[1]}</span>
                 {st?.profile?.messaging_limit_tier && <span className="muted">Batas {st.profile.messaging_limit_tier.replace('TIER_', '').toLowerCase()} percakapan/hari</span>}</div>}
             </div>
@@ -98,6 +112,22 @@ function Dashboard({ wa, billing, go, reload }: { wa: WhatsAppNumber; billing: B
           </div>
         </section>
         {broken && <div className="callout pink" role="alert" style={{ margin: 0 }}>{st?.error || w.token_error}</div>}
+        {pin !== null && unregistered && (
+          <section className="card stack" style={{ maxWidth: 640 }}>
+            <Field label="PIN verifikasi dua langkah nomor ini" hint="6 angka yang dulu dibuat untuk nomor ini. Lupa PIN? Matikan verifikasi dua langkah di WhatsApp Manager → Nomor telepon, lalu daftarkan lagi.">
+              <input className="input" inputMode="numeric" autoComplete="off" maxLength={6} value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, ''))} placeholder="6 angka" />
+            </Field>
+            <div className="row"><button className="btn primary" disabled={busy || pin.length !== 6} onClick={register}>{busy ? <Spinner /> : 'Daftarkan nomor'}</button></div>
+          </section>
+        )}
+        {!!st?.health?.length && (
+          <div className="callout yellow" role="status" style={{ margin: 0 }}>
+            <b>Catatan dari Meta untuk nomor ini</b>
+            <ul className="small" style={{ margin: '4px 0 0', paddingLeft: 18, lineHeight: 1.7 }}>
+              {st.health.map((h) => <li key={h.code + h.entity}>{h.text}</li>)}
+            </ul>
+          </div>
+        )}
 
         <div className="grid three">
           {([['automations', 'flow', 'Automasi', `Keyword → balasan, tombol balasan cepat, dan AI yang menjawab stok & harga dari katalog.${st ? ` ${st.rules_used} automasi.` : ''}`],
@@ -337,7 +367,7 @@ function WaRuleEditor({ initial, billing, onCancel, onSaved }: { initial: Rule; 
 }
 
 // ---------- Hubungkan nomor (token System User dari Meta Business Suite) ----------
-interface Setup { ready: boolean; webhook_url: string; verify_token: string; wanychat_app_id: string; signup: { app_id: string; config_id: string; version: string } | null }
+interface Setup { ready: boolean; webhook_url: string; verify_token: string; wanychat_app_id: string; signup: { app_id: string; config_id: string; version: string; open?: boolean } | null }
 
 // ---------- Embedded Signup: popup Facebook resmi (penjual memilih / membuat akun WhatsApp Business & nomor tanpa Meta for Developers) ----------
 interface FbSdk {
@@ -357,31 +387,53 @@ function loadFbSdk(appId: string, version: string): Promise<FbSdk> {
     el.src = 'https://connect.facebook.net/en_US/sdk.js'
     el.async = true
     el.crossOrigin = 'anonymous'
-    el.onerror = () => { sdkPromise = null; reject(new Error('SDK Facebook gagal dimuat. Matikan pemblokir iklan lalu coba lagi.')) }
+    const failed = () => { sdkPromise = null; reject(new Error('Tombol Facebook gagal dimuat. Matikan pemblokir iklan untuk situs ini, lalu muat ulang halaman.')) }
+    el.onerror = failed
+    // Pemblokir iklan bisa mengganti SDK dengan berkas kosong: onerror tidak terpanggil dan FB tidak pernah siap
+    setTimeout(() => { if (!window.FB) failed() }, 15000)
     document.body.appendChild(el)
   })
   return sdkPromise
 }
 type Session = { phone_number_id?: string; waba_id?: string }
 
-function WaSignup({ setup, disabled, onDone }: { setup: NonNullable<Setup['signup']>; disabled: boolean; onDone: (n: WhatsAppNumber) => void }) {
+// Pesan galat popup dalam bahasa penjual. 2655111 / 2494091 = app Wanychat belum punya akses lanjutan / verifikasi bisnis belum selesai.
+function explainSignupError(message: string, code?: string) {
+  if (/2655111|2494091/.test(String(code || '')) || /onboard|advanced access|akses lanjutan|business verification|verifikasi bisnis/i.test(message))
+    return 'Meta belum mengizinkan Wanychat menghubungkan nomor lewat Facebook. Pakai cara manual di halaman ini. (Facebook: ' + message + ')'
+  return 'Facebook: ' + (message || 'pendaftaran gagal')
+}
+
+function WaSignup({ setup, disabled, onDone }: { setup: NonNullable<Setup['signup']>; disabled: boolean; onDone: (n: WhatsAppNumber) => Promise<unknown> }) {
   const toast = useToast()
   const [fb, setFb] = useState<FbSdk | null>(null)
   const [busy, setBusy] = useState(false)
+  const [problem, setProblem] = useState('')
   const session = useRef<Session | null>(null)
   const code = useRef('')
   const sent = useRef(false)
-  useEffect(() => { loadFbSdk(setup.app_id, setup.version).then(setFb).catch((e) => toast(e.message, 'error')) }, [setup.app_id, setup.version, toast])
+  const failed = useRef(false)
+  useEffect(() => { loadFbSdk(setup.app_id, setup.version).then(setFb).catch((e) => setProblem(e.message)) }, [setup.app_id, setup.version])
 
+  // Kegagalan di popup tidak pernah sampai ke server, jadi dilaporkan supaya penyebabnya bisa dicari di log
+  const stop = useCallback((text: string, report: Record<string, unknown>) => {
+    if (failed.current) return
+    failed.current = true
+    setBusy(false)
+    setProblem(text)
+    api('wa.report', { ...report, ...session.current }).catch(() => {})
+  }, [])
+
+  // ID nomor / WABA boleh kosong (mode coexistence, atau event popup tidak sampai): server mencarinya dari kode Facebook
   const finish = useCallback(async () => {
-    if (sent.current || !code.current || !session.current?.phone_number_id || !session.current?.waba_id) return
+    if (sent.current || failed.current || !code.current) return
     sent.current = true
     try {
       const r = await api<{ whatsapp: WhatsAppNumber; warning?: string }>('wa.signup', { code: code.current, ...session.current })
       if (r.warning) toast(r.warning, 'error')
       else toast('WhatsApp ' + (r.whatsapp.display_phone || '') + ' terhubung.')
-      onDone(r.whatsapp)
-    } catch (e) { toast((e as Error).message, 'error'); setBusy(false) }
+      await onDone(r.whatsapp)
+    } catch (e) { setProblem((e as Error).message); setBusy(false) }
   }, [onDone, toast])
 
   // Data sesi (nomor & WABA terpilih) dikirim popup Facebook lewat postMessage
@@ -393,38 +445,50 @@ function WaSignup({ setup, disabled, onDone }: { setup: NonNullable<Setup['signu
       let d: { type?: string; event?: string; data?: Record<string, string> }
       try { d = typeof ev.data === 'string' ? JSON.parse(ev.data) : ev.data } catch { return }
       if (!d || d.type !== 'WA_EMBEDDED_SIGNUP') return
-      if (d.event === 'FINISH' || d.event === 'FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING') {
-        session.current = { phone_number_id: d.data?.phone_number_id, waba_id: d.data?.waba_id }
+      const x = d.data || {}
+      if (String(d.event || '').startsWith('FINISH')) {
+        session.current = { phone_number_id: x.phone_number_id, waba_id: x.waba_id }
         finish()
-      } else if (d.event === 'CANCEL') {
-        setBusy(false)
-        toast('Pendaftaran WhatsApp dibatalkan' + (d.data?.current_step ? ' di langkah ' + d.data.current_step.toLowerCase().replace(/_/g, ' ') : '') + '.', 'error')
-      } else if (d.event === 'ERROR') {
-        setBusy(false)
-        toast('Facebook: ' + (d.data?.error_message || 'pendaftaran gagal'), 'error')
+      } else if (d.event === 'CANCEL' || d.event === 'ERROR') {
+        const report = { event: d.event, step: x.current_step, error: x.error_message, error_code: x.error_code || x.error_id, session_id: x.session_id }
+        if (x.error_message || d.event === 'ERROR') stop(explainSignupError(x.error_message || '', x.error_code || x.error_id), report)
+        else stop('Pendaftaran dibatalkan' + (x.current_step ? ' di langkah ' + x.current_step.toLowerCase().replace(/_/g, ' ') : '') + '. Klik tombolnya lagi untuk mengulang.', report)
       }
     }
     window.addEventListener('message', onMsg)
     return () => window.removeEventListener('message', onMsg)
-  }, [finish, toast])
+  }, [finish, stop])
 
   // FB.login dipanggil langsung dari klik supaya popup tidak diblokir browser
   const start = () => {
     if (!fb) return
-    session.current = null; code.current = ''; sent.current = false
+    session.current = null; code.current = ''; sent.current = false; failed.current = false
+    setProblem('')
     setBusy(true)
     fb.login((r) => {
-      if (!r.authResponse?.code) { setBusy(false); if (!session.current) toast('Popup Facebook ditutup sebelum selesai.', 'error'); return }
+      if (!r.authResponse?.code) {
+        if (session.current) stop('Nomornya sudah dibuat di Facebook, tapi popup ditutup sebelum tombol Selesai diklik. Ulangi, pilih akun dan nomor yang sama, lalu klik Selesai.', { event: 'CLOSED_BEFORE_FINISH', status: r.status })
+        else stop('Popup Facebook tertutup sebelum selesai.' + (setup.open ? ' Kalau popup tidak muncul sama sekali, izinkan popup untuk situs ini di browser.'
+          : ' Kalau di popup tertulis Wanychat "tidak bisa melakukan onboarding pelanggan saat ini", itu karena Meta masih meninjau bisnis Wanychat: pakai cara manual di halaman ini.'), { event: 'CLOSED', status: r.status })
+        return
+      }
+      // Kode diterima = penjual tetap menyelesaikan popup walau sempat ada galat di tengah jalan
       code.current = r.authResponse.code
+      failed.current = false
+      setProblem('')
+      setBusy(true)
       if (session.current) finish()
-      else setTimeout(() => { if (!sent.current) { setBusy(false); toast('Facebook tidak mengirim data nomor. Ulangi dan pilih nomor WhatsApp sampai langkah terakhir.', 'error') } }, 4000)
+      else setTimeout(finish, 3000)
     }, { config_id: setup.config_id, response_type: 'code', override_default_response_type: true, extras: { setup: {} } })
   }
 
   return (
-    <button className="btn wa-btn" style={{ alignSelf: 'flex-start' }} disabled={disabled || busy || !fb} onClick={start}>
-      {busy || !fb ? <Spinner /> : <ChannelLogo type="whatsapp" size={20} />} Hubungkan dengan Facebook
-    </button>
+    <>
+      <button className="btn wa-btn" style={{ alignSelf: 'flex-start' }} disabled={disabled || busy || !fb} onClick={start}>
+        {busy || (!fb && !problem) ? <Spinner /> : <ChannelLogo type="whatsapp" size={20} />} Hubungkan dengan Facebook
+      </button>
+      {problem && <div className="callout pink" role="alert" style={{ margin: 0 }}>{problem}</div>}
+    </>
   )
 }
 type Mode = 'own' | 'wanychat'
@@ -443,14 +507,17 @@ export function WhatsAppConnect({ accounts, billing }: { accounts: SocialAccount
   const toast = useToast()
   const [setup, setSetup] = useState<Setup | null>(null)
   const [manual, setManual] = useState(false)
+  const [popup, setPopup] = useState(false)
   const numbers = accounts.filter((a) => a.type === 'whatsapp')
   const limit = waLimitOf(billing)
   const full = numbers.length >= limit
   useEffect(() => {
     if (limit === 0) return
-    api<Setup>('wa.setup').then((s) => { setSetup(s); if (!s.signup) setManual(true) }).catch((e) => toast(e.message, 'error'))
+    api<Setup>('wa.setup').then((s) => { setSetup(s); setManual(!s.signup?.open); setPopup(!!s.signup?.open) }).catch((e) => toast(e.message, 'error'))
   }, [toast, limit])
-  const done = (n: WhatsAppNumber) => { switchAccount({ type: 'whatsapp', id: n.phone_number_id }) }
+  const done = useCallback((n: WhatsAppNumber) => switchAccount({ type: 'whatsapp', id: n.phone_number_id }), [])
+  // Popup Facebook menunggu Meta (verifikasi bisnis + App Review Wanychat): cara manual didahulukan
+  const waiting = !!setup?.signup && !setup.signup.open
   if (limit === 0) return <WaUpgrade billing={billing} />
   return (
     <>
@@ -462,9 +529,15 @@ export function WhatsAppConnect({ accounts, billing }: { accounts: SocialAccount
       </div>
       {!setup ? <Loader /> : (
         <div className="stack" style={{ gap: 20 }}>
-          {setup.signup && (
-            <section className="card stack">
-              <h2 className="card-title" style={{ margin: 0 }}>Hubungkan dalam 2 menit</h2>
+          {waiting && (
+            <div className="callout yellow" role="status" style={{ margin: 0 }}>
+              <b>Hubungkan lewat Facebook belum dibuka.</b> Meta masih meninjau bisnis Wanychat, jadi popup Facebook menolak nomor baru.
+              Sementara ini hubungkan nomormu dengan cara manual di bawah: memakai app Meta milikmu sendiri, tidak perlu menunggu peninjauan Wanychat.
+            </div>
+          )}
+          {setup.signup && popup && (
+            <section className="card stack" style={waiting ? { order: 3 } : undefined}>
+              <h2 className="card-title" style={{ margin: 0 }}>Hubungkan lewat Facebook</h2>
               <ol className="small" style={{ margin: 0, paddingLeft: 18, lineHeight: 1.8 }}>
                 <li>Klik tombol di bawah, lalu masuk dengan akun Facebook pemilik bisnis.</li>
                 <li>Pilih atau buat <b>portofolio bisnis</b> dan <b>akun WhatsApp Business</b>.</li>
@@ -482,9 +555,14 @@ export function WhatsAppConnect({ accounts, billing }: { accounts: SocialAccount
               </p>
             </section>
           )}
-          {setup.signup && (
+          {setup.signup?.open && (
             <button className="btn ghost sm" style={{ alignSelf: 'flex-start' }} onClick={() => setManual(!manual)}>
               {manual ? 'Sembunyikan cara manual' : 'Sudah punya app Meta sendiri? Hubungkan manual'}
+            </button>
+          )}
+          {waiting && (
+            <button className="btn ghost sm" style={{ alignSelf: 'flex-start', order: 2 }} onClick={() => setPopup(!popup)}>
+              {popup ? 'Sembunyikan cara lewat Facebook' : 'Tim Wanychat: uji hubungkan lewat Facebook'}
             </button>
           )}
           {manual && <WaManual setup={setup} accounts={accounts} billing={billing} />}
@@ -521,17 +599,18 @@ function WaUpgrade({ billing }: { billing: Billing | null }) {
 function WaManual({ setup, accounts, billing }: { setup: Setup; accounts: SocialAccount[]; billing: Billing | null }) {
   const toast = useToast()
   const [mode, setMode] = useState<Mode>('own')
-  const [f, setF] = useState({ phone_number_id: '', waba_id: '', access_token: '', app_secret: '' })
+  const [f, setF] = useState({ phone_number_id: '', waba_id: '', access_token: '', app_secret: '', pin: '' })
   const [busy, setBusy] = useState(false)
   const numbers = accounts.filter((a) => a.type === 'whatsapp')
   const limit = waLimitOf(billing)
   const own = mode === 'own'
-  const ready = !!f.phone_number_id && !!f.waba_id && !!f.access_token && (!own || /^[a-f0-9]{32}$/i.test(f.app_secret.trim()))
+  const ready = !!f.phone_number_id && !!f.waba_id && !!f.access_token && (!own || /^[a-f0-9]{32}$/i.test(f.app_secret.trim())) && (!f.pin || f.pin.length === 6)
   const connect = async () => {
     setBusy(true)
     try {
-      const r = await api<{ whatsapp: WhatsAppNumber }>('wa.connect', { ...f, app_secret: own ? f.app_secret.trim() : '' })
-      toast('WhatsApp ' + (r.whatsapp.display_phone || '') + ' terhubung.')
+      const r = await api<{ whatsapp: WhatsAppNumber; warning?: string }>('wa.connect', { ...f, app_secret: own ? f.app_secret.trim() : '' })
+      if (r.warning) toast(r.warning, 'error')
+      else toast('WhatsApp ' + (r.whatsapp.display_phone || '') + ' terhubung.')
       await switchAccount({ type: 'whatsapp', id: r.whatsapp.phone_number_id })
     } catch (e) { toast((e as Error).message, 'error'); setBusy(false) }
   }
@@ -563,6 +642,9 @@ function WaManual({ setup, accounts, billing }: { setup: Setup; accounts: Social
               <input className="input" type="password" autoComplete="off" value={f.app_secret} onChange={(e) => setF({ ...f, app_secret: e.target.value.trim() })} placeholder="32 karakter" />
             </Field>
           )}
+          <Field label="PIN verifikasi dua langkah (opsional)" hint="Isi hanya kalau nomor ini sudah punya PIN 6 angka. Kosongkan untuk nomor baru: Wanychat yang membuatnya.">
+            <input className="input" inputMode="numeric" autoComplete="off" maxLength={6} value={f.pin} onChange={(e) => setF({ ...f, pin: e.target.value.replace(/\D/g, '') })} placeholder="6 angka" />
+          </Field>
           <div className="row">
             <button className="btn wa-btn" disabled={busy || !ready || (!own && !setup.ready)} onClick={connect}>
               {busy ? <Spinner /> : <><ChannelLogo type="whatsapp" size={20} /> Hubungkan nomor</>}
@@ -586,6 +668,7 @@ function WaManual({ setup, accounts, billing }: { setup: Setup; accounts: Social
               <li>Di <b>Meta Business Suite → Pengaturan bisnis → Pengguna sistem</b>, buat System User (Admin), tambahkan aset app ini dan akun WhatsApp (kontrol penuh), lalu <b>Buat token</b> untuk app ini dengan izin <code>whatsapp_business_messaging</code> + <code>whatsapp_business_management</code>, masa berlaku <b>Tidak pernah</b>.</li>
               <li>Salin <b>App Secret</b> (App settings → Basic), Phone number ID, dan WABA ID ke formulir ini.</li>
               <li>Pastikan app dalam mode <b>Live</b> (isi URL kebijakan privasi di App settings → Basic) supaya pesan dari pelanggan sungguhan ikut dikirim ke webhook.</li>
+              <li>Akun WhatsApp Business yang baru dibuat ditinjau Meta dulu (bisa beberapa hari). Sebelum disetujui, nomor bisa ditolak saat didaftarkan: cukup klik <b>Daftarkan nomor</b> lagi di dasbor WhatsApp setelah disetujui.</li>
             </ol>
           ) : (
             <ol className="small" style={{ margin: 0, paddingLeft: 18, lineHeight: 1.7 }}>

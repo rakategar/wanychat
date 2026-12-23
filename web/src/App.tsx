@@ -29,7 +29,7 @@ import { BetaGate, BetaLanding, BetaWelcome } from './pages/Beta'
 const AdminApp = lazy(() => import('./admin/AdminApp'))
 
 // 'tiktok' = alamat lama (redirect OAuth TikTok): membuka dasbor kanal TikTok
-export type Page = 'dashboard' | 'automations' | 'comments' | 'activity' | 'analytics' | 'billing' | 'settings' | 'tiktok' | 'posting' | 'messenger' | 'catalog' | 'payments' | 'whatsapp' | 'orders' | 'inbox'
+export type Page = 'dashboard' | 'automations' | 'comments' | 'activity' | 'analytics' | 'billing' | 'settings' | 'tiktok' | 'posting' | 'messenger' | 'catalog' | 'payments' | 'whatsapp' | 'orders' | 'inbox' | 'profile'
 type Channel = SocialAccount['type'] | 'none'
 type NavItem = { id: Page; label: string; icon: IconName }
 
@@ -60,6 +60,7 @@ const CHANNEL_NAV: Record<Channel, NavItem[]> = {
     { id: 'dashboard', label: 'Beranda', icon: 'home' },
     { id: 'automations', label: 'Automasi', icon: 'flow' },
     { id: 'activity', label: 'Aktivitas', icon: 'list' },
+    { id: 'profile', label: 'Profil', icon: 'user' },
   ],
   none: [{ id: 'dashboard', label: 'Beranda', icon: 'home' }, { id: 'posting', label: 'Posting', icon: 'send' }],
 }
@@ -76,7 +77,7 @@ const ACCOUNT_NAV: NavItem[] = [
   { id: 'billing', label: 'Langganan', icon: 'card' },
   { id: 'settings', label: 'Pengaturan', icon: 'gear' },
 ]
-const PAGES: Page[] = ['dashboard', 'automations', 'comments', 'activity', 'analytics', 'billing', 'settings', 'tiktok', 'posting', 'messenger', 'catalog', 'payments', 'whatsapp', 'orders', 'inbox']
+const PAGES: Page[] = ['dashboard', 'automations', 'comments', 'activity', 'analytics', 'billing', 'settings', 'tiktok', 'posting', 'messenger', 'catalog', 'payments', 'whatsapp', 'orders', 'inbox', 'profile']
 const AUTH_MODES: AuthMode[] = ['login', 'register', 'verify', 'forgot', 'reset']
 
 // Hash route: "" / "#/" = landing (tanpa panggilan API), "#/login" dst = halaman akun, "#/onboarding" = user baru,
@@ -316,7 +317,7 @@ function UserApp() {
         {channel === 'facebook' && me.facebook && ['dashboard', 'automations', 'activity', 'analytics', 'messenger'].includes(page) && (
           <FacebookPage key={me.facebook.page_id} view={page as 'dashboard'} page={me.facebook} accounts={accounts} billing={billing} go={go} />
         )}
-        {channel === 'whatsapp' && me.whatsapp && ['dashboard', 'automations', 'activity'].includes(page) && (
+        {channel === 'whatsapp' && me.whatsapp && ['dashboard', 'automations', 'activity', 'profile'].includes(page) && (
           <WhatsAppPage key={me.whatsapp.phone_number_id} view={page as 'dashboard'} wa={me.whatsapp} accounts={accounts} billing={billing} go={go} reload={loadMe} />
         )}
         {page === 'whatsapp' && <WhatsAppConnect accounts={accounts} billing={billing} />}

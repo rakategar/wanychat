@@ -809,6 +809,7 @@ const GROUPS: { title: string; desc: string; fields: Def[] }[] = [
   ] },
   { title: 'WhatsApp & pesanan', desc: 'WhatsApp Business Platform (app Meta yang sama). Webhook: <public_url>/webhook/wany-wa, verify token sama dengan Instagram, field messages. Tanda tangan webhook memakai Meta App Secret di atas.', fields: [
     { key: 'wa_config_id', label: 'Configuration ID WhatsApp Embedded Signup', hint: 'Facebook Login for Business → Configurations → varian "WhatsApp Embedded Signup". Kosong = penjual hanya bisa menghubungkan nomor secara manual.' },
+    { key: 'wa_signup_mode', label: 'Hubungkan lewat popup Facebook', kind: 'select', options: ['review', 'open'], hint: 'review = menunggu Meta, penjual diarahkan ke cara manual. Ubah ke open setelah verifikasi bisnis dan App Review WhatsApp (akses lanjutan) lolos.' },
     { key: 'wa_graph_version', label: 'Versi Graph API WhatsApp', hint: 'Kosong = versi Facebook, lalu v23.0.' },
     { key: 'order_expiry_hours', label: 'Batas bayar pesanan (jam)', kind: 'number', hint: '1-168. Kosong = 24 jam. Pesanan belum dibayar lewat batas ini tidak lagi menahan stok.' },
   ] },
