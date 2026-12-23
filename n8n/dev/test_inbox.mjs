@@ -136,7 +136,7 @@ out = await run('engine_ai_dm_send.js', aiNodes(), graph().http, [llm('Ready kak
 check('jawaban AI dicatat dengan sumber ai', kind(out, 'msg')[0]?.source === 'ai' && kind(out, 'conv_out').length === 1, out)
 out = await run('engine_ai_dm_send.js', aiNodes({ inbox_mode: 'off' }), graph().http, [llm('Ready kak')])
 check('Inbox mati: AI tidak mencatat', out.length === 1, out)
-const fu = (paused_until) => ({ 'Baca Settings': S(), 'Baca Akun': [igAcc], 'Baca Halaman FB': [], 'Baca Kontak': [{ account_id: IG, ig_user_id: UID, last_user_msg_at: ago(60), paused_until }], 'Baca Billing': pro, 'Baca Usage': [],
+const fu = (paused_until) => ({ 'Baca Jeda Bot': [], 'Baca Settings': S(), 'Baca Akun': [igAcc], 'Baca Halaman FB': [], 'Baca Kontak': [{ account_id: IG, ig_user_id: UID, last_user_msg_at: ago(60), paused_until }], 'Baca Billing': pro, 'Baca Usage': [],
   'Baca Follow Up Pending': [{ id: 1, status: 'pending', account_id: IG, ig_user_id: UID, due_at: ago(5), message: 'Masih minat?' }] })
 out = await run('sched_followup.js', fu(null), graph().http)
 check('follow-up dicatat', kind(out, 'msg')[0]?.rule_name === 'Follow-up', out)
@@ -152,6 +152,15 @@ check('follow-up kembar: hanya jadwal terbaru per kontak dan automasi yang dikir
 many['Baca Follow Up Pending'] = [fuRow(1, 5), fuRow(2, -20)]
 g = graph(); out = await run('sched_followup.js', many, g.http)
 check('kontak memicu automasi lagi: jadwal lama diganti yang baru', !g.sent().length && kind(out, 'update').length === 1 && out[0].id === 1 && out[0].status === 'expired', out)
+
+const flagged = (hours, text = 'Automasi ke kontak ini dijeda 1 jam: pesan masuknya selalu sama. Lawan bicara sepertinya bot atau AI juga.') =>
+  ({ ...fu(null), 'Baca Jeda Bot': [{ account_id: IG, ig_user_id: UID, type: 'paused', text, createdAt: ago(hours * 60) }] })
+g = graph(); out = await run('sched_followup.js', flagged(1.5), g.http)
+check('follow-up tidak dikirim ke kontak yang dikenali bot', !g.sent().length && out.length === 1 && out[0].status === 'expired' && /bot/.test(out[0].error), out)
+for (const [name, data] of [['tanda bot lebih dari 24 jam lalu', flagged(25)], ['jeda karena admin membalas', flagged(1, 'Admin membalas manual')]]) {
+  g = graph(); out = await run('sched_followup.js', data, g.http)
+  check(name + ': follow-up tetap dikirim', g.sent().length === 1, out)
+}
 
 console.log('Engine: lawan bicara juga bot atau AI')
 // Simulasi percakapan dengan jam buatan: lawan membalas setiap `sec` detik, riwayat dibangun dari log yang ditulis Engine

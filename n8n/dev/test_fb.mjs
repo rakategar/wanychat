@@ -275,7 +275,7 @@ check('akun disuspend -> ditolak', !r.ok && /dinonaktifkan/.test(decodeURICompon
 console.log('Scheduler: follow-up Messenger & cek token')
 api = fakeGraph()
 const fu = { id: 5, account_id: PAGE, ig_user_id: 'psid-1', username: 'Budi', rule_id: '1', due_at: new Date(Date.now() - 60000).toISOString(), message: 'Masih minat?', status: 'pending' }
-out = await run('sched_followup.js', { 'Baca Settings': settings, 'Baca Kontak': [{ account_id: PAGE, ig_user_id: 'psid-1', last_user_msg_at: new Date().toISOString() }],
+out = await run('sched_followup.js', { 'Baca Jeda Bot': [], 'Baca Settings': settings, 'Baca Kontak': [{ account_id: PAGE, ig_user_id: 'psid-1', last_user_msg_at: new Date().toISOString() }],
   'Baca Akun': [], 'Baca Halaman FB': [page()], 'Baca Billing': kreator, 'Baca Usage': [], 'Baca Follow Up Pending': [fu] }, api.http)
 const fcall = api.calls[0]
 check('follow-up dikirim lewat graph.facebook.com/{page}/messages', fcall && fcall.host === 'fb' && fcall.path === '/' + PAGE + '/messages'
@@ -442,7 +442,7 @@ check('kirim AI DM Instagram: tanpa messaging_type, watermark paket gratis', igA
 console.log('Phase 2: follow-up ditahan saat dijeda')
 const fuP = { id: 77, account_id: PAGE, ig_user_id: 'psid-1', status: 'pending', due_at: new Date(Date.now() - 60000).toISOString(), message: 'Masih minat?', rule_id: '1' }
 api = fakeGraph()
-out = await run('sched_followup.js', { 'Baca Settings': settings, 'Baca Kontak': [{ account_id: PAGE, ig_user_id: 'psid-1', last_user_msg_at: new Date().toISOString(),
+out = await run('sched_followup.js', { 'Baca Jeda Bot': [], 'Baca Settings': settings, 'Baca Kontak': [{ account_id: PAGE, ig_user_id: 'psid-1', last_user_msg_at: new Date().toISOString(),
   paused_until: new Date(Date.now() + 600000).toISOString() }], 'Baca Akun': [], 'Baca Halaman FB': [page()], 'Baca Billing': kreator, 'Baca Usage': [],
   'Baca Follow Up Pending': [fuP] }, api.http)
 check('follow-up tidak dikirim & tetap pending selama jeda', !api.calls.length && !out.some((x) => x.kind === 'update'), { out, calls: api.calls })
