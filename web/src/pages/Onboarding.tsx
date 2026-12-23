@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { accountLabel, api, connectUrl, type Billing, type Me, type Onboarding as Ob, type User } from '../api'
 import { Brand, Loader, Spinner, useToast } from '../components/ui'
 import { Icon } from '../components/Icon'
-import { ChannelLogo, FbGuide } from '../components/Connect'
+import { ChannelLogo, FbGuide, IgCreatorGuide } from '../components/Connect'
 import { inAppBrowser } from '../inapp'
 import { loadPublicCatalog, planFeatures, rupiahShort, type Plan, type PublicTrial } from '../plans'
 
@@ -97,12 +97,13 @@ export default function Onboarding({ me, onUser, onDone }: { me: Me; onUser: (u:
                 <div className="callout yellow" role="status">
                   <b>{CH_NAME[ob.channel as 'instagram']} belum terhubung.</b>{' '}
                   {ob.channel === 'instagram'
-                    ? 'Pastikan akunmu Profesional (di Instagram: Pengaturan > Jenis akun > Kreator atau Bisnis), lalu coba lagi dan tekan "Izinkan" sampai kembali ke halaman ini.'
+                    ? 'Pastikan akun Instagram-mu sudah akun Kreator (caranya ada di bawah), lalu coba lagi dan tekan "Izinkan" sampai kembali ke halaman ini.'
                     : ob.channel === 'facebook'
                     ? 'Coba lagi: masuk dengan akun Facebook pribadi yang menjadi admin Page, centang Page yang ingin dihubungkan, dan izinkan semua akses yang diminta sampai kembali ke halaman ini.'
                     : 'Coba lagi dan tekan "Izinkan" sampai kembali ke halaman ini.'}
                   {inApp && ` Kalau gagal di browser bawaan ${inApp}, buka Wanychat di Chrome/Safari.`}
                   {' '}Masih gagal? Email <a href="mailto:contact@remot.in">contact@remot.in</a>, atau lanjut lihat-lihat dulu.
+                  {ob.channel === 'instagram' && <IgCreatorGuide open />}
                 </div>
               )}
               <ChannelCard icon={<ChannelLogo type="instagram" size={44} />} title="Instagram" desc="Balas komentar jadi DM otomatis, tombol, follow-up, dan balasan AI." busy={busy === 'instagram'}
@@ -118,7 +119,8 @@ export default function Onboarding({ me, onUser, onDone }: { me: Me; onUser: (u:
               <button className="btn ghost" disabled={!!busy} onClick={() => run('explore', async () => { await save({ channel: ob.channel || 'explore', step: 'about' }); goStep('about') })}>
                 {linked ? 'Lanjut' : 'Lihat-lihat dulu tanpa menghubungkan'}
               </button>
-              <p className="hint" style={{ margin: 0 }}>Instagram harus akun Profesional (Kreator/Bisnis); untuk Facebook kamu harus admin Page-nya. Kamu masuk lewat halaman resmi Instagram/TikTok/Facebook; Wanychat tidak pernah melihat password-nya.</p>
+              <p className="hint" style={{ margin: 0 }}>Instagram harus akun Kreator, bukan akun pribadi; untuk Facebook kamu harus admin Page-nya. Kamu masuk lewat halaman resmi Instagram/TikTok/Facebook; Wanychat tidak pernah melihat password-nya.</p>
+              {(linked || error || connected || ob.channel !== 'instagram') && <IgCreatorGuide />}
             </>
           )}
 

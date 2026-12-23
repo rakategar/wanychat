@@ -167,6 +167,32 @@ api = fakeGraph()
 out = await run('wa_process.js', fixture({ body: waBody([textMsg('wamid.12', 'kaos ready?')]), rules: [aiRule()] }), api.http)
 check('tanpa pertanyaan bayar: QRIS tidak dikirim', JSON.parse(out.find((x) => x.kind === 'ai').qris).length === 0, out)
 
+console.log('WhatsApp: rem percakapan berulang (lawan bicara juga bot)')
+const past = (n, text, everySec, type = 'dm_out') => Array.from({ length: n }, (_, i) => ({ id: 100 + i, account_id: PN, ig_user_id: '6281234567890', type, status: 'ok', text, createdAt: new Date(Date.now() - (i + 1) * everySec * 1000).toISOString() }))
+api = fakeGraph()
+out = await run('wa_process.js', fixture({ body: waBody([textMsg('wamid.40', 'harga')]) }), api.http)
+const sameText = api.sends()[0].body.text?.body || api.sends()[0].body.interactive.body.text
+for (const [name, h, stop] of [['3 pesan automasi yang sama dalam 10 menit', past(3, sameText, 20), true], ['2 pesan yang sama', past(2, sameText, 20), false],
+  ['pesan sama tapi sudah lama', past(3, sameText, 700), false], ['3 jawaban berbeda', past(3, 'Halo kak', 20), false], ['15 balasan dalam 5 menit', past(15, 'Halo kak', 15), true]]) {
+  api = fakeGraph()
+  out = await run('wa_process.js', fixture({ body: waBody([textMsg('wamid.41', 'harga')]), history: h }), api.http)
+  check(name + (stop ? ' -> berhenti membalas' : ' -> tetap dibalas'), stop ? !api.sends().length && logs(out, 'paused').length === 1 && logs(out, 'dm_in').length === 1 : api.sends().length === 1 && !logs(out, 'paused').length, out)
+}
+out = await run('wa_process.js', fixture({ body: waBody([textMsg('wamid.42', 'kaos ready?')]), rules: [aiRule()], history: past(15, 'Halo kak', 15) }), fakeGraph().http)
+check('AI: 15 balasan dalam 5 menit -> berhenti, kuota AI tidak terpakai', !out.some((x) => x.kind === 'ai' || x.kind === 'usage') && logs(out, 'paused').length === 1, out)
+out = await run('wa_process.js', fixture({ body: waBody([textMsg('wamid.43', 'kaos ready?')]), rules: [aiRule()], history: past(10, 'Halo kak', 15) }), fakeGraph().http)
+check('AI: pelanggan yang aktif bertanya tetap dijawab', out.some((x) => x.kind === 'ai'), out)
+const AI_TEXT = 'Halo kak, terima kasih sudah menghubungi kami. Untuk harga dan stok, silakan sebutkan produknya ya kak.'
+// Balasan panjang 5 detik setelah pesan kita, berturut-turut (dari yang terlama)
+const duel = (n) => Array.from({ length: n }, (_, i) => [['dm_in', AI_TEXT + i, 10 * (n - i)], ['dm_out', 'Jawaban ' + i, 10 * (n - i) - 5]]).flat()
+  .map(([type, text, ago], k) => ({ id: k + 1, account_id: PN, ig_user_id: '6281234567890', type, status: 'ok', text, createdAt: new Date(Date.now() - ago * 1000).toISOString() }))
+const other = (extra) => wa(PN2, { owner_id: 'u_lain', display_phone: '+62 812-3456-7890', ...extra })
+for (const [name, h, accounts, stop] of [['AI luar, balasan cepat ke-3', duel(3), [wa()], true], ['AI luar, baru 2 kali', duel(2), [wa()], false],
+  ['nomor yang juga terhubung ke Wanychat, 2 kali', duel(2), [wa(), other()], true]]) {
+  out = await run('wa_process.js', fixture({ body: waBody([textMsg('wamid.44', AI_TEXT + 'x')]), rules: [aiRule()], accounts, history: h }), fakeGraph().http)
+  check(name + (stop ? ' -> dijeda' : ' -> dijawab'), out.some((x) => x.kind === 'ai') === !stop && logs(out, 'paused').length === (stop ? 1 : 0), out)
+}
+
 console.log('WhatsApp: kirim jawaban AI')
 api = fakeGraph()
 const aiItem = { kind: 'ai', platform: 'whatsapp', account_id: PN, ig_user_id: '6281234567890', username: 'Budi', mid: 'wamid.10', rule_id: '9', rule_name: 'R9',

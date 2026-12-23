@@ -89,13 +89,31 @@ export function FbGuide({ from, publish, onClose, onContinue }: { from?: 'onboar
   )
 }
 
+// Cara mengubah akun Instagram ke Kreator (menu menurut Pusat Bantuan Instagram). Kami arahkan ke Kreator, bukan Bisnis:
+// API Instagram sama untuk keduanya, tetapi pilihan lagu untuk postingan akun Bisnis lebih sedikit. Akun Bisnis tetap bisa dihubungkan.
+export function IgCreatorGuide({ open }: { open?: boolean }) {
+  return (
+    <details className="ig-guide" open={open}>
+      <summary>Cara mengubah ke akun Kreator Instagram</summary>
+      <ol>
+        <li>Di aplikasi Instagram, buka <b>Profil</b>, lalu ketuk ikon menu di kanan atas.</li>
+        <li>Pilih <b>Jenis akun dan alat</b>, lalu <b>Beralih ke akun profesional</b>.</li>
+        <li>Pilih kategori, lalu pilih <b>Kreator</b>.</li>
+      </ol>
+      <p>Gratis, dan akun tidak boleh privat. Akun Bisnis tetap bisa dihubungkan, tetapi pilihan lagu untuk postingannya lebih sedikit.
+        Mau pindah dari Bisnis? Buka <b>Alat dan kontrol bisnis</b>, <b>Ganti jenis akun</b>, lalu <b>Beralih ke akun kreator</b>.</p>
+    </details>
+  )
+}
+
 // Halaman yang butuh akun Instagram tapi user belum menghubungkannya
 export function NeedInstagram({ what }: { what: string }) {
   return (
     <section className="card">
       <Empty icon={<ChannelLogo type="instagram" size={44} />} title="Hubungkan Instagram dulu">
-        <p style={{ marginTop: 0 }}>{what} butuh akun Instagram Profesional (Kreator/Bisnis) yang terhubung.</p>
+        <p style={{ marginTop: 0 }}>{what} butuh akun Kreator Instagram yang terhubung.</p>
         <div style={{ display: 'flex', justifyContent: 'center' }}><ConnectButtons only="instagram" /></div>
+        <IgCreatorGuide />
       </Empty>
     </section>
   )

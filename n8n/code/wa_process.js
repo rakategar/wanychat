@@ -4,6 +4,7 @@
 // account_id = phone_number_id. Kontak (jendela layanan 24 jam) di wany_contacts: account_id = phone_number_id, ig_user_id = wa_id (atau BSUID).
 //#include lib_plans.js
 //#include lib_catalog.js
+//#include lib_loop.js
 const crypto = require('crypto');
 const helpers = this.helpers;
 const settings = {};
@@ -62,8 +63,11 @@ for (const it of $('Baca Produk').all()) if (it.json && it.json.id && it.json.ow
 const payBy = {};
 for (const it of $('Baca Metode Bayar').all()) if (it.json && it.json.id && it.json.owner_id) (payBy[String(it.json.owner_id)] = payBy[String(it.json.owner_id)] || []).push(it.json);
 const hist = {};
+const loopHist = {}; // semua jenis log, untuk mengenali lawan bicara yang bot (lib_loop.js)
+const ownPhones = new Set(waList.filter(a => a.access_token).map(a => String(a.display_phone || '').replace(/\D/g, '')).filter(Boolean));
 for (const it of $('Baca Riwayat WA').all()) {
   const e = it.json || {};
+  if (e.ig_user_id) (loopHist[e.account_id + ':' + e.ig_user_id] = loopHist[e.account_id + ':' + e.ig_user_id] || []).push(e);
   if (e.ig_user_id && ['dm_in', 'dm_out'].includes(e.type) && e.status !== 'error' && e.text) (hist[e.account_id + ':' + e.ig_user_id] = hist[e.account_id + ':' + e.ig_user_id] || []).push(e);
 }
 const mediaBase = String(settings.media_public_base || '').replace(/\/$/, '');
@@ -216,11 +220,13 @@ for (const entry of body.entry || []) {
         if (rule) { reply = rule.dm_message; if (rule.dm_button_title && rule.dm_content) button = { id: 'RULE:' + rule.id, title: String(rule.dm_button_title).slice(0, 20) }; }
       }
       if (reply) {
+        const msg = wm(fill(reply, username)).slice(0, button ? 1024 : 4096);
+        const loop = payload ? '' : loopStop(loopHist[pnid + ':' + uid], { text, body: msg, known: ownPhones.has(uid) });
+        if (loop) { log({ type: 'paused', status: 'skipped', rule, uid, username, ref: mid, text: loop }); continue; }
         if (!(g.dm < Number(plan.dm || 0))) {
           log({ type: 'quota', status: 'skipped', rule, uid, username, ref: mid, text: 'Kuota DM paket ' + plan.name + ' bulan ini habis (' + plan.dm + '). Upgrade di menu Langganan.' });
           continue;
         }
-        const msg = wm(fill(reply, username)).slice(0, button ? 1024 : 4096);
         const r = await send(button
           ? { ...waTo(uid), type: 'interactive', interactive: { type: 'button', body: { text: msg }, action: { buttons: [{ type: 'reply', reply: button }] } } }
           : { ...waTo(uid), type: 'text', text: { body: msg, preview_url: true } });
@@ -233,6 +239,8 @@ for (const entry of body.entry || []) {
       // Tidak cocok automasi: balasan AI dari konteks automasi AI + katalog + riwayat chat
       const aiRule = rules.find(r => isTrue(r.ai_fallback));
       if (!aiRule || account.ai_enabled === false || account.ai_enabled === 'false' || settings.gemini_enabled === 'false') continue;
+      const loop = loopStop(loopHist[pnid + ':' + uid], { text, known: ownPhones.has(uid) });
+      if (loop) { log({ type: 'paused', status: 'skipped', rule: aiRule, uid, username, ref: mid, text: loop }); continue; }
       if (g.ai < Number(plan.ai || 0)) { u.ai++; g.ai++; }
       else if (creditBalance(g) > 0) { g.used++; g.changed = true; }
       else {

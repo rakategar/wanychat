@@ -48,12 +48,12 @@ export const getFaq = () => [
   },
   {
     q: L('Akun Instagram pribadi bisa?', 'Can I use a personal Instagram account?'),
-    a: L(<>Instagram hanya mengizinkan balas otomatis untuk akun <b>Profesional</b> (Kreator atau Bisnis). Mengubahnya gratis dan cuma 1 menit:
-      buka Profil, ketuk menu, pilih <b>Pengaturan dan privasi</b>, lalu <b>Jenis akun dan alat</b>, lalu <b>Beralih ke akun profesional</b> dan pilih <b>Kreator</b>.
-      Pengikut, postingan, dan DM tetap sama. Akun tidak boleh privat.</>,
-    <>Instagram only allows automated replies for <b>Professional</b> accounts (Creator or Business). Switching is free and takes a minute:
-      open your Profile, tap the menu, choose <b>Settings and privacy</b>, then <b>Account type and tools</b>, then <b>Switch to professional account</b> and pick <b>Creator</b>.
-      Your followers, posts, and DMs stay the same. The account can't be private.</>),
+    a: L(<>Belum bisa, ubah dulu ke <b>akun Kreator</b>. Gratis dan cuma 1 menit:
+      buka Profil, ketuk menu, pilih <b>Jenis akun dan alat</b>, lalu <b>Beralih ke akun profesional</b>, pilih kategori, dan pilih <b>Kreator</b>.
+      Pengikut, postingan, dan DM tetap sama. Akun tidak boleh privat. Sudah pakai akun Bisnis? Tetap bisa dihubungkan, tetapi pilihan lagu untuk postingannya lebih sedikit.</>,
+    <>Not yet: switch it to a <b>Creator account</b> first. It's free and takes a minute:
+      open your Profile, tap the menu, choose <b>Account type and tools</b>, then <b>Switch to professional account</b>, pick a category, and pick <b>Creator</b>.
+      Your followers, posts, and DMs stay the same. The account can't be private. Already on a Business account? It still connects, but has fewer songs to use in posts.</>),
   },
   {
     q: L('Ada free trial?', 'Is there a free trial?'),

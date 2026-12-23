@@ -136,12 +136,78 @@ out = await run('engine_ai_dm_send.js', aiNodes(), graph().http, [llm('Ready kak
 check('jawaban AI dicatat dengan sumber ai', kind(out, 'msg')[0]?.source === 'ai' && kind(out, 'conv_out').length === 1, out)
 out = await run('engine_ai_dm_send.js', aiNodes({ inbox_mode: 'off' }), graph().http, [llm('Ready kak')])
 check('Inbox mati: AI tidak mencatat', out.length === 1, out)
-const fu = (paused_until) => ({ 'Baca Settings': S(), 'Baca Akun': [igAcc], 'Baca Halaman FB': [], 'Baca Kontak': [{ account_id: IG, ig_user_id: UID, last_user_msg_at: ago(60), paused_until }], 'Baca Billing': pro, 'Baca Usage': [],
+const fu = (paused_until) => ({ 'Baca Jeda Bot': [], 'Baca Settings': S(), 'Baca Akun': [igAcc], 'Baca Halaman FB': [], 'Baca Kontak': [{ account_id: IG, ig_user_id: UID, last_user_msg_at: ago(60), paused_until }], 'Baca Billing': pro, 'Baca Usage': [],
   'Baca Follow Up Pending': [{ id: 1, status: 'pending', account_id: IG, ig_user_id: UID, due_at: ago(5), message: 'Masih minat?' }] })
 out = await run('sched_followup.js', fu(null), graph().http)
 check('follow-up dicatat', kind(out, 'msg')[0]?.rule_name === 'Follow-up', out)
 g = graph(); out = await run('sched_followup.js', fu(new Date(Date.now() + 6e5).toISOString()), g.http)
 check('follow-up Instagram ditahan saat admin membalas', !g.sent().length && !out.length, out)
+const many = fu(null)
+const fuRow = (id, min, extra = {}) => ({ id, status: 'pending', account_id: IG, ig_user_id: UID, rule_id: '1', due_at: ago(min), message: 'Masih minat?', ...extra })
+many['Baca Follow Up Pending'] = [fuRow(1, 25), fuRow(2, 24), fuRow(3, 22), fuRow(4, 22), fuRow(5, 25, { ig_user_id: '88' }), fuRow(6, 25, { rule_id: '2' })]
+many['Baca Kontak'].push({ account_id: IG, ig_user_id: '88', last_user_msg_at: ago(30) })
+g = graph(); out = await run('sched_followup.js', many, g.http)
+const fuSt = Object.fromEntries(kind(out, 'update').map((x) => [x.id, x.status]))
+check('follow-up kembar: hanya jadwal terbaru per kontak dan automasi yang dikirim', g.sent().length === 3 && JSON.stringify(fuSt) === JSON.stringify({ 1: 'expired', 2: 'expired', 3: 'expired', 4: 'sent', 5: 'sent', 6: 'sent' }), { fuSt, n: g.sent().length })
+many['Baca Follow Up Pending'] = [fuRow(1, 5), fuRow(2, -20)]
+g = graph(); out = await run('sched_followup.js', many, g.http)
+check('kontak memicu automasi lagi: jadwal lama diganti yang baru', !g.sent().length && kind(out, 'update').length === 1 && out[0].id === 1 && out[0].status === 'expired', out)
+
+const flagged = (hours, text = 'Automasi ke kontak ini dijeda 1 jam: pesan masuknya selalu sama. Lawan bicara sepertinya bot atau AI juga.') =>
+  ({ ...fu(null), 'Baca Jeda Bot': [{ account_id: IG, ig_user_id: UID, type: 'paused', text, createdAt: ago(hours * 60) }] })
+g = graph(); out = await run('sched_followup.js', flagged(1.5), g.http)
+check('follow-up tidak dikirim ke kontak yang dikenali bot', !g.sent().length && out.length === 1 && out[0].status === 'expired' && /bot/.test(out[0].error), out)
+for (const [name, data] of [['tanda bot lebih dari 24 jam lalu', flagged(25)], ['jeda karena admin membalas', flagged(1, 'Admin membalas manual')]]) {
+  g = graph(); out = await run('sched_followup.js', data, g.http)
+  check(name + ': follow-up tetap dikirim', g.sent().length === 1, out)
+}
+
+console.log('Engine: lawan bicara juga bot atau AI')
+// Simulasi percakapan dengan jam buatan: lawan membalas setiap `sec` detik, riwayat dibangun dari log yang ditulis Engine
+async function talk({ rounds, sec, say, rules, name = 'toko.lain', gapAfterStop = 0, tap }) {
+  const log = []
+  const res = { replies: 0, paused: 0, followups: 0, marks: 0 }
+  let clock = 0
+  for (let n = 0; n < rounds; n++) {
+    clock += (res.paused ? gapAfterStop : 0) + sec
+    const history = log.map((e, k) => ({ ...e, id: k + 1, createdAt: new Date(Date.now() - (clock - e.t) * 1000).toISOString() }))
+    const ev = tap && tap(n) ? { sender: { id: UID }, recipient: { id: IG }, timestamp: Date.now(), message: { mid: 't' + n, text: 'Lihat', quick_reply: { payload: 'RULE:1' } } } : dm({ mid: 't' + n, text: say(n) })
+    const o = await run('engine_process.js', engine({ messaging: [ev], history, rules }), graph({ noProfile: true }).http)
+    for (const x of kind(o, 'log')) log.push({ ...x, t: clock })
+    res.replies += o.filter((x) => x.type === 'dm_out').length
+    res.paused += o.filter((x) => x.type === 'paused').length
+    res.marks += o.filter((x) => x.type === 'paused' && /dijeda 1 jam/.test(x.text)).length
+    res.followups += kind(o, 'followup').length
+    // Jawaban AI dikirim node berikutnya; log-nya ditulis sesaat setelah pesan masuk
+    for (const x of kind(o, 'ai_dm')) { log.push({ account_id: IG, ig_user_id: UID, username: name, type: 'dm_out', status: 'ok', text: 'Jawaban AI ' + n + ' untuk pelanggan', t: clock + 4 }); res.replies++ }
+    if (!log.some((e) => e.username)) log[0].username = name
+  }
+  return res
+}
+const AI_TEXT = (n) => 'Halo kak, terima kasih sudah menghubungi kami. Untuk harga dan stok, silakan sebutkan produknya ya kak. ' + n
+const kw = [dmRule({ keywords: 'harga', followup_enabled: true, followup_message: 'Jadi kak?', dm_button_title: 'Lihat', dm_content: 'Ini daftarnya' })]
+const aiDm = [dmRule({ keywords: 'zzz', ai_fallback: true, ai_context: 'Toko' })]
+let tk = await talk({ rounds: 34, sec: 5, say: AI_TEXT, rules: kw })
+check('keyword lawan AI luar: berhenti setelah 3 balasan (dulu 34)', tk.replies === 3 && tk.followups === 3 && tk.marks === 1 && tk.paused === 31, tk)
+tk = await talk({ rounds: 34, sec: 9, say: AI_TEXT, rules: aiDm })
+check('AI lawan AI luar: berhenti setelah 3 balasan', tk.replies === 3 && tk.marks === 1, tk)
+tk = await talk({ rounds: 34, sec: 25, say: () => 'Pesan otomatis: toko buka jam 9 sampai 17 setiap hari kerja', rules: aiDm })
+check('AI lawan balasan otomatis yang selalu sama (lambat): berhenti', tk.replies === 3 && tk.marks === 1, tk)
+tk = await talk({ rounds: 34, sec: 5, say: AI_TEXT, rules: kw, name: 'WARUNG' })
+check('sesama akun Wanychat: berhenti setelah 2 balasan', tk.replies === 2 && tk.marks === 1, tk)
+tk = await talk({ rounds: 12, sec: 5, say: AI_TEXT, rules: aiDm, gapAfterStop: 600 })
+check('dijeda 1 jam sejak dikenali, tidak diperpanjang oleh pesan berikutnya', tk.replies === 6 && tk.paused === 6 && tk.marks === 1, tk)
+const human = ['halo kak', 'harga paket pro berapa ya?', 'oke', 'kalau mau bayar pakai qris bisa kak?', 'bisa coba dulu nggak sebelum bayar bulanannya kak?', 'sip', 'makasih kak', 'eh satu lagi', 'kalau akun instagram saya ada dua, apa harus bayar dua kali juga?', 'oh gitu', 'siap kak', 'nanti saya daftar']
+tk = await talk({ rounds: 12, sec: 18, say: (n) => human[n], rules: aiDm })
+check('pelanggan sungguhan, 12 pesan: selalu dijawab', tk.replies === 12 && !tk.paused, tk)
+tk = await talk({ rounds: 12, sec: 18, say: (n) => human[n], rules: aiDm, name: 'warung' })
+check('menguji dari akun Wanychat sendiri dengan mengetik biasa: tetap dijawab', tk.replies === 12 && !tk.paused, tk)
+tk = await talk({ rounds: 6, sec: 5, say: AI_TEXT, rules: kw, tap: (n) => n >= 4 })
+check('ketukan tombol tetap dilayani walau kontak dijeda', tk.replies === 5 && tk.paused === 1, tk)
+const said = (n, text, sec) => Array.from({ length: n }, (_, i) => ({ id: 50 - i, account_id: IG, ig_user_id: UID, username: 'nadia.r', type: 'dm_out', status: 'ok', text, createdAt: new Date(Date.now() - (i + 1) * sec * 1000).toISOString() }))
+out = await run('engine_process.js', engine({ messaging: [dm({ mid: 'l3', text: 'ada apa kak' })], history: said(15, 'Halo kak', 10), rules: aiDm }), graph().http)
+check('batas keras: 15 balasan dalam 5 menit', !kind(out, 'ai_dm').length && out.some((x) => x.type === 'paused') && kind(out, 'msg').length === 1, out)
+
 const med = { mid: 'm1', owner_id: GID, media: JSON.stringify([{ t: 'image', u: U, n: '' }, { t: 'story', u: U, n: '' }]) }
 // Rantai seperti di workflow: daftar lampiran -> unduh -> cek -> unggah -> catat
 async function copyMedia(list, { type = 'image/jpeg', size = 9, get = 200, put = 200 } = {}, settings = S3) {
