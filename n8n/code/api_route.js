@@ -217,6 +217,10 @@ const switchSession = (response, ig, ttId, fbId, waId) => reply('session_switch'
   fb: fbId === undefined ? (fb ? String(fb.page_id) : '') : fbId || '',
   wa: waId === undefined ? (wa ? String(wa.phone_number_id) : '') : waId || '' });
 const needWa = () => fail('Hubungkan nomor WhatsApp Business dulu.', 409);
+// Nomor yang sedang dibuka disimpan di sesi, jadi bisa berganti dari tab lain. Aksi yang mengubah identitas nomor menyebut nomornya
+// supaya profil satu nomor tidak tersimpan ke nomor lain.
+const waOther = () => (p.phone_number_id && String(p.phone_number_id) !== String(wa.phone_number_id)
+  ? fail('Nomor WhatsApp yang dibuka sudah berganti di tab lain. Muat ulang halaman ini.', 409) : null);
 const waApi = (method, path, opts) => waCall(helpers, method, path, wa.access_token, Object.assign({ secret: waOwnSecret(wa) }, opts || {}));
 const waRespondErr = (r) => fail(waTokenDead(r) ? 'Token WhatsApp tidak berlaku lagi. Hubungkan ulang nomor di menu WhatsApp.' : 'WhatsApp: ' + r.error);
 // Slot paket untuk nomor ini: nomor yang sudah milik grup selalu boleh ditautkan ulang
@@ -845,8 +849,10 @@ switch (action) {
   }
 
   case 'wa.register': {
-    // Daftarkan (ulang) nomor ke Cloud API (status belum CONNECTED) dengan PIN dua langkah milik Wanychat, atau PIN lama yang diisi penjual
+    // Daftarkan (ulang) nomor ke Cloud API (status belum CONNECTED, atau memasang nama tampilan yang baru disetujui) dengan PIN dua
+    // langkah milik Wanychat, atau PIN lama yang diisi penjual
     if (!wa) return needWa();
+    if (waOther()) return waOther();
     const given = String(p.pin || '').trim();
     if (given && !/^\d{6}$/.test(given)) return fail('PIN verifikasi dua langkah harus 6 angka.');
     const pin = given || waPin(wa);
@@ -946,6 +952,7 @@ switch (action) {
   case 'wa.profile': {
     // Profil yang dilihat pelanggan + status nama tampilan, langsung dari Meta (tidak disimpan di tabel)
     if (!wa) return needWa();
+    if (waOther()) return waOther();
     const [prof, name] = await Promise.all([waProfileRead(waApi, wa.phone_number_id), waNameRead(waApi, wa.phone_number_id)]);
     if (!prof.ok) return waRespondErr(prof);
     return reply('direct', { ok: true, profile: prof.profile, name: name.ok ? name.name : null });
@@ -953,6 +960,7 @@ switch (action) {
 
   case 'wa.profile.save': {
     if (!wa) return needWa();
+    if (waOther()) return waOther();
     const c = waProfileClean(p);
     if (c.error) return fail(c.error);
     if (!p.photo) {
@@ -981,6 +989,7 @@ switch (action) {
   case 'wa.name.save': {
     // Ajukan nama tampilan baru: ditinjau Meta, nama lama tetap dipakai sampai disetujui (Meta: maks. 10 kali per 30 hari)
     if (!wa) return needWa();
+    if (waOther()) return waOther();
     const name = String(p.name || '').replace(/\s+/g, ' ').trim();
     if (name.length < 3 || name.length > 100) return fail('Nama tampilan harus 3 sampai 100 karakter.');
     const r = await waApi('POST', '/' + wa.phone_number_id, { qs: { new_display_name: name } });

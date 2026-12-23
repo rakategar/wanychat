@@ -69,12 +69,13 @@ export default function WaProfile({ wa }: { wa: WhatsAppNumber }) {
   const [busy, setBusy] = useState(false)
   const file = useRef<HTMLInputElement>(null)
 
+  const id = wa.phone_number_id
   const load = useCallback(() => {
     setError('')
-    api<{ profile: Profile; name: Name | null }>('wa.profile')
+    api<{ profile: Profile; name: Name | null }>('wa.profile', { phone_number_id: id })
       .then((r) => { const f = toForm(r.profile); setBase(f); setForm(f); setPhotoUrl(r.profile.photo_url); setName(r.name) })
       .catch((e) => setError((e as Error).message))
-  }, [])
+  }, [id])
   useEffect(load, [load])
 
   const head = (
@@ -102,13 +103,12 @@ export default function WaProfile({ wa }: { wa: WhatsAppNumber }) {
     if (diff.about === '') return toast('Bio tidak boleh kosong (aturan WhatsApp).', 'error')
     setBusy(true)
     try {
-      const r = await api<{ profile: Profile | null; not_cleared?: string[] }>('wa.profile.save', { ...diff, ...(photo ? { photo } : {}) })
+      const r = await api<{ profile: Profile | null; not_cleared?: string[] }>('wa.profile.save', { phone_number_id: id, ...diff, ...(photo ? { photo } : {}) })
       const kept = r.not_cleared || []
+      setBase(form) // isian yang diketik selama menyimpan tetap ada dan dihitung sebagai perubahan baru
       // Field yang dikosongkan tapi ditahan Meta: tampilkan lagi isi sebenarnya
-      const next = kept.length && r.profile ? toForm(r.profile) : form
-      setForm(next)
-      setBase(next)
-      if (photo) { setPhotoUrl(photo); setPhoto('') }
+      if (kept.length && r.profile) { const real = toForm(r.profile); setBase(real); setForm(real) }
+      if (photo) { setPhotoUrl(photo); setPhoto((x) => (x === photo ? '' : x)) }
       if (kept.length) toast(`Tersimpan, tapi WhatsApp tidak mengosongkan: ${kept.join(', ')}.`, 'error')
       else toast('Profil WhatsApp tersimpan')
     } catch (e) { toast((e as Error).message, 'error') } finally { setBusy(false) }
@@ -161,7 +161,7 @@ export default function WaProfile({ wa }: { wa: WhatsAppNumber }) {
               {dirty && !busy && <button type="button" className="btn" onClick={() => { setForm(base); setPhoto('') }}>Batalkan perubahan</button>}
             </div>
           </form>
-          {name && <NameCard name={name} onChange={setName} reload={load} />}
+          {name && <NameCard id={id} name={name} onChange={setName} />}
         </div>
         <Preview form={form} photo={photo || photoUrl} name={name?.current || wa.verified_name} phone={wa.display_phone} />
       </div>
@@ -202,7 +202,7 @@ function Preview({ form, photo, name, phone }: { form: Form; photo: string; name
 }
 
 // Nama tampilan ditinjau Meta: ajukan -> tunggu disetujui -> pasang (nomor didaftarkan ulang)
-function NameCard({ name, onChange, reload }: { name: Name; onChange: (n: Name) => void; reload: () => void }) {
+function NameCard({ id, name, onChange }: { id: string; name: Name; onChange: (n: Name) => void }) {
   const toast = useToast()
   const [value, setValue] = useState('')
   const [ask, setAsk] = useState(false)
@@ -210,13 +210,14 @@ function NameCard({ name, onChange, reload }: { name: Name; onChange: (n: Name) 
   const [pin, setPin] = useState<string | null>(null) // diisi hanya bila nomor sudah punya PIN dua langkah
   const next = value.replace(/\s+/g, ' ').trim()
   const status = NAME_STATUS[name.status] || ['yellow', 'Belum disetujui Meta']
-  const requested = name.requested && name.requested !== name.current ? name.requested : ''
+  // Setelah disetujui, Meta bisa sudah mengganti nama yang berlaku sebelum nomornya didaftarkan ulang: pengajuannya tetap ditampilkan
+  const requested = name.requested && (name.can_apply || name.requested !== name.current) ? name.requested : ''
 
   const submit = async () => {
     setAsk(false)
     setBusy(true)
     try {
-      const r = await api<{ name: Name | null }>('wa.name.save', { name: next })
+      const r = await api<{ name: Name | null }>('wa.name.save', { phone_number_id: id, name: next })
       onChange(r.name || { ...name, requested: next, requested_status: 'PENDING_REVIEW', can_apply: false })
       setValue('')
       toast('Nama baru diajukan ke Meta')
@@ -225,10 +226,10 @@ function NameCard({ name, onChange, reload }: { name: Name; onChange: (n: Name) 
   const apply = async () => {
     setBusy(true)
     try {
-      await api('wa.register', pin ? { pin } : undefined)
+      await api('wa.register', { phone_number_id: id, ...(pin ? { pin } : {}) })
       setPin(null)
       toast('Nama baru dipasang')
-      reload()
+      onChange({ current: name.requested, status: 'APPROVED', requested: '', requested_status: '', can_apply: false })
     } catch (e) {
       if (e instanceof ApiError && e.data?.need_pin) setPin((x) => x ?? '')
       toast((e as Error).message, 'error')
@@ -244,7 +245,7 @@ function NameCard({ name, onChange, reload }: { name: Name; onChange: (n: Name) 
       <div className="row" style={{ gap: 8 }}><b>{name.current || 'Belum ada nama'}</b><span className={'badge ' + status[0]}>{status[1]}</span></div>
       {requested && (
         <div className={'callout ' + (name.requested_status === 'DECLINED' ? 'pink' : name.requested_status === 'APPROVED' ? 'green' : 'yellow')} role="status" style={{ margin: 0 }}>
-          {name.requested_status === 'APPROVED' ? <>Nama <b>{requested}</b> sudah disetujui. Pasang dalam 14 hari sejak disetujui.</>
+          {name.requested_status === 'APPROVED' ? <>Nama <b>{requested}</b> sudah disetujui. {name.can_apply ? 'Pasang dalam 14 hari sejak disetujui supaya tampil ke pelanggan. Kalau sudah pernah kamu pasang, abaikan pesan ini.' : 'Nama ini dipasang lewat aplikasi WhatsApp Business.'}</>
             : name.requested_status === 'DECLINED' ? <>Nama <b>{requested}</b> ditolak Meta. Ajukan nama lain yang sesuai dengan nama usahamu.</>
             : <>Nama <b>{requested}</b> sedang ditinjau Meta. Nama lama tetap dipakai.</>}
         </div>

@@ -515,6 +515,12 @@ o1 = await photoSave({ h: 'x' }, { ['POST /' + PN + '/whatsapp_business_profile'
 check('Meta menolak foto -> alasannya diteruskan', o1.status === 400 && /Bad image/.test(o1.response.error), o1)
 o1 = await prof('wa.name.save', { name: '  Toko  Kaos Raka ' })
 check('wa.name.save: nama baru diajukan', api.find('POST', new RegExp('^/' + PN + '$'))[0].qs.new_display_name === 'Toko Kaos Raka' && o1.response.name.requested === 'Toko Kaos Raka', { o1, calls: api.calls })
+for (const [act, p] of [['wa.profile', {}], ['wa.profile.save', { about: 'x' }], ['wa.name.save', { name: 'Toko Baru' }], ['wa.register', {}]]) {
+  o1 = await prof(act, { ...p, phone_number_id: PN2 })
+  check(act + ': nomor sudah berganti di tab lain -> tidak menyentuh nomor yang salah', o1.status === 409 && !api.calls.length, o1)
+  o1 = await prof(act, { ...p, phone_number_id: PN })
+  check(act + ': nomor cocok -> jalan', o1.response.ok === true, o1)
+}
 o1 = await prof('wa.name.save', { name: 'ab' })
 check('wa.name.save: nama terlalu pendek ditolak', o1.status === 400 && !api.calls.length, o1)
 

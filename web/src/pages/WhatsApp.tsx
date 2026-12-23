@@ -66,7 +66,7 @@ function Dashboard({ wa, billing, go, reload }: { wa: WhatsAppNumber; billing: B
   const register = async () => {
     setBusy(true)
     try {
-      await api('wa.register', pin ? { pin } : undefined)
+      await api('wa.register', { phone_number_id: wa.phone_number_id, ...(pin ? { pin } : {}) })
       setPin(null)
       toast('Nomor terdaftar di WhatsApp Cloud API.')
       load()
