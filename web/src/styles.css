@@ -968,3 +968,16 @@ img.avatar { background: var(--n100); }
 .beta-welcome .promo-x:hover { color: inherit; background: rgba(0,0,0,.06); }
 @media (max-width: 860px) { .beta-main { grid-template-columns: minmax(0, 1fr); gap: 20px; } }
 @media (max-width: 480px) { .beta-two { grid-template-columns: minmax(0, 1fr); } }
+
+/* Profil WhatsApp: formulir + pratinjau info kontak */
+.wap-layout { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 24px; align-items: start; }
+.wap-preview { position: sticky; top: calc(var(--head-h) + 24px); display: grid; gap: 8px; }
+.wap-phone { border-radius: 20px; background: #f0f2f5; padding: 10px; display: grid; gap: 8px; border: 1px solid var(--n200); }
+.wap-block { background: #fff; border-radius: 12px; padding: 14px; font-size: 14px; line-height: 20px; overflow-wrap: anywhere; display: grid; gap: 10px; }
+.wap-block p { margin: 0; white-space: pre-line; }
+.wap-top { justify-items: center; text-align: center; gap: 4px; padding: 20px 14px; }
+.wap-top b { font-size: 18px; line-height: 24px; font-weight: 600; margin-top: 8px; }
+.wap-row { display: flex; gap: 10px; align-items: flex-start; }
+.wap-row svg { flex: none; margin-top: 2px; color: var(--muted); }
+span.avatar.wap-empty { background: var(--n200); color: var(--n500); }
+@media (max-width: 1000px) { .wap-layout { grid-template-columns: minmax(0, 1fr); } .wap-preview { position: static; max-width: 420px; } }

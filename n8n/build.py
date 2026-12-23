@@ -351,6 +351,14 @@ def chat_writes(x, y, suffix=""):
     ]
 
 
+def s3_put(name, pos):
+    """Kirim data biner "file" ke URL PUT bertanda tangan (lib_s3.js s3PutUrl). Hasilnya dibaca s3PutError di Code node sesudahnya."""
+    return node(name, "n8n-nodes-base.httpRequest", 4.2, pos, {
+        "method": "PUT", "url": "={{ $json.put_url }}", "sendBody": True, "contentType": "binaryData", "inputDataFieldName": "file",
+        "options": {"timeout": 60000, "response": {"response": {"neverError": True, "fullResponse": True, "responseFormat": "text"}}},
+    }, onError="continueRegularOutput")
+
+
 CHAT_KINDS = ["msg", "conv_in", "conv_out"]
 CHAT_NODES = ["Simpan Pesan", "Simpan Percakapan", "Perbarui Percakapan"]
 
@@ -427,7 +435,7 @@ def engine():
         dt_get("Baca Kontak Dijeda", [660, 1100], "contacts", filters=[("paused_until", "gt", "={{ $now.toISO() }}")],
                alwaysOutputData=True, executeOnce=True),
         code_node("Proses Event", [880, 300], "engine_process.js"),
-        switch("Rute Aksi", [1100, 300], "kind", ["log", "contact", "followup", "ai", "usage", "credits", "inbox", "pause", "ai_dm", "order"]
+        switch("Rute Aksi", [1100, 300], "kind", ["log", "contact", "followup", "ai", "usage", "credits", "inbox", "pause", "ai_dm", "proof"]
                + CHAT_KINDS + ["media", "unsend", "echo"]),
         # Paling bawah di kanvas -> dijalankan terakhir (executionOrder v1), setelah balasan AI terkirim
         dt_write("Tandai Inbox", [1360, 2000], "inbox", "update", {"status": "={{ $json.status }}"},
@@ -472,6 +480,9 @@ def engine():
                 max_tokens=800),
         code_node("Kirim Balasan DM", [1620, 1640], "engine_ai_dm_send.js"),
         switch("Rute Hasil DM", [1860, 1640], "kind", ["log", "order"] + CHAT_KINDS),
+        # Bukti bayar pelanggan: disimpan ke bucket privat dulu, baru pesanannya diperbarui dan pelanggan dikabari
+        s3_put("Unggah Bukti", [1360, 1800]),
+        code_node("Bukti Tersimpan", [1620, 1800], "engine_proof.js"),
         # Pesanan baru (dari penanda AI) / bukti bayar diterima
         order_write("Simpan Pesanan", [2100, 1480], "$json.order"),
         # --- Inbox (lib_chat.js): pesan & percakapan. Semuanya di atas y=1640 (AI Jawab DM) supaya pesan pelanggan tersimpan
@@ -479,7 +490,15 @@ def engine():
         *chat_writes(2360, 1180),
         # Lampiran pelanggan disalin ke bucket privat, lalu baris pesannya diperbarui
         code_node("Salin Lampiran", [1360, 2160], "chat_media.js"),
-        dt_write("Simpan Lampiran", [1620, 2160], "messages", "update", {"media": "={{ $json.media }}", "has_media": "={{ $json.has_media }}"},
+        node("Unduh Lampiran", "n8n-nodes-base.httpRequest", 4.2, [1620, 2160], {
+            "url": "={{ $json.url }}",
+            "options": {"timeout": 60000, "response": {"response": {"neverError": True, "fullResponse": True, "responseFormat": "file",
+                                                                    "outputPropertyName": "file"}}},
+        }, onError="continueRegularOutput"),
+        code_node("Cek Lampiran", [1860, 2160], "chat_media_put.js"),
+        s3_put("Unggah Lampiran", [2100, 2160]),
+        code_node("Catat Lampiran", [2340, 2160], "chat_media_saved.js"),
+        dt_write("Simpan Lampiran", [2600, 2160], "messages", "update", {"media": "={{ $json.media }}", "has_media": "={{ $json.has_media }}"},
                  types=MSG_COLS, filters=[("mid", "eq", "={{ $json.mid }}"), ("owner_id", "eq", "={{ $json.owner_id }}")], **CHAT_SAFE),
         # Pesan ditarik pengirim (unsend): lampiran, isi, dan cuplikan di daftar percakapan dihapus
         dt_get("Cari Pesan Ditarik", [1360, 2320], "messages", filters=[("mid", "eq", "={{ $json.mid }}"), ("owner_id", "eq", "={{ $json.owner_id }}")]),
@@ -517,10 +536,10 @@ def engine():
     connect(c, "Rute Aksi", "Tandai Inbox", 6)
     connect(c, "Rute Aksi", "Jeda Kontak", 7)
     connect(c, "Rute Aksi", "AI Jawab DM", 8)
-    connect(c, "Rute Aksi", "Simpan Pesanan", 9)
+    connect(c, "Rute Aksi", "Unggah Bukti", 9)
     for i, t in enumerate(CHAT_NODES + ["Salin Lampiran", "Cari Pesan Ditarik", "Tunggu Echo"]):
         connect(c, "Rute Aksi", t, 10 + i)
-    chain(c, "Salin Lampiran", "Simpan Lampiran")
+    chain(c, "Salin Lampiran", "Unduh Lampiran", "Cek Lampiran", "Unggah Lampiran", "Catat Lampiran", "Simpan Lampiran")
     chain(c, "Cari Pesan Ditarik", "Hapus Lampiran Ditarik", "Kosongkan Pesan")
     connect(c, "Hapus Lampiran Ditarik", "Kosongkan Cuplikan")
     chain(c, "Tunggu Echo", "Cari Pesan Echo", "Echo Baru", "Baca Percakapan Echo", "Proses Echo", "Rute Echo")
@@ -529,6 +548,7 @@ def engine():
     connect(c, "Rute Echo", "Echo Dibaca", 3)
     chain(c, "AI Jawab Komentar", "Kirim Balasan AI", "Simpan Log")
     chain(c, "AI Jawab DM", "Kirim Balasan DM", "Rute Hasil DM")
+    chain(c, "Unggah Bukti", "Bukti Tersimpan", "Rute Hasil DM")
     connect(c, "Rute Hasil DM", "Simpan Log", 0)
     connect(c, "Rute Hasil DM", "Simpan Pesanan", 1)
     for i, t in enumerate(CHAT_NODES):
@@ -671,11 +691,16 @@ def admin_api():
                "String(a.owner_id) === " + grp_js + ")")
     wa_me = ("={{ " + wa_rows + ".map(a => String(a.phone_number_id)).find(id => id === String(" + sess + ".wa_phone_id)) || (" +
              wa_rows + "[0] || {}).phone_number_id || 'none' }}")
+    # Pemilik baris wany_wa_accounts yang cocok dengan nomor / WABA di payload wa.signup & wa.connect
+    wa_owner = ("={{ (() => { const b = $('Webhook API').first().json.body || {}; const q = b.payload || {}; const d = (x) => String(x || '').replace(/\\D/g, ''); "
+                "if (!['wa.signup', 'wa.connect'].includes(b.action)) return 'none'; const rows = $('Cari WhatsApp').all().map(i => i.json); "
+                "const r = rows.find(a => a.phone_number_id && String(a.phone_number_id) === d(q.phone_number_id)) "
+                "|| rows.find(a => a.waba_id && String(a.waba_id) === d(q.waba_id)); return String((r || {}).owner_id || 'none'); })() }}")
     routes = ["deny", "direct", "account_update", "logout", "rules_save", "rules_delete", "events_list",
               "followups_list", "logs_clear", "payment_insert", "billing_save", "payments_list", "session_switch",
               "account_unlink", "analytics", "user_update", "tt_update", "tt_unlink", "trial_check", "trial_sync",
               "fb_update", "fb_unlink", "product_save", "product_delete", "pay_save", "pay_delete",
-              "wa_update", "wa_unlink", "order_save", "beta_apply"]
+              "wa_update", "wa_unlink", "order_save", "beta_apply", "wa_takeover", "wa_photo"]
     list_body = "={{ { ok: true, %s: $input.all().map(i => i.json).filter(r => r.id) } }}"
     first_resp = "={{ $('Proses Permintaan').first().json.response }}"
     rule_values = {c: "={{ $json." + c + " }}" for c in RULE_COLS}
@@ -698,9 +723,13 @@ def admin_api():
                alwaysOutputData=True, executeOnce=True),
         dt_get("Baca WhatsApp Grup", [660, -500], "wa_accounts", filters=[("owner_id", "eq", grp)],
                alwaysOutputData=True, executeOnce=True),
-        # Pemilik nomor yang sedang ditautkan (wa.connect): satu nomor hanya boleh milik satu grup
-        dt_get("Cari WhatsApp", [770, -500], "wa_accounts", filters=[("phone_number_id", "eq",
-               "={{ String((($('Webhook API').first().json.body || {}).payload || {}).phone_number_id || 'none').replace(/\\D/g, '') || 'none' }}")],
+        # Pemilik nomor yang sedang ditautkan: satu nomor hanya boleh milik satu grup. Semua baris dibaca hanya saat menautkan, karena
+        # wa.signup (coexistence) baru tahu nomornya setelah kode Facebook ditukar.
+        dt_get("Cari WhatsApp", [770, -500], "wa_accounts",
+               limit="={{ ['wa.signup', 'wa.connect'].includes(($('Webhook API').first().json.body || {}).action) ? 10000 : 1 }}",
+               alwaysOutputData=True, executeOnce=True),
+        # Email pemilik nomor itu (disamarkan) untuk pesan "sudah terhubung ke akun Wanychat lain"
+        dt_get("Pemilik WhatsApp", [880, -500], "users", filters=[("uid", "eq", wa_owner), ("group_id", "eq", wa_owner)], match="any",
                alwaysOutputData=True, executeOnce=True),
         dt_get("Baca Billing Akun", [660, 140], "billing", filters=[("account_id", "eq", grp)],
                alwaysOutputData=True, executeOnce=True),
@@ -816,6 +845,20 @@ def admin_api():
         dt_delete("Hapus Log WA", [1860, 4220], "events",
                   [("account_id", "eq", "={{ $('Proses Permintaan').first().json.wa.phone_number_id }}")], executeOnce=True),
         respond("Balas Lepas WA", [2100, 4220], first_resp, executeOnce=True),
+        # Nomor diambil alih dari akun Wanychat lain yang koneksinya sudah mati: rule & log pemilik lama dihapus dulu
+        dt_delete("Hapus Rule WA Lama", [1380, 4860], "rules", [("account_id", "eq", "={{ $json.wa.phone_number_id }}")], executeOnce=True),
+        dt_delete("Hapus Log WA Lama", [1620, 4860], "events",
+                  [("account_id", "eq", "={{ $('Proses Permintaan').first().json.wa.phone_number_id }}")], executeOnce=True),
+        wa_write("Ambil Alih WhatsApp", [1860, 4860], "$('Proses Permintaan').first().json.wa", executeOnce=True),
+        # Foto profil WhatsApp: isi file dikirim ke sesi Resumable Upload Meta, lalu handle-nya disimpan ke profil nomor
+        node("Unggah Foto WA", "n8n-nodes-base.httpRequest", 4.2, [1380, 5020], {
+            "method": "POST", "url": "={{ $json.upload.url }}", "sendHeaders": True,
+            "headerParameters": {"parameters": [{"name": "Authorization", "value": "={{ $json.upload.auth }}"}, {"name": "file_offset", "value": "0"}]},
+            "sendBody": True, "contentType": "binaryData", "inputDataFieldName": "photo",
+            "options": {"timeout": 30000, "response": {"response": {"neverError": True, "responseFormat": "json"}}},
+        }, onError="continueRegularOutput", executeOnce=True),
+        code_node("Simpan Profil WA", [1620, 5020], "wa_profile_save.js"),
+        respond("Balas Profil WA", [1860, 5020], "={{ $json.response }}", "{{ $json.status || 200 }}", executeOnce=True),
         # --- Pesanan: konfirmasi lunas (stok dikurangi) / tolak bukti / batalkan
         order_write("Simpan Pesanan", [1380, 4380], "$json.order", executeOnce=True),
         code_node("Pecah Stok", [1620, 4380], "order_stock_split.js"),
@@ -889,13 +932,13 @@ def admin_api():
     ]
     c = {}
     chain(c, "Webhook API", "Baca Settings", "Cari Sesi", "Baca User", "Baca Beta", "Baca Akun Grup", "Baca TikTok Grup", "Baca Halaman FB Grup",
-          "Baca WhatsApp Grup", "Cari WhatsApp", "Baca Billing Akun", "Baca Usage Akun", "Baca Kredit", "Baca Trial Grup", "Baca Produk", "Baca Metode Bayar", "Baca Media Grup",
+          "Baca WhatsApp Grup", "Cari WhatsApp", "Pemilik WhatsApp", "Baca Billing Akun", "Baca Usage Akun", "Baca Kredit", "Baca Trial Grup", "Baca Produk", "Baca Metode Bayar", "Baca Media Grup",
           "Baca Pesanan Grup", "Baca Rules Akun", "Proses Permintaan", "Rute API")
     targets = ["Tolak", "Balas", "Update Akun", "Hapus Sesi", "Simpan Rule", "Hapus Rule", "Baca Events",
                "Baca Follow Up", "Hapus Semua Log", "Simpan Checkout", "Simpan Billing", "Baca Pembayaran",
                "Pindah Akun", "Lepas Akun", "Baca Events Analitik", "Simpan User", "Simpan TikTok", "Lepas TikTok",
                "Baca Semua Trial", "Perbarui Trial", "Simpan Halaman FB", "Lepas Halaman FB", "Simpan Produk", "Hapus Produk",
-               "Simpan Metode Bayar", "Hapus Metode Bayar", "Simpan WhatsApp", "Lepas WhatsApp", "Simpan Pesanan", "Simpan Beta"]
+               "Simpan Metode Bayar", "Hapus Metode Bayar", "Simpan WhatsApp", "Lepas WhatsApp", "Simpan Pesanan", "Simpan Beta", "Hapus Rule WA Lama", "Unggah Foto WA"]
     for i, t in enumerate(targets):
         connect(c, "Rute API", t, i)
     chain(c, "Update Akun", "Balas Update Akun")
@@ -931,6 +974,8 @@ def admin_api():
     chain(c, "Hapus Metode Bayar", "Balas Hapus Metode Bayar")
     chain(c, "Simpan WhatsApp", "Balas WhatsApp")
     chain(c, "Lepas WhatsApp", "Hapus Rule WA", "Hapus Log WA", "Balas Lepas WA")
+    chain(c, "Hapus Rule WA Lama", "Hapus Log WA Lama", "Ambil Alih WhatsApp", "Balas WhatsApp")
+    chain(c, "Unggah Foto WA", "Simpan Profil WA", "Balas Profil WA")
     chain(c, "Simpan Beta", "Kabari Tim Beta?")
     connect(c, "Kabari Tim Beta?", "Kirim Email Beta", 0)
     connect(c, "Kabari Tim Beta?", "Balas Beta", 1)
@@ -1566,7 +1611,8 @@ def inbox():
 
 # ---------------------------------------------------------------- WhatsApp (Cloud API resmi)
 def whatsapp():
-    msg_from = "={{ String(((($('Webhook WA Event').first().json.body || {}).entry || [])[0] || {}).changes?.[0]?.value?.messages?.[0]?.from || 'none') }}"
+    msg0 = "((($('Webhook WA Event').first().json.body || {}).entry || [])[0] || {}).changes?.[0]?.value?.messages?.[0]"
+    msg_from = "={{ String(" + msg0 + "?.from || " + msg0 + "?.from_user_id || 'none') }}"
     n = [
         webhook("Webhook WA Verify", [0, 0], "GET", "wany-wa", "responseNode"),
         dt_get("Baca Settings Verify", [220, 0], "settings", alwaysOutputData=True),
@@ -1592,7 +1638,7 @@ def whatsapp():
                order=("createdAt", "DESC"), limit=40, alwaysOutputData=True, executeOnce=True),
         dt_get("Baca Pesanan Terbuka", [880, 940], "orders", filters=OPEN_ORDERS, match="any", alwaysOutputData=True, executeOnce=True),
         code_node("Proses WhatsApp", [880, 300], "wa_process.js"),
-        switch("Rute WhatsApp", [1100, 300], "kind", ["log", "contact", "usage", "credits", "ai", "order"]),
+        switch("Rute WhatsApp", [1100, 300], "kind", ["log", "contact", "usage", "credits", "ai", "proof"]),
         dt_write("Simpan Log", [1620, 120], "events", "insert", LOG_VALUES),
         dt_write("Simpan Kontak", [1360, 300], "contacts", "upsert",
                  {c: "={{ $json." + c + " }}" for c in ["account_id", "ig_user_id", "username", "last_user_msg_at"]},
@@ -1613,6 +1659,9 @@ def whatsapp():
                 "{{ $json.order_rules ? '\\n\\n' + $json.order_rules : '' }}",
                 max_tokens=800),
         code_node("Kirim Balasan WA", [1620, 800], "wa_ai_send.js"),
+        # Bukti bayar pelanggan: disimpan ke bucket privat dulu, baru pesanannya diperbarui dan pelanggan dikabari
+        s3_put("Unggah Bukti", [1360, 960]),
+        code_node("Bukti Tersimpan", [1620, 960], "wa_proof.js"),
         switch("Rute Hasil WA", [1860, 800], "kind", ["log", "order"]),
         order_write("Simpan Pesanan", [2100, 960], "$json.order"),
     ]
@@ -1621,9 +1670,10 @@ def whatsapp():
     chain(c, "Webhook WA Event", "Ambil Body Mentah", "Baca Settings", "Baca WhatsApp", "Baca Akun IG", "Baca Akun TikTok", "Baca Halaman FB",
           "Baca Rules", "Baca Billing", "Baca Usage", "Baca Kredit", "Baca Produk", "Baca Metode Bayar", "Baca Riwayat WA",
           "Baca Pesanan Terbuka", "Proses WhatsApp", "Rute WhatsApp")
-    for i, t in enumerate(["Simpan Log", "Simpan Kontak", "Simpan Usage", "Simpan Kredit", "AI Jawab WA", "Simpan Pesanan"]):
+    for i, t in enumerate(["Simpan Log", "Simpan Kontak", "Simpan Usage", "Simpan Kredit", "AI Jawab WA", "Unggah Bukti"]):
         connect(c, "Rute WhatsApp", t, i)
     chain(c, "AI Jawab WA", "Kirim Balasan WA", "Rute Hasil WA")
+    chain(c, "Unggah Bukti", "Bukti Tersimpan", "Rute Hasil WA")
     connect(c, "Rute Hasil WA", "Simpan Log", 0)
     connect(c, "Rute Hasil WA", "Simpan Pesanan", 1)
     return workflow("WanyWhatsApp0001", "Wanychat · WhatsApp", n, c)

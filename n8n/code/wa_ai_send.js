@@ -42,7 +42,7 @@ for (let i = 0; i < $input.all().length; i++) {
   answer = answer.slice(0, 4000 - wm.length) + wm;
   const token = tokens[String(src.account_id)] || '';
   const send = (message) => waCall(helpers, 'POST', '/' + src.account_id + '/messages', token,
-    { secret: secrets[String(src.account_id)] || '', body: Object.assign({ messaging_product: 'whatsapp', recipient_type: 'individual', to: src.ig_user_id }, message) });
+    { secret: secrets[String(src.account_id)] || '', body: Object.assign({ messaging_product: 'whatsapp', recipient_type: 'individual' }, waTo(src.ig_user_id), message) });
   const sendImage = async (q) => {
     if (!/^https:\/\//.test(String(q.url || ''))) return;
     const ri = await send({ type: 'image', image: { link: q.url, caption: String(q.caption || 'QRIS').slice(0, 200) } });

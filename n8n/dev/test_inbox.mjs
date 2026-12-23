@@ -17,9 +17,9 @@ async function run(file, nodes, http = async () => ({ statusCode: 200, body: {} 
     const items = (Array.isArray(nodes[name]) ? nodes[name] : [nodes[name]]).map((json) => ({ json }))
     return { first: () => items[0] || { json: {} }, all: () => items, itemMatching: (i) => items[i] }
   }
-  const inp = input.map((json) => ({ json }))
+  const inp = input.map(({ binary, ...json }) => (binary ? { json, binary } : { json }))
   const fn = new AsyncFunction('$', '$input', '$getWorkflowStaticData', 'require', src(file))
-  return (await fn.call({ helpers: { httpRequest: http } }, $, { all: () => inp, first: () => inp[0] || { json: {} } }, () => ({}), require)).map((i) => i.json)
+  return (await fn.call({ helpers: { httpRequest: http } }, $, { all: () => inp, first: () => inp[0] || { json: {} } }, () => ({}), require)).map((i) => (i.binary ? { ...i.json, binary: i.binary } : i.json))
 }
 // Jawaban DeepSeek seperti dari node HTTP Request
 const llm = (content, finish_reason = 'stop') => ({ choices: [{ index: 0, finish_reason, message: { role: 'assistant', content } }] })
@@ -103,7 +103,13 @@ check('dijeda: pesan tetap dicatat, bot diam', !g.sent().length && kind(out, 'ms
 g = graph()
 const order = { id: 1, order_id: 'W1', owner_id: GID, channel: 'instagram', account_id: IG, contact_id: UID, items: '[]', total: 1000, status: 'menunggu_bayar', created_at: ago(5), expires_at: new Date(Date.now() + 9e6).toISOString() }
 out = await run('engine_process.js', engine({ messaging: [dm({ mid: 'm3', attachments: [{ type: 'image', payload: { url: U } }] })], paused, open: [order], settings: S3 }), g.http)
-check('dijeda: bukti bayar tetap diterima', kind(out, 'order').length === 1 && kind(out, 'msg').length === 2, out)
+check('dijeda: bukti bayar tetap diterima', kind(out, 'proof').length === 1 && kind(out, 'msg').length === 1, out)
+const proofNodes = { 'Baca Settings': S(S3), 'Baca Akun': [igAcc], 'Baca Halaman FB': [], 'Rute Aksi': kind(out, 'proof') }
+g = graph(); out = await run('engine_proof.js', proofNodes, g.http, [{ data: '', statusCode: 200 }])
+check('bukti tersimpan: pesanan diperbarui, konfirmasi tercatat di Inbox', kind(out, 'order')[0]?.order.status === 'menunggu_verifikasi' && g.sent().length === 1
+  && kind(out, 'msg')[0]?.rule_name === 'Bukti bayar' && kind(out, 'conv_out')[0]?.contact_id === UID, out)
+g = graph(); out = await run('engine_proof.js', proofNodes, g.http, [{ data: '', statusCode: 403 }])
+check('bukti gagal diunggah: pesanan tetap, pelanggan tidak diberi konfirmasi', out.length === 1 && out[0].status === 'error' && /HTTP 403/.test(out[0].error) && !g.sent().length, out)
 const echo = (extra = {}) => ({ sender: { id: IG }, recipient: { id: UID }, timestamp: Date.now(), message: { mid: 'e1', text: 'Siap kak', is_echo: true, ...extra } })
 out = await run('engine_process.js', engine({ messaging: [echo()] }), graph().http)
 check('echo Instagram diteruskan untuk dicocokkan, belum menjeda', kind(out, 'echo')[0]?.contact_id === UID && !kind(out, 'pause').length && !kind(out, 'msg').length, out)
@@ -137,12 +143,27 @@ check('follow-up dicatat', kind(out, 'msg')[0]?.rule_name === 'Follow-up', out)
 g = graph(); out = await run('sched_followup.js', fu(new Date(Date.now() + 6e5).toISOString()), g.http)
 check('follow-up Instagram ditahan saat admin membalas', !g.sent().length && !out.length, out)
 const med = { mid: 'm1', owner_id: GID, media: JSON.stringify([{ t: 'image', u: U, n: '' }, { t: 'story', u: U, n: '' }]) }
-g = graph(); out = await run('chat_media.js', { 'Baca Settings': S(S3) }, g.http, [med])
-let ml = JSON.parse(out[0]?.media || '[]')
-check('lampiran disalin ke kunci privat acak', out[0]?.has_media && new RegExp('^inbox/' + GID + '/[a-f0-9]{40}-0$').test(ml[0].k) && ml[0].m === 'image/jpeg' && !ml[1].k, out)
-g = graph({ type: 'text/html' }); out = await run('chat_media.js', { 'Baca Settings': S(S3) }, g.http, [med])
-check('HTML disimpan sebagai unduhan biasa', JSON.parse(out[0].media)[0].m === 'application/octet-stream' && g.calls.find((x) => x.method === 'PUT').headers['content-type'] === 'application/octet-stream', out)
-check('bucket belum disetel: pesan tetap memakai URL asli', (await run('chat_media.js', { 'Baca Settings': S() }, graph().http, [med])).length === 0)
+// Rantai seperti di workflow: daftar lampiran -> unduh -> cek -> unggah -> catat
+async function copyMedia(list, { type = 'image/jpeg', size = 9, get = 200, put = 200 } = {}, settings = S3) {
+  const nodes = { 'Baca Settings': S(settings) }
+  const files = await run('chat_media.js', nodes, undefined, list)
+  const got = files.map(() => (get ? { statusCode: get, headers: { 'content-type': type, 'content-length': String(size) }, binary: { file: { data: 'eA==', mimeType: 'text/plain' } } } : { error: { message: 'ETIMEDOUT' } }))
+  const puts = await run('chat_media_put.js', { ...nodes, 'Salin Lampiran': files }, undefined, got)
+  return { files, puts, rows: await run('chat_media_saved.js', { 'Cek Lampiran': puts }, undefined, puts.map(() => ({ statusCode: put, data: '' }))) }
+}
+let cp = await copyMedia([med])
+let ml = JSON.parse(cp.rows[0]?.media || '[]')
+check('lampiran disalin ke kunci privat acak', cp.rows[0]?.has_media && new RegExp('^inbox/' + GID + '/[a-f0-9]{40}-0$').test(ml[0].k) && ml[0].m === 'image/jpeg' && !ml[1].k, cp)
+check('unggahan: URL bertanda tangan ke kunci yang sama, isi file diteruskan', cp.puts.length === 1 && cp.puts[0].put_url.startsWith('https://r2.test/b/' + ml[0].k + '?') && /SignedHeaders=content-type%3Bhost&/.test(cp.puts[0].put_url)
+  && cp.puts[0].binary.file.data === 'eA==' && cp.puts[0].binary.file.mimeType === 'image/jpeg', cp.puts)
+cp = await copyMedia([med], { type: 'text/html' })
+check('HTML disimpan sebagai unduhan biasa', JSON.parse(cp.rows[0].media)[0].m === 'application/octet-stream' && cp.puts[0].binary.file.mimeType === 'application/octet-stream', cp)
+cp = await copyMedia([{ ...med, media: JSON.stringify([{ t: 'image', u: U, n: '' }, { t: 'video', u: U, n: '' }]) }, { ...med, mid: 'm2' }])
+check('beberapa lampiran & pesan: satu baris per pesan, kunci berbeda', cp.rows.length === 2 && JSON.parse(cp.rows[0].media).every((x, i) => x.k.endsWith('-' + i)) && cp.rows[1].mid === 'm2', cp.rows)
+for (const [name, o] of [['CDN menolak', { get: 403 }], ['CDN tidak menjawab', { get: 0 }], ['file lebih dari 25 MB', { size: 26 * 1024 * 1024 }], ['bucket menolak', { put: 403 }]]) {
+  check(name + ': pesan tetap memakai URL asli', (await copyMedia([med], o)).rows.length === 0)
+}
+check('bucket belum disetel: pesan tetap memakai URL asli', (await copyMedia([med], {}, {})).files.length === 0)
 g = graph(); out = await run('chat_purge.js', { 'Baca Settings': S(S3) }, g.http, [{ id: 3, mid: 'm1', owner_id: GID, media: JSON.stringify([{ t: 'image', k: 'inbox/a/b-0' }, { t: 'image', k: 'proofs/jangan' }]) }])
 check('hapus lampiran hanya di folder inbox/', out[0]?.id === 3 && g.calls.length === 1 && g.calls[0].method === 'DELETE', g.calls)
 
