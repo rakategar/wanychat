@@ -82,7 +82,7 @@ export function SiteNav({ signedIn, home }: { signedIn: boolean; home?: boolean 
   }, [open])
 
   const lang = useLang()
-  const links = [[L('Cara kerja', 'How it works'), sec('cara-kerja')], [L('Fitur', 'Features'), sec('fitur')], [L('Harga', 'Pricing'), sec('harga')], ['FAQ', sec('faq')], [L('Kontak', 'Contact'), '#/kontak']]
+  const links = [[L('Cara kerja', 'How it works'), sec('cara-kerja')], [L('Fitur', 'Features'), sec('fitur')], [L('Harga', 'Pricing'), sec('harga')], [L('Edukasi', 'Learn'), '#/edukasi'], ['FAQ', sec('faq')], [L('Kontak', 'Contact'), '#/kontak']]
   const langBtn = (
     <button className="lp-lang" onClick={() => setLang(lang === 'id' ? 'en' : 'id')} aria-label={lang === 'id' ? 'Switch to English' : 'Ganti ke Bahasa Indonesia'} title={lang === 'id' ? 'English' : 'Bahasa Indonesia'}>
       <span className={lang === 'id' ? 'on' : ''}>ID</span><span className={lang === 'en' ? 'on' : ''}>EN</span>
@@ -151,6 +151,7 @@ export function SiteFooter({ signedIn = false }: { signedIn?: boolean }) {
             </div>
             <div>
               <h4>{L('Bantuan', 'Support')}</h4>
+              <a href="#/edukasi">{L('Edukasi', 'Learn')}</a>
               <a href="#/kontak">{L('Kontak', 'Contact')}</a>
               <a href={'mailto:' + CONTACT_EMAIL}>Email</a>
               <a href={IG_URL} target="_blank" rel="noopener noreferrer">Instagram</a>
