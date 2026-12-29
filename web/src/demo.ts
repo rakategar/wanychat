@@ -11,6 +11,15 @@ const billing: Billing = {
   usage: { dm: 62, ai: 0 }, month: '2026-12', rules_used: 2, credits: 0, accounts_limit: 1, accounts_used: 1, group_inactive: false, is_owner: true, owner_username: '', tt_used: 0,
   trial: { active: false, ends_at: '', used: false, offer: true, days: 14, plan: 'kreator', plan_name: 'Kreator', dm: 1000, ai: 50, posts: 30 },
 }
+// Simulasi paket: localStorage.wany_demo_plan = kreator | pro | bisnis | trial | habis (Bisnis, 3 hari lagi); kosong = Gratis
+const demoPlan = (() => { try { return localStorage.getItem('wany_demo_plan') || '' } catch { return '' } })()
+if (demoPlan) {
+  const id = demoPlan === 'trial' ? 'kreator' : demoPlan === 'habis' ? 'bisnis' : demoPlan
+  const p = DEFAULT_PLANS.find((x) => x.id === id) || plan
+  const end = new Date(now + (demoPlan === 'trial' ? 9 : demoPlan === 'habis' ? 3 : 24) * 86400000).toISOString()
+  Object.assign(billing, { plan: p, subscribed_plan: p.id, period_end: end, usage: { dm: Math.round(p.dm * 0.38), ai: Math.round(p.ai * 0.22) }, accounts_limit: p.accounts })
+  Object.assign(billing.trial!, { offer: false, used: true, active: demoPlan === 'trial', ends_at: demoPlan === 'trial' ? end : '' })
+}
 const me: Me = {
   user: { uid: 'demo', email: 'demo@wanychat.test', name: 'Rina Demo', avatar: '', email_verified: true, has_password: true, has_google: false, onboarding: { step: 'done', done: true }, marketing_opt_in: false },
   account: { ig_user_id: '1784', username: 'warungsenja', name: 'Warung Senja', avatar: '/lp/av/5.webp', token_expires_at: '', token_refresh_error: '', ai_enabled: false, ai_persona: '', connected_at: ago(9000), owner_id: 'demo' },

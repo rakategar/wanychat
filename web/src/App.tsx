@@ -20,8 +20,8 @@ import AnalyticsPage from './pages/Analytics'
 import TikTokPage from './pages/TikTok'
 import FacebookPage from './pages/Facebook'
 import PostingPage from './pages/Posting'
-import CatalogPage from './pages/Catalog'
-import OrdersPage from './pages/Orders'
+import ShopPage, { isShop } from './pages/Shop'
+import { PLAN_ICON, PlanCard, planTone } from './components/PlanCard'
 import InboxPage from './pages/Inbox'
 import WhatsAppPage, { WhatsAppConnect } from './pages/WhatsApp'
 import { BetaGate, BetaLanding, BetaWelcome } from './pages/Beta'
@@ -68,14 +68,9 @@ const CHANNEL_NAV: Record<Channel, NavItem[]> = {
 }
 // Inbox: satu daftar DM dari semua akun yang terhubung, jadi menunya sama di kanal mana pun
 const INBOX_NAV: NavItem = { id: 'inbox', label: 'Inbox', icon: 'inbox' }
-// Toko: satu katalog & daftar pembayaran per akun Wanychat, dipakai AI di semua kanal
-const SHOP_NAV: NavItem[] = [
-  { id: 'orders', label: 'Pesanan', icon: 'bag' },
-  { id: 'catalog', label: 'Katalog', icon: 'box' },
-  { id: 'payments', label: 'Pembayaran', icon: 'wallet' },
-]
 const ACCOUNT_NAV: NavItem[] = [
-  ...SHOP_NAV,
+  // Toko berisi tab Pesanan, Katalog & Pembayaran (pages/Shop.tsx); satu toko per akun Wanychat, dipakai AI di semua kanal
+  { id: 'orders', label: 'Toko', icon: 'store' },
   { id: 'billing', label: 'Langganan', icon: 'card' },
   { id: 'settings', label: 'Pengaturan', icon: 'gear' },
 ]
@@ -91,6 +86,10 @@ const readHash = () => {
     channelPref.set(path)
     path = 'dashboard'
     window.history.replaceState(null, '', '#/dashboard' + (query ? '?' + query : ''))
+  }
+  if (path === 'toko') {
+    path = 'orders'
+    window.history.replaceState(null, '', '#/orders')
   }
   return { path, params: new URLSearchParams(query) }
 }
@@ -259,7 +258,7 @@ function UserApp() {
   const want = pageFromHash()
   // Halaman yang tidak ada di kanal ini (mis. Analitik saat membuka TikTok) jatuh ke dasbor kanal
   // #/whatsapp = formulir hubungkan nomor WhatsApp (tidak lewat OAuth), bisa dibuka dari kanal mana pun
-  const page: Page = nav.some((n) => n.id === want) || ACCOUNT_NAV.some((n) => n.id === want) || want === 'whatsapp' ? want : 'dashboard'
+  const page: Page = nav.some((n) => n.id === want) || ACCOUNT_NAV.some((n) => n.id === want) || isShop(want) || want === 'whatsapp' ? want : 'dashboard'
   const planName = billing?.plan.name || 'Gratis'
   // Di HP, Inbox dibuka dari ikon di bilah atas supaya bilah bawah tidak penuh
   const tabs = [...CHANNEL_NAV[channel], ACCOUNT_NAV.find((n) => n.id === 'settings')!]
@@ -274,7 +273,7 @@ function UserApp() {
         </a>
         <WorkspaceSwitcher accounts={accounts} channel={channel} go={go} />
         <nav className="nav">
-          {[...nav, ...ACCOUNT_NAV].map((n) => <NavButton key={n.id} item={n} on={page === n.id} go={go} count={n.id === 'orders' ? me.orders_pending || 0 : n.id === 'inbox' ? unread : 0} />)}
+          {[...nav, ...ACCOUNT_NAV].map((n) => <NavButton key={n.id} item={n} on={page === n.id || (n.id === 'orders' && isShop(page))} go={go} count={n.id === 'orders' ? me.orders_pending || 0 : n.id === 'inbox' ? unread : 0} />)}
         </nav>
         <div className="sb-gap" />
         <button className="sb-collapse" onClick={() => setRail(!rail)} aria-label={rail ? 'Lebarkan menu' : 'Ciutkan menu'} title={rail ? 'Lebarkan menu' : 'Ciutkan menu'}>
@@ -284,11 +283,9 @@ function UserApp() {
           <MeMenu user={user} go={go} logout={logout} />
           <a className="nav-item" href="#/kontak"><Icon name="help" /><span>Bantuan</span><span className="tip">Bantuan</span></a>
           {billing && <QuotaRing used={billing.usage.dm} limit={billing.plan.dm} />}
-          {free
-            ? <a className="btn green sb-cta" href="#/billing">Upgrade paket</a>
-            : <span className="small muted sb-cta" style={{ padding: '0 7px' }}>Paket <b style={{ color: 'var(--n800)', fontWeight: 500 }}>{planName}</b></span>}
-          <a className="sb-pro" href="#/billing">{free ? 'UP' : planName.slice(0, 5).toUpperCase()}</a>
+          <a className={'sb-pro tone-' + planTone(billing)} href="#/billing" aria-label={'Paket ' + planName} title={'Paket ' + planName}><Icon name={PLAN_ICON[planTone(billing)]} size={18} stroke={2.2} /></a>
         </div>
+        {billing && <PlanCard billing={billing} />}
       </aside>
 
       <header className="mobile-bar">
@@ -299,14 +296,14 @@ function UserApp() {
             <Icon name="inbox" size={22} />{unread > 0 && <span className="nav-count" aria-hidden>{unread > 99 ? '99+' : unread}</span>}
           </button>
         )}
-        <button className={'badge ' + (free ? 'green' : 'dark')} style={{ flex: 'none', height: 26 }} onClick={() => go('billing')}>{free ? 'Upgrade' : planName}</button>
+        <button className={'mb-plan tone-' + planTone(billing)} onClick={() => go('billing')}>{free ? 'Upgrade' : billing.trial?.active ? 'Trial ' + planName : planName}</button>
       </header>
 
       <main className={'main' + (page === 'inbox' ? ' main-inbox' : '')} id="main">
         {page === 'dashboard' && <BetaWelcome beta={me.beta} />}
         {!!me.orders_pending && page === 'dashboard' && (
           <div className="callout green announce" role="status">
-            {me.orders_pending} bukti bayar menunggu dicek. <a href="#/orders">Buka Pesanan</a>
+            {me.orders_pending} bukti bayar menunggu dicek. <a href="#/orders">Buka Toko</a>
           </div>
         )}
         {billing?.group_inactive && channel === 'instagram' && (
@@ -332,8 +329,7 @@ function UserApp() {
           {page === 'analytics' && <AnalyticsPage account={account} billing={billing} go={go} />}
         </>}
         {page === 'posting' && <PostingPage me={me} params={params} reload={loadMe} />}
-        {(page === 'catalog' || page === 'payments') && <CatalogPage tab={page} go={go} />}
-        {page === 'orders' && <OrdersPage onChanged={loadMe} />}
+        {isShop(page) && <ShopPage tab={page} pending={me.orders_pending || 0} onChanged={loadMe} />}
         {page === 'inbox' && <InboxPage conv={params.get('c') || ''} onUnread={setUnread} />}
         {page === 'billing' && <BillingPage billing={billing} reload={loadMe} />}
         {page === 'settings' && <SettingsPage me={me} channel={channel} reload={loadMe} logout={logout} />}
@@ -440,7 +436,7 @@ function MeMenu({ user, go, logout }: { user: User; go: (p: Page) => void; logou
       {open && (
         <div className="me-pop" role="menu">
           <div className="who">
-            <div className="ellipsis" style={{ fontWeight: 500, color: 'var(--n900)' }}>{user.name || user.email}</div>
+            <div className="ellipsis" style={{ fontWeight: 600, color: 'var(--n900)' }}>{user.name || user.email}</div>
             <div className="small muted ellipsis">{user.email}</div>
           </div>
           <button role="menuitem" className="ws-item" onClick={() => { setOpen(false); go('settings') }}><Icon name="user" size={16} /> <span className="ellipsis">Pengaturan akun</span></button>

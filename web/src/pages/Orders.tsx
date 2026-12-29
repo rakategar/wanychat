@@ -56,25 +56,21 @@ export default function OrdersPage({ onChanged }: { onChanged?: () => void }) {
 
   return (
     <>
-      <div className="page-head">
-        <div>
-          <h1>Pesanan</h1>
-          <p>Dicatat AI dari DM Instagram, Messenger, dan WhatsApp. Cek bukti transfer (nominal harus sama dengan total, termasuk kode unik), lalu konfirmasi.</p>
-        </div>
-        <button className="btn" onClick={() => { setList(null); load() }}><Icon name="refresh" size={16} /> Muat ulang</button>
-      </div>
       <div className="stack">
         {!storage && <div className="callout yellow small">Penyimpanan bukti bayar belum disetel admin Wanychat, jadi foto bukti dari pelanggan belum bisa disimpan. Pesanan tetap tercatat.</div>}
+        <div className="row between order-filter">
         <Segmented<Filter> value={filter} onChange={setFilter} options={[
           { value: 'check', label: 'Perlu dicek' + (count('menunggu_verifikasi') ? ' (' + count('menunggu_verifikasi') + ')' : '') },
           { value: 'unpaid', label: 'Belum bayar' + (count('menunggu_bayar') ? ' (' + count('menunggu_bayar') + ')' : '') },
           { value: 'paid', label: 'Lunas' },
           { value: 'all', label: 'Semua' },
         ]} />
+          <button className="btn" onClick={() => { setList(null); load() }}><Icon name="refresh" size={16} /> Muat ulang</button>
+        </div>
         {!list.length ? (
           <Empty icon={<Icon name="bag" size={44} />} title="Belum ada pesanan">
             <p style={{ marginTop: 0 }}>Buka <b>Automasi</b> di Instagram, Facebook, atau WhatsApp, edit automasi <b>Balasan AI</b> untuk DM, lalu nyalakan
-              <b> AI boleh mencatat pesanan</b>. Saat pelanggan bilang "jadi", AI mencatat pesanan dan sistem mengirim total serta cara bayar dari menu Pembayaran.</p>
+              <b> AI boleh mencatat pesanan</b>. Saat pelanggan bilang "jadi", AI mencatat pesanan dan sistem mengirim total serta cara bayar dari tab Pembayaran.</p>
           </Empty>
         ) : !shown.length ? (
           <div className="card muted small">Tidak ada pesanan di daftar ini.</div>

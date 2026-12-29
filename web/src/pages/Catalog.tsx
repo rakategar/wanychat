@@ -36,25 +36,8 @@ function ImagePick({ url, onPick, busy, label }: { url: string; onPick: (f: File
   )
 }
 
-export default function CatalogPage({ tab, go }: { tab: 'catalog' | 'payments'; go: (p: 'catalog' | 'payments') => void }) {
-  return (
-    <>
-      <div className="page-head">
-        <div>
-          <h1>{tab === 'catalog' ? 'Katalog' : 'Pembayaran'}</h1>
-          <p>{tab === 'catalog'
-            ? 'Produk dan stok yang dipakai AI untuk menjawab pertanyaan pelanggan di Instagram, Facebook, TikTok, dan WhatsApp.'
-            : 'Rekening bank, e-wallet, dan QRIS yang dibagikan AI saat pelanggan bertanya cara bayar.'}</p>
-        </div>
-        <Segmented<'catalog' | 'payments'> value={tab} onChange={go} options={[{ value: 'catalog', label: 'Produk' }, { value: 'payments', label: 'Pembayaran' }]} />
-      </div>
-      {tab === 'catalog' ? <Products /> : <Payments />}
-    </>
-  )
-}
-
 // ---------------------------------------------------------------- Produk
-function Products() {
+export function Products() {
   const toast = useToast()
   const [list, setList] = useState<Product[] | null>(null)
   const [limit, setLimit] = useState(0)
@@ -220,7 +203,7 @@ function ProductForm({ initial, onCancel, onSaved }: { initial: Product; onCance
 // ---------------------------------------------------------------- Metode pembayaran
 const KIND_LABEL: Record<PayKind, string> = { bank: 'Transfer bank', ewallet: 'E-wallet', qris: 'QRIS' }
 
-function Payments() {
+export function Payments() {
   const toast = useToast()
   const [list, setList] = useState<PayMethod[] | null>(null)
   const [edit, setEdit] = useState<PayMethod | null>(null)
