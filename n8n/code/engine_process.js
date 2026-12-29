@@ -382,7 +382,14 @@ for (const entry of body.entry || []) {
 
   // ---------- DM / tombol quick reply / Messenger (menu, ice breaker, link m.me) ----------
   const cfg = isPage ? messengerCfg(account) : {};
-  for (const m of entry.messaging || []) {
+  // Bila app lain (mis. tool automasi lama) masih memegang percakapan, Meta mengirim ketukan tombol kita lewat entry.standby.
+  // Hanya tombol milik automasi akun ini yang dilayani dari sana; pesan lain urusan app yang memegang percakapan.
+  const ownTap = (m) => {
+    const p = String((m && m.message && !m.message.is_echo && m.message.quick_reply && m.message.quick_reply.payload) || '');
+    return p.startsWith('RULE:') && allRules.some(r => String(r.id) === p.slice(5));
+  };
+  const standby = (entry.standby || []).filter(ownTap);
+  for (const m of (entry.messaging || []).concat(standby)) {
     const msg = m.message || {};
     const pb = m.postback;
     if (msg.is_deleted) {
@@ -546,6 +553,7 @@ for (const entry of body.entry || []) {
     const r = quick ? Object.assign(await api.send({ id: uid }, { text: body, quick_replies: quick }), { text: body })
       : await sendContent({ id: uid }, body, linkRule);
     if (r.ok) countDm();
+    if (!r.ok && standby.includes(m)) r.error += ' (percakapan ini masih dipegang aplikasi lain yang tersambung ke akun; putuskan aplikasi itu lalu coba lagi)';
     chatOut(r, uid, r.text, logRule);
     log({ type: 'dm_out', status: r.ok ? 'ok' : 'error', rule: logRule, uid, username, ref: mid, text: r.text, error: r.error });
     if (r.ok && rule && !tapRule) queueFollowup(rule, uid, username);
