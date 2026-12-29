@@ -7,6 +7,7 @@ import { useLang } from './i18n'
 import { CHANNEL, ChannelLogo } from './components/Connect'
 import Landing from './pages/Landing'
 import Contact from './pages/Contact'
+import Edukasi from './pages/Edukasi'
 import NotFound from './pages/NotFound'
 import AuthPage, { type AuthMode } from './pages/Auth'
 import Onboarding from './pages/Onboarding'
@@ -93,7 +94,7 @@ const readHash = () => {
   }
   return { path, params: new URLSearchParams(query) }
 }
-const KNOWN = new Set<string>([...PAGES, ...AUTH_MODES, 'onboarding', 'kontak', 'facebook', 'beta'])
+const KNOWN = new Set<string>([...PAGES, ...AUTH_MODES, 'onboarding', 'kontak', 'edukasi', 'facebook', 'beta'])
 const isPanel = (path: string) => PAGES.includes(path as Page)
 const needsSession = (path: string) => isPanel(path) || path === 'onboarding'
 // #/beta (form early access) publik, tapi kalau browser ini pernah login, status akunnya dicek dulu tanpa memaksa login
@@ -236,6 +237,7 @@ function UserApp() {
 
   const { path, params } = route
   if (path === 'kontak') return <Contact key={lang} signedIn={!!me || hint.get()} />
+  if (path === 'edukasi') return <Edukasi key={lang} signedIn={!!me || hint.get()} slug={params.get('v') || ''} />
   if (path === 'beta' && auth !== 'checking') return me && me.beta && !me.beta.access
     ? <BetaGate me={me} onBeta={setBeta} onReload={recheckBeta} logout={logout} />
     : <BetaLanding me={auth === 'in' ? me : null} />

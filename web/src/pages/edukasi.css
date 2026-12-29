@@ -1,0 +1,52 @@
+/* Halaman Edukasi (#/edukasi). Token & nav dari landing.css */
+.edu { padding-top: 150px; padding-bottom: 110px; }
+.edu h1 { font-size: clamp(44px, 6.4vw, 88px); }
+.edu-head .lp-sub { margin-left: 0; }
+.edu-grid { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 36px; margin-top: 40px; align-items: start; }
+
+.edu-player { position: relative; aspect-ratio: 16 / 9; border-radius: 20px; overflow: hidden; }
+.edu-player video, .edu-player iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; display: block; background: var(--ink); }
+.edu-poster { position: absolute; inset: 0; padding: 0; border: 0; background: none; cursor: pointer; color: var(--ink); }
+.edu-poster img { width: 100%; height: 100%; object-fit: cover; }
+/* Di bawah judul poster, supaya judulnya tetap terbaca */
+.edu-play { position: absolute; left: 50%; bottom: 7%; width: 68px; height: 68px; margin-left: -34px; border-radius: 50%; background: var(--ink); color: var(--lime); display: grid; place-items: center; transition: transform .3s var(--pop); }
+.edu-play .ico { fill: currentColor; margin-left: 4px; }
+.edu-poster:hover .edu-play { transform: scale(1.08); }
+.edu-poster:focus-visible { outline: 3px solid var(--ink); outline-offset: -6px; border-radius: 20px; }
+.edu-fail { position: absolute; left: 16px; right: 16px; top: 16px; margin: 0; padding: 12px 14px; border-radius: 12px; background: var(--cream); color: var(--ink); font-size: 14px; }
+
+.edu-watch h2 { font-family: var(--display); font-weight: 800; font-size: clamp(26px, 3vw, 36px); line-height: 1.1; letter-spacing: -0.02em; margin: 24px 0 8px; }
+.edu-desc { margin: 0; max-width: 60ch; color: var(--ink-70); line-height: 1.55; }
+.edu-steps { list-style: none; margin: 22px 0 0; padding: 0; columns: 2; column-gap: 28px; }
+.edu-steps li { break-inside: avoid; }
+.edu-steps button { width: 100%; min-height: 48px; display: flex; align-items: center; gap: 14px; padding: 8px 0; border: 0; border-top: 1px solid var(--line-ink); background: none; color: inherit; font: inherit; font-size: 15px; text-align: left; cursor: pointer; }
+.edu-steps .t { flex: none; min-width: 46px; padding: 3px 8px; border-radius: 8px; background: var(--stone); font-size: 13px; font-variant-numeric: tabular-nums; text-align: center; transition: background .2s; }
+.edu-steps button:hover .t { background: var(--lime); }
+.edu-steps button:focus-visible, .edu-item:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+
+.edu-list { display: grid; gap: 28px; }
+.edu-list h3 { font-family: var(--display); font-weight: 800; font-size: 18px; margin: 0 0 10px; }
+.edu-item { display: grid; grid-template-columns: 124px 1fr; gap: 14px; align-items: center; padding: 8px; margin: 0 -8px 4px; border-radius: 16px; text-decoration: none; transition: background .2s; }
+.edu-item:hover { background: var(--stone); }
+.edu-item.on { background: #fff; }
+.edu-item b { font-weight: 600; font-size: 15px; line-height: 1.35; }
+.edu-item .th { position: relative; border-radius: 10px; overflow: hidden; }
+.edu-item .th img { width: 100%; height: auto; }
+.edu-item small { position: absolute; right: 5px; bottom: 5px; padding: 1px 6px; border-radius: 6px; background: var(--ink); color: var(--cream); font-size: 11.5px; font-variant-numeric: tabular-nums; }
+.edu-help { margin: 0; font-size: 15px; color: var(--ink-70); }
+.edu-help a { color: var(--ink); font-weight: 600; }
+
+@media (max-width: 1023px) {
+  .edu-grid { grid-template-columns: 1fr; }
+}
+@media (max-width: 860px) {
+  .edu { padding-top: 164px; padding-bottom: 80px; }
+  .edu-grid { margin-top: 26px; }
+  .edu-player { border-radius: 14px; }
+  .edu-play { width: 52px; height: 52px; margin-left: -26px; bottom: 5%; }
+  .edu-play .ico { width: 22px; height: 22px; }
+}
+@media (max-width: 640px) { .edu-steps { columns: 1; } }
+/* Poster di HP terlalu pendek untuk tombol di tengah bawah: pindah ke pojok supaya judulnya utuh */
+@media (max-width: 560px) { .edu-play { left: auto; right: 12px; bottom: 12px; margin: 0; width: 48px; height: 48px; } }
+@media (prefers-reduced-motion: reduce) { .edu-play, .edu-item, .edu-steps .t { transition: none; } }
