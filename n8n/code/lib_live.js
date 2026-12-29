@@ -149,12 +149,22 @@ const ttComment = (c) => {
   return liveComment({ id: String(c.comment_id), text: c.text || '', name: c.display_name || c.username || '', username: c.username || '', avatar: c.profile_image || '', image: c.image_url || '', created_at: isoOf(c.create_time),
     likes: liveNum(c.likes), hidden: String(c.status || '').toUpperCase() === 'HIDDEN', own, can_hide: !own, can_delete: own, reply_count: count, replies, more_replies: count > replies.length });
 };
+// Instagram mengirim balasan dua kali: sekali di dalam `replies` (tanpa nama pengirim) dan sekali lagi di daftar utama (lengkap).
+// Yang di daftar utama dibuang, datanya dipakai untuk melengkapi yang di dalam `replies`.
+const igThread = (rows) => {
+  const byId = new Map(rows.map((c) => [String(c.id), c]));
+  const nested = new Set(rows.flatMap((c) => ((c.replies && c.replies.data) || []).map((x) => String(x.id))));
+  return rows.filter((c) => !c.parent_id && !nested.has(String(c.id)))
+    .map((c) => (c.replies && c.replies.data ? Object.assign({}, c, { replies: Object.assign({}, c.replies, { data: c.replies.data.map((x) => Object.assign({}, x, byId.get(String(x.id)))) }) }) : c));
+};
 async function commentList(type, a, postId, cursor) {
   if (type === 'instagram') {
-    const r = await igCall('GET', '/' + postId + '/comments', a.access_token, Object.assign({ fields: IG_C + ',replies.limit(10){' + IG_C + '}', limit: 30 }, cursor ? { after: cursor } : {}));
+    const get = (extra) => igCall('GET', '/' + postId + '/comments', a.access_token, Object.assign({ fields: IG_C + extra + ',replies.limit(10){' + IG_C + '}', limit: 30 }, cursor ? { after: cursor } : {}));
+    let r = await get(',parent_id');
+    if (!r.ok && r.err && r.err.code === 100) r = await get('');
     if (!r.ok) return igLiveErr(r.err, 'comment');
-    const pg = r.body.paging || {};
-    return { ok: true, comments: (r.body.data || []).map(igComment(a)), cursor: pg.next && pg.cursors ? pg.cursors.after || '' : '' };
+    const pg = r.body.paging || {}, rows = r.body.data || [];
+    return { ok: true, comments: igThread(rows).map(igComment(a)), cursor: pg.next && pg.cursors ? pg.cursors.after || '' : '' };
   }
   if (type === 'facebook') {
     const r = await fbCall(helpers, 'GET', '/' + postId + '/comments', a.access_token, { qs: Object.assign({ fields: FB_C, filter: 'toplevel', order: 'reverse_chronological', limit: 30 }, cursor ? { after: cursor } : {}) });
