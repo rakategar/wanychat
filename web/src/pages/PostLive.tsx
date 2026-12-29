@@ -180,7 +180,7 @@ function Detail({ acc, post, onBack, onPatch, onRemoved }: { acc: PostAccount; p
         )}
         {acc.type === 'instagram' && post.comments_enabled !== null && <Switch checked={post.comments_enabled} disabled={!!busy} onChange={toggleComments} label="Izinkan komentar di postingan ini" />}
         {error && <div className="callout pink small" role="alert">{error.text}{error.auth && <div style={{ marginTop: 8 }}><FbConnect className="btn sm" publish>Izinkan posting</FbConnect></div>}</div>}
-        {!post.can_delete ? <p className="hint">{label} tidak mengizinkan aplikasi lain mengubah caption atau menghapus postingan. Lakukan itu di aplikasi {label}.</p>
+        {!post.can_delete ? <p className="hint">{acc.type === 'instagram' ? 'Instagram tidak mengizinkan caption diubah dari aplikasi lain, dan penghapusan belum tersedia untuk akun yang masuk lewat Instagram.' : `${label} tidak mengizinkan aplikasi lain mengubah caption atau menghapus postingan.`} Lakukan itu di aplikasi {label}.</p>
           : !post.can_edit && <p className="hint">{label} hanya mengizinkan caption diubah dari sini untuk postingan yang dibuat lewat Wanychat. Yang ini bisa diubah langsung di {label}.</p>}
       </section>
       <Comments acc={acc} post={post} onCount={(d) => post.comments !== null && onPatch({ comments: Math.max(0, post.comments + d) })} />

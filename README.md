@@ -109,7 +109,9 @@ One page (`#/inbox`) to read and answer the DMs of every connected Instagram acc
 - Tests: `node n8n/dev/test_inbox.mjs`.
 - After every `build.py`, run `node n8n/dev/test_expr.mjs`: it parses every `{{ }}` expression in all built workflows and renders the four DeepSeek requests, and tests how the answer is read (`lib_ai.js`). n8n only reports a broken expression ("invalid syntax") when the node runs. In `build.py`, write `\\n` for a newline inside a JS string in `{{ }}`.
 
-## Multi-platform posting (`#/posting`)
+## Post (`#/posting`): multi-platform posting, live posts, comments
+The menu is called **Post** and has three tabs: **Buat post** (composer), **Post terbit** (`?tab=terbit&acc=<type>:<id>&p=<post>`), **Riwayat** (`?tab=riwayat`, scheduled + made with Wanychat). The old `#/comments` opens Post terbit.
+
 One photo, video, or carousel goes to several Instagram accounts, Facebook Pages, and TikTok accounts of the same Wanychat account. Workflow `Wanychat · Posting` (WanyPosting00001):
 - **API** `/post-api` → `/webhook/wany-post` (`code/post_route.js`, same session/group checks as the Admin API):
   - `post.config`: destinations + publish permission (IG checked live via `content_publishing_limit`; Facebook live via `/debug_token`, with the stored `scope` as fallback; TikTok via the stored `scope`) + per-account TikTok limits (`/business/video/settings/`).
@@ -117,6 +119,15 @@ One photo, video, or carousel goes to several Instagram accounts, Facebook Pages
   - `media.finish`: n8n reads the first bytes from the bucket and checks magic bytes, JPEG size, and MP4 duration/resolution/codec/fps. Server values override what the browser claimed; non-media files are deleted.
   - `post.create`: per-platform format rules (`code/lib_post.js`), plan `posts`/month quota, TikTok 15 posts/24 h, Facebook 30 Reels/24 h per Page, IG quota from the API. One `wany_post_targets` row per destination account; `client_ref` makes double submits idempotent.
   - `post.list` / `post.get` / `post.cancel` (queued only) / `post.retry` (failed + retryable only, while media still exists).
+- **Live posts & comments** (`code/lib_live.js`, same `/post-api`): `live.list` / `live.edit` / `live.comments` (IG comment switch) / `live.delete`, `comments.list` / `.replies` / `.reply` / `.hide` / `.delete`, always read live from the platform (nothing stored). Deleting a post made with Wanychat sets its target to `deleted`. What each official API allows (checked Dec 29, 2026):
+
+  | | Edit caption | Delete post | Comments |
+  |---|---|---|---|
+  | Facebook Page | only posts made with this Meta app | yes (`pages_manage_posts`) | read, reply, hide, delete |
+  | Instagram (Instagram Login) | no | no (Meta offers it only with Facebook Login) | read, reply, hide, delete, switch on/off per post |
+  | TikTok | no | no | read, reply, hide; delete only your own |
+
+  The panel shows this next to the post instead of offering a button that fails.
 - **Browser** (`web/src/posting.ts`): images → JPEG (center-cropped to 4:5–1.91:1 when an IG account is selected, max 1080×1920). MP4/MOV "faststart" (moov moved in front, chunk offsets rewritten, no re-encode). The same format rules run live before upload.
 - **Worker** (schedule every minute, timeout 58 s, so runs never overlap; max 12 targets per run):
   - Instagram: container (carousel children first) → `FINISHED` → `media_publish` → permalink. A container already `PUBLISHED` (interrupted run) is recovered, never published twice.
@@ -130,6 +141,7 @@ One photo, video, or carousel goes to several Instagram accounts, Facebook Pages
 - **Tests**:
   - `node n8n/dev/test_posting.mjs`: 84 unit tests with fake IG/TikTok/S3 + real ffmpeg files.
   - `node n8n/dev/test_posting_fb.mjs`: 49 unit tests for the Facebook Page part (fast, no ffmpeg).
+  - `node n8n/dev/test_live.mjs`: 44 unit tests for live posts & comments with a fake Graph/TikTok API.
   - `python3 n8n/dev/test_post_api.py`: 32 end-to-end tests against local n8n + `n8n/dev/s3mock.mjs`, a bucket mock that verifies SigV4.
 
 ## Folders
