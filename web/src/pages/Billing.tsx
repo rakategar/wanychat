@@ -3,6 +3,7 @@ import { api, type Billing, type Payment } from '../api'
 import { planFeatures, rupiah, rupiahShort, fmt, type Plan, type Topup } from '../plans'
 import { Confirm, Loader, Spinner, useToast } from '../components/ui'
 import { TrialCard } from '../components/Trial'
+import { planTone } from '../components/PlanCard'
 
 const STATUS: Record<string, { label: string; color: string }> = {
   settlement: { label: 'lunas', color: 'green' },
@@ -133,10 +134,10 @@ export default function BillingPage({ billing: initial, reload }: { billing: Bil
       <div style={{ marginBottom: 20 }}><TrialCard billing={billing} hasAccount={billing.accounts_used + billing.tt_used > 0} onStarted={async () => { await load(); await reload() }} /></div>
 
       <div className="grid two">
-        <section className={'card stack ' + (paid ? 'tint-yellow' : '')}>
+        <section className={'card stack plan-hero tone-' + planTone(billing)}>
           <div className="row between">
             <div>
-              <div className="small muted" style={{ color: 'inherit' }}>Paket sekarang</div>
+              <div className="small">{billing.trial?.active ? 'Free trial' : 'Paket sekarang'}</div>
               <div className="plan-now">{plan.name}</div>
             </div>
             <div className="plan-price">{rupiahShort(plan.price)}<span>/bulan</span></div>

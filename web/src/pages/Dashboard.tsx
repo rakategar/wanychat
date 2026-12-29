@@ -49,7 +49,7 @@ function StartDashboard({ me, go, reload }: { me: Me; go: (p: Page) => void; rel
             {accounts.map((a) => (
               <div key={a.type + a.id} className="member-row">
                 <Avatar src={a.avatar} fallback={avatarFallback(a)} name={accountLabel(a)} />
-                <div><div className="ellipsis" style={{ fontWeight: 500 }}>{accountLabel(a)}</div><div className="small muted row" style={{ gap: 4 }}><ChannelLogo type={a.type} size={14} /> {CHANNEL[a.type].label}</div></div>
+                <div><div className="ellipsis" style={{ fontWeight: 600 }}>{accountLabel(a)}</div><div className="small muted row" style={{ gap: 4 }}><ChannelLogo type={a.type} size={14} /> {CHANNEL[a.type].label}</div></div>
                 <button className="btn sm" onClick={() => { if (a.type === 'facebook') window.location.hash = '/facebook'; else if (a.type === 'whatsapp') switchAccount(a).catch(() => {}); else go(a.type === 'tiktok' ? 'tiktok' : 'dashboard') }}>Buka</button>
               </div>
             ))}
@@ -190,7 +190,7 @@ function IgDashboard({ account, billing, go, reload }: { account: Account; billi
               <div className="check" key={c.title}>
                 <span className={'dot ' + c.ok} aria-hidden><Icon name={c.ok === 'ok' ? 'check' : c.ok === 'bad' ? 'x' : 'dots'} size={13} stroke={2.5} /></span>
                 <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ fontWeight: 500, color: 'var(--n900)' }}>{c.title}</div>
+                  <div style={{ fontWeight: 600, color: 'var(--n900)' }}>{c.title}</div>
                   <div className="small muted" style={{ wordBreak: 'break-word' }}>{c.desc}</div>
                 </div>
                 {c.action && c.ok !== 'ok' && <button className="btn sm" onClick={() => go(c.action!)}>Perbaiki</button>}
@@ -213,7 +213,7 @@ function IgDashboard({ account, billing, go, reload }: { account: Account; billi
                     <div key={e.id} className="row mini-feed" style={{ flexWrap: 'nowrap' }}>
                       <Icon name={m.icon} size={16} />
                       <div style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                        <span style={{ fontWeight: 500, color: 'var(--n900)' }}>{e.username ? '@' + e.username : m.label}</span> <span className="muted">{e.text}</span>
+                        <span style={{ fontWeight: 600, color: 'var(--n900)' }}>{e.username ? '@' + e.username : m.label}</span> <span className="muted">{e.text}</span>
                       </div>
                       {e.status === 'error' && <span className="badge red">gagal</span>}
                       <span className="small muted" style={{ whiteSpace: 'nowrap' }}>{timeAgo(e.createdAt)}</span>

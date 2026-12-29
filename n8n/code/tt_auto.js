@@ -20,6 +20,9 @@ const MAX_AI = 3; // balasan AI per putaran (sisanya di putaran berikut)
 const MAX_RETRY = 3; // balasan yang gagal karena gangguan jaringan / server TikTok dicoba lagi di putaran berikut
 const transient = (r) => r.code === -1 || Number(r.code) >= 500 && Number(r.code) < 600 || /EPROTO|ECONN|ETIMEDOUT|EAI_AGAIN|socket|timeout|TLS|SSL/i.test(String(r.error || ''));
 const SEEN_KEEP = 600;
+const QUIET_FAILS = 5; // gangguan sesaat baru dicatat ke log bila terjadi di 5 putaran berturut-turut (sekitar 10 menit)
+const GONE_CONFIRM = 3; // video dianggap tidak tersedia setelah 3 putaran berturut-turut gagal
+const GONE_RECHECK_MS = 6 * 3600000; // lalu dicek lagi tiap 6 jam (bisa saja dibuat publik lagi)
 const freeMin = Math.max(1, Number(settings.tt_poll_free_min) || 2);
 const paidMin = Math.max(1, Number(settings.tt_poll_paid_min) || 2);
 
@@ -109,6 +112,7 @@ for (const { a } of queue) {
   const ruleStart = ruleTimes.length ? Math.max(nowS - 1800, Math.min(nowS, ...ruleTimes)) : nowS;
   let st = sd.tt[oid];
   if (!st) st = sd.tt[oid] = { since: ruleStart, last: 0, videos: {}, seen: [] };
+  if (!st.gone || typeof st.gone !== 'object') st.gone = {};
   if (!st.retry || typeof st.retry !== 'object') st.retry = {};
   else if (ruleStart < Number(st.since)) { st.since = ruleStart; st.videos = {}; } // state dibuat terlambat: baca ulang sekali
   const every = (Number(plan.price) > 0 ? paidMin : freeMin) * 60000;
@@ -119,8 +123,22 @@ for (const { a } of queue) {
   const log = ({ rule, ...e }) => out.push({ json: Object.assign({ kind: 'log', status: 'ok' }, logBase, e, {
     rule_id: rule ? String(rule.id) : '', rule_name: rule ? String(rule.name || '') : '',
     text: String(e.text || '').slice(0, 1000), error: e.error ? String(e.error).slice(0, 500) : '' }) });
-  // Galat koneksi dicatat maksimal sekali per jam per akun
-  const logErr = (error) => { if (NOW - Number(st.errAt || 0) > 3600000) { st.errAt = NOW; log({ type: 'tt_error', status: 'error', error }); } };
+  // Galat koneksi dicatat maksimal sekali per jam per akun; galat yang sama dan belum pulih sekali per hari
+  let bad = false;
+  const logErr = (error) => {
+    bad = true;
+    if (NOW - Number(st.errAt || 0) <= (st.errMsg === error ? 86400000 : 3600000)) return;
+    st.errAt = NOW; st.errMsg = error;
+    log({ type: 'tt_error', status: 'error', error });
+  };
+  // Gangguan sesaat (DNS, timeout, server TikTok): dibaca ulang putaran berikut, dicatat hanya bila terus berlanjut
+  let shaky = false;
+  const readErr = (what, r) => {
+    if (!ttTransient(r)) return logErr(what + ': ' + r.error);
+    shaky = true;
+    st.fails = Number(st.fails || 0) + 1;
+    if (st.fails >= QUIET_FAILS) logErr(what + ' beberapa kali berturut-turut. Dicoba lagi otomatis. Detail: ' + r.error);
+  };
 
   // Token 24 jam: diperbarui di sini bila hampir habis (selain refresh harian Scheduler)
   let token = a.access_token;
@@ -130,6 +148,9 @@ for (const { a } of queue) {
       const row = ttRow(a, ttTokenFields(r.data));
       token = row.access_token;
       out.push({ json: { kind: 'token', tt: row } });
+    } else if (ttTransient(r)) {
+      // Akun tidak ditandai rusak; token lama dipakai selama belum benar-benar habis
+      if (!a.token_expires_at || new Date(a.token_expires_at).getTime() <= NOW) { readErr('Gagal memperpanjang token TikTok', r); continue; }
     } else {
       out.push({ json: { kind: 'token', tt: ttRow(a, { token_refresh_error: 'Refresh gagal: ' + r.error }) } });
       logErr('Token TikTok tidak bisa diperpanjang: ' + r.error + '. Hubungkan ulang akun TikTok.');
@@ -139,7 +160,7 @@ for (const { a } of queue) {
 
   // Video yang dipantau: N terbaru (bila ada rule "semua video") + video yang dipilih rule
   const vr = await ttVideos(oid, token);
-  if (!vr.ok) { logErr('Gagal membaca video TikTok: ' + vr.error); continue; }
+  if (!vr.ok) { readErr('Gagal membaca video TikTok', vr); continue; }
   const latest = (vr.data.videos || []).filter(v => v && v.item_id);
   const anyAll = rules.some(r => videoIds(r).includes('*') || !videoIds(r).length);
   const watch = new Map();
@@ -149,6 +170,8 @@ for (const { a } of queue) {
     const v = latest.find(x => String(x.item_id) === id);
     watch.set(id, v ? Number(v.comments) : NaN); // di luar 20 video terbaru: jumlah komentar tidak diketahui, selalu dibaca
   }
+
+  for (const id of Object.keys(st.gone)) if (!watch.has(id)) delete st.gone[id];
 
   if (!groups[gid]) {
     const t = groupUsage(usageRows, igAll.concat(ttAll, fbAll), gid);
@@ -173,12 +196,16 @@ for (const { a } of queue) {
     const cand = ordered.filter(r => videoMatch(r, vid));
     if (!cand.length) { st.videos[vid] = count; continue; }
 
+    // Video yang sudah terbukti tidak tersedia hanya dicek sesekali
+    const gone = st.gone[vid];
+    if (gone && gone.n >= GONE_CONFIRM && NOW - Number(gone.at) < GONE_RECHECK_MS) continue;
+
     let cursor = '';
-    let okRead = true;
+    let failed = null;
     const fresh = [];
     for (let page = 0; page < MAX_PAGES; page++) {
       const cr = await ttComments(oid, token, vid, cursor);
-      if (!cr.ok) { okRead = false; logErr('Gagal membaca komentar TikTok: ' + cr.error); break; }
+      if (!cr.ok) { failed = cr; break; }
       const list = cr.data.comments || [];
       let older = false;
       for (const c of list) {
@@ -188,7 +215,19 @@ for (const { a } of queue) {
       if (older || !cr.data.has_more || !cr.data.cursor) break;
       cursor = String(cr.data.cursor);
     }
-    if (!okRead) break; // token/izin bermasalah: akun ini dilewati, dicoba lagi putaran berikut
+    if (failed && ttVideoGone(failed)) {
+      // Hanya video ini yang dilewati; video lain di akun yang sama tetap dibaca. Pemilik diberi tahu sekali per automasi
+      const n = Number((gone && gone.n) || 0) + 1;
+      st.gone[vid] = { n, at: NOW };
+      if (n === GONE_CONFIRM) {
+        const named = cand.filter(r => videoIds(r).includes(vid));
+        for (const rule of named.length ? named : cand.slice(0, 1)) log({ type: 'tt_video_gone', status: 'skipped', rule, media_id: vid,
+          text: 'Video ' + vid + ' tidak bisa dibaca lagi di TikTok, mungkin sudah dihapus. Komentar di video ini dilewati, video lain tetap jalan. Bila tidak dipakai lagi, ganti videonya atau hapus automasinya.' });
+      }
+      continue;
+    }
+    if (failed) { readErr('Gagal membaca komentar TikTok', failed); break; } // token/izin/jaringan: akun ini dicoba lagi putaran berikut
+    if (gone) delete st.gone[vid];
     let done = true;
 
     fresh.sort((x, y) => secs(x.create_time) - secs(y.create_time)); // terlama dulu
@@ -259,6 +298,8 @@ for (const { a } of queue) {
     if (done && Number.isFinite(count)) st.videos[vid] = count;
     else delete st.videos[vid];
   }
+  if (!shaky) st.fails = 0;
+  if (!bad && !shaky) st.errMsg = '';
   if (st.seen.length > SEEN_KEEP) st.seen = st.seen.slice(-SEEN_KEEP);
   const rk = Object.keys(st.retry);
   if (rk.length > 200) for (const k of rk.slice(0, rk.length - 200)) delete st.retry[k];

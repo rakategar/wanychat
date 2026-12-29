@@ -12,14 +12,17 @@ const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor
 
 // ---- TikTok tiruan: video + komentar per akun, mencatat semua panggilan
 function fakeTikTok() {
-  const api = { videos: [], comments: {}, calls: [], replies: [], hidden: [], failVideos: false, refreshOk: true }
+  const api = { videos: [], comments: {}, calls: [], replies: [], hidden: [], failVideos: false, refreshOk: true, gone: [], throws: [], netDown: '' }
   api.http = async (o) => {
     const p = o.url.replace(/^.*\/open_api\/v1\.3/, '')
     api.calls.push(p)
+    if (api.netDown) throw new Error(api.netDown)
+    if (api.throws.length) { const m = api.throws.shift(); if (m) throw new Error(m) }
     const ok = (data) => ({ statusCode: 200, body: { code: 0, message: 'OK', data } })
     if (p.startsWith('/tt_user/oauth2/refresh_token')) return api.refreshOk ? ok({ access_token: 'baru', expires_in: 86400, refresh_token: 'r2', refresh_token_expires_in: 31536000 }) : { statusCode: 200, body: { code: 40001, message: 'invalid refresh' } }
     if (p.startsWith('/business/video/list')) return api.failVideos ? { statusCode: 200, body: { code: 40105, message: 'access token expired' } } : ok({ videos: api.videos, has_more: false })
     if (p.startsWith('/business/comment/list')) {
+      if (api.gone.includes(o.qs.video_id)) return { statusCode: 200, body: { code: 40002, message: '`video_id` is invalid, please validate your param.' } }
       const list = (api.comments[o.qs.video_id] || []).slice().sort((a, b) => b.create_time - a.create_time)
       const start = Number(o.qs.cursor || 0)
       return ok({ comments: list.slice(start, start + 30), cursor: start + 30, has_more: start + 30 < list.length })
@@ -239,6 +242,49 @@ check('error yang sama tidak dicatat ulang dalam 1 jam', logs(out, 'tt_error').l
 api = fakeTikTok(); api.failVideos = true; sd = {}
 out = await run('tt_auto.js', fixture(), api.http, sd)
 check('gagal membaca video -> log error', logs(out, 'tt_error').length === 1 && /expired/.test(logs(out, 'tt_error')[0].error), out)
+
+console.log('Video tidak tersedia & gangguan jaringan')
+api = fakeTikTok(); sd = {}
+const two = fixture({ rules: [rule(1, { post_ids: '9001', name: 'Hilang' }), rule(2, { post_ids: '7001' })] })
+api.gone = ['9001']; api.videos = [{ item_id: '7001', comments: 1 }]; api.comments['7001'] = [comment('g1', '7001', 'harga?', 5)]
+sd.tt = { [OID]: { since: NOW_S() - 60, last: 0, videos: {}, seen: [] } }
+let all = []
+for (let i = 0; i < 6; i++) { all.push(...await run('tt_auto.js', two, api.http, sd)); age(sd, 120000) }
+check('video dihapus tidak menghentikan video lain di akun itu', api.replies.length === 1 && api.replies[0].comment_id === 'g1', all)
+check('video dihapus: tidak ada tt_error, satu catatan "dilewati" dengan nama automasinya', logs(all, 'tt_error').length === 0 && logs(all, 'tt_video_gone').length === 1 && logs(all, 'tt_video_gone')[0].status === 'skipped' && logs(all, 'tt_video_gone')[0].rule_name === 'Hilang' && logs(all, 'tt_video_gone')[0].media_id === '9001', all)
+const goneReads = () => api.calls.filter((c) => c.startsWith('/business/comment/list')).length
+let before = goneReads()
+check('video dihapus: setelah 3 kali gagal tidak dibaca tiap putaran', before === 3 + 1, before)
+sd.tt[OID].gone['9001'].at -= 7 * 3600000; api.gone = []; api.comments['9001'] = [comment('g2', '9001', 'harga dong', 1)]
+out = await run('tt_auto.js', two, api.http, sd)
+check('video tersedia lagi -> automasinya jalan lagi', api.replies.length === 2 && !sd.tt[OID].gone['9001'], out)
+
+const DNS = 'getaddrinfo EAI_AGAIN business-api.tiktok.com'
+api = fakeTikTok(); sd = {}; api.videos = [{ item_id: '7001', comments: 0 }]; api.throws = [DNS]
+out = await run('tt_auto.js', fixture(), api.http, sd)
+check('DNS gagal sesaat -> diulang di putaran yang sama, tanpa log', logs(out, 'tt_error').length === 0 && api.calls.filter((c) => c.startsWith('/business/video/list')).length === 2, [out, api.calls])
+api = fakeTikTok(); sd = {}; api.netDown = 'timeout of 20000ms exceeded'; all = []
+for (let i = 0; i < 4; i++) { all.push(...await run('tt_auto.js', fixture(), api.http, sd)); age(sd, 120000) }
+check('timeout 4 putaran -> belum dicatat, tidak diulang di putaran yang sama', logs(all, 'tt_error').length === 0 && api.calls.length === 4, [all, api.calls])
+for (let i = 0; i < 4; i++) { all.push(...await run('tt_auto.js', fixture(), api.http, sd)); age(sd, 120000) }
+check('timeout terus berlanjut -> dicatat sekali', logs(all, 'tt_error').length === 1 && /berturut-turut/.test(logs(all, 'tt_error')[0].error), all)
+api.netDown = ''
+out = await run('tt_auto.js', fixture(), api.http, sd)
+check('pulih -> hitungan gagal kembali nol', sd.tt[OID].fails === 0 && sd.tt[OID].errMsg === '', sd)
+api = fakeTikTok(); sd = {}; api.throws = ['timeout of 20000ms exceeded']; api.videos = [{ item_id: '7001', comments: 0 }]
+out = await run('tt_auto.js', fixture({ accounts: [ttAcc({ token_expires_at: new Date(Date.now() + 60000).toISOString() })] }), api.http, sd)
+check('refresh terganggu sesaat, token masih berlaku -> tetap jalan, akun tidak ditandai rusak', kinds(out, 'token').length === 0 && api.calls[1].startsWith('/business/video/list') && logs(out, 'tt_error').length === 0, [out, api.calls])
+api = fakeTikTok(); sd = {}; api.videos = [{ item_id: '7001', comments: 1 }]; api.comments['7001'] = [comment('p1', '7001', 'harga', 5)]
+sd.tt = { [OID]: { since: NOW_S() - 60, last: 0, videos: {}, seen: [] } }; api.throws = [null, null, 'read ECONNRESET']
+out = await run('tt_auto.js', fixture(), api.http, sd)
+check('koneksi putus saat membalas -> tidak langsung dikirim ulang (cegah dobel)', api.calls.filter((c) => c.startsWith('/business/comment/reply')).length === 1, api.calls)
+const schedNodes = { 'Baca Settings TikTok Token': settings }
+api = fakeTikTok(); api.netDown = 'timeout of 20000ms exceeded'
+out = await run('sched_tt_refresh.js', schedNodes, api.http, {}, [ttAcc()])
+check('refresh harian: gangguan jaringan -> akun tidak ditandai rusak', out.length === 0, out)
+api = fakeTikTok(); api.refreshOk = false
+out = await run('sched_tt_refresh.js', schedNodes, api.http, {}, [ttAcc()])
+check('refresh harian: token ditolak TikTok -> tetap ditandai', /Refresh gagal/.test(out[0]?.token_refresh_error), out)
 
 sd = { tt: { [OID]: { since: 1, last: 0, videos: {}, seen: [] }, '-000lain': { since: 1 } } }
 out = await run('tt_auto.js', fixture({ rules: [] }), fakeTikTok().http, sd)
