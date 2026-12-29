@@ -105,6 +105,16 @@ r = await api('comments.list', ig({ post_id: '18012345' }), () => ({ data: [{ id
   replies: { data: [{ id: '1790003', text: 'b', username: 'budi', timestamp: '2026-12-01T12:00:00+0000' }, { id: '1790002', text: 'a', username: 'toko.ig', timestamp: '2026-12-01T11:00:00+0000' }] } }] }))
 let c = r.res.comments[0]
 check('Instagram: komentar + balasan urut waktu, milik sendiri dikenali', c.hidden && c.username === 'budi' && !c.own && c.reply_count === 2 && c.replies[0].own && !c.replies[0].can_hide && !c.replies[1].own && r.calls[0].host === 'graph.instagram.com', c)
+// Bentuk asli API (dilihat di produksi 29 Des 2026): balasan ada di dalam replies tanpa username DAN di daftar utama dengan username
+const dup = (extra) => ({ data: [{ id: '1790010', text: 'cek DM', username: 'toko.ig', from: { id: IG }, timestamp: '2026-12-01T11:00:00+0000', ...extra },
+  { id: '1790011', text: 'info', username: 'sari', timestamp: '2026-12-01T10:00:00+0000', replies: { data: [{ id: '1790010', text: 'cek DM', timestamp: '2026-12-01T11:00:00+0000' }] } }] })
+const once = (x) => x.length === 1 && x[0].id === '1790011' && x[0].replies.length === 1 && x[0].replies[0].own && x[0].replies[0].username === 'toko.ig'
+r = await api('comments.list', ig({ post_id: '18012345' }), () => dup({ parent_id: '1790011' }))
+check('Instagram: balasan tidak tampil dua kali, namanya dilengkapi', once(r.res.comments) && r.calls.length === 1, r.res)
+r = await api('comments.list', ig({ post_id: '18012345' }), (k, o) => (o.qs.fields.includes('parent_id') ? { $err: { code: 100, message: 'nonexisting field' } } : dup()))
+check('Instagram: parent_id ditolak -> dibaca ulang tanpa itu', once(r.res.comments) && r.calls.length === 2, r.res)
+r = await api('comments.list', ig({ post_id: '18012345' }), () => ({ data: [{ id: '1790010', text: 'cek DM', username: 'toko.ig', parent_id: '1790011' }] }))
+check('Instagram: balasan yang induknya di halaman lain tidak jadi komentar utama', r.res.comments.length === 0, r.res)
 r = await api('comments.list', fb({ post_id: FP }), () => ({ data: [{ id: '501_1001', message: 'info', from: { id: '9', name: 'Sari' }, comment_count: 2, is_hidden: false, can_hide: true, can_remove: true }, { id: '501_1002', message: 'x', can_hide: false }] }))
 check('Facebook: komentar teratas terbaru dulu, tanpa nama tetap tampil', r.res.comments[0].name === 'Sari' && r.res.comments[0].more_replies && r.res.comments[1].name === '' && !r.res.comments[1].can_hide && r.calls[0].q.order === 'reverse_chronological', r)
 r = await api('comments.list', tt({ post_id: '7001234' }), () => ({ comments: [{ comment_id: '71001', text: 'mau', display_name: 'Tika', username: 'tika', replies: 5, status: 'PUBLIC', create_time: '1766000000', owner: false, reply_list: [{ comment_id: '71002', text: 'cek ya', owner: true }] },

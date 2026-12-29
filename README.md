@@ -141,7 +141,7 @@ One photo, video, or carousel goes to several Instagram accounts, Facebook Pages
 - **Tests**:
   - `node n8n/dev/test_posting.mjs`: 84 unit tests with fake IG/TikTok/S3 + real ffmpeg files.
   - `node n8n/dev/test_posting_fb.mjs`: 49 unit tests for the Facebook Page part (fast, no ffmpeg).
-  - `node n8n/dev/test_live.mjs`: 44 unit tests for live posts & comments with a fake Graph/TikTok API.
+  - `node n8n/dev/test_live.mjs`: 47 unit tests for live posts & comments with a fake Graph/TikTok API.
   - `python3 n8n/dev/test_post_api.py`: 32 end-to-end tests against local n8n + `n8n/dev/s3mock.mjs`, a bucket mock that verifies SigV4.
 
 ## Folders
