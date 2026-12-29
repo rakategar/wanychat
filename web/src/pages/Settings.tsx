@@ -215,7 +215,7 @@ function Status({ ok, title, desc, action }: { ok: boolean | null; title: string
     <div className="check">
       <span className={'dot ' + (ok === null ? 'warn' : ok ? 'ok' : 'bad')} aria-hidden><Icon name={ok === null ? 'dots' : ok ? 'check' : 'x'} size={13} stroke={2.5} /></span>
       <div style={{ flex: 1, minWidth: 0 }}>
-        <div style={{ fontWeight: 500, color: 'var(--n900)' }}>{title}</div>
+        <div style={{ fontWeight: 600, color: 'var(--n900)' }}>{title}</div>
         <div className="small muted" style={{ wordBreak: 'break-word' }}>{desc}</div>
       </div>
       {action}

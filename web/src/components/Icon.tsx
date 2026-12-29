@@ -54,6 +54,7 @@ const P: Record<string, string> = {
   dots: 'M5 12h.01M12 12h.01M19 12h.01',
   box: 'M21 8 12 3 3 8v8l9 5 9-5zM3 8l9 5 9-5M12 13v8',
   wallet: 'M3 7h16a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h12v3M16 13.5h.01',
+  store: 'M4 10v11h16V10M3 9l2-6h14l2 6a3 3 0 0 1-6 0 3 3 0 0 1-6 0 3 3 0 0 1-6 0zM10 21v-6h4v6',
   bag: 'M6 7h12l1 14H5zM9 10V6a3 3 0 0 1 6 0v4',
 }
 
