@@ -8,7 +8,33 @@ const TT_PUBLISH_SCOPE = 'video.publish';
 const ttReady = () => !!(settings.tiktok_app_id && settings.tiktok_secret);
 const ttRedirect = () => String(settings.tiktok_redirect_url || (String(settings.public_url || '').replace(/\/$/, '') + '/webhook/wany-tiktok-login'));
 
+// Koneksi gagal sebelum permintaan terkirim (DNS server sesaat, koneksi ditolak): aman diulang untuk semua metode.
+// Koneksi putus di tengah jalan hanya diulang untuk GET, supaya balasan / posting tidak terkirim dobel.
+const TT_UNSENT = /EAI_AGAIN|ENOTFOUND|ECONNREFUSED|ENETUNREACH|EHOSTUNREACH/i;
+const TT_BROKEN = /EPROTO|ECONNRESET|EPIPE|socket hang up/i;
+const TT_RETRY_WAIT = [500, 1500];
+// Gangguan sesaat (jaringan, server TikTok, batas laju): akan pulih sendiri, bukan masalah token / izin
+const ttTransient = (r) => {
+  const c = Number(r.code);
+  return c === -1 || c === 429 || c === 40100 || (c >= 500 && c < 600) || (c >= 50000 && c < 60000)
+    || /something went wrong|try again later|too many requests|internal error|service unavailable|gateway|timeout|Invalid character '<'/i.test(String(r.error || ''));
+};
+// Video yang dimaksud tidak bisa dibaca (dihapus / tidak lagi milik akun ini): khusus video itu, bukan akunnya
+const ttVideoGone = (r) => !ttTransient(r) && /video|item/i.test(String(r.error || ''))
+  && /invalid|not exist|not found|no longer|deleted|removed|unavailable|private/i.test(String(r.error || ''))
+  && !/token|permission|scope|authoriz/i.test(String(r.error || ''));
+
 async function ttCall(method, path, opts) {
+  const t0 = Date.now();
+  for (let i = 0; ; i++) {
+    const r = await ttCallOnce(method, path, opts);
+    const again = r.code === -1 && (TT_UNSENT.test(r.error) || (method === 'GET' && TT_BROKEN.test(r.error)));
+    // Lewat 8 detik tidak diulang lagi: eksekusi n8n punya batas waktu
+    if (!again || i >= TT_RETRY_WAIT.length || Date.now() - t0 > 8000) return r;
+    await new Promise((ok) => setTimeout(ok, TT_RETRY_WAIT[i]));
+  }
+}
+async function ttCallOnce(method, path, opts) {
   opts = opts || {};
   try {
     const res = await helpers.httpRequest({
@@ -24,7 +50,7 @@ async function ttCall(method, path, opts) {
     }
     return { ok: true, data: b.data || {} };
   } catch (err) {
-    return { ok: false, code: -1, error: err.message };
+    return { ok: false, code: -1, error: String((err && err.message) || err) };
   }
 }
 const ttAuthBody = (extra) => Object.assign({ client_id: settings.tiktok_app_id, client_secret: settings.tiktok_secret }, extra);
