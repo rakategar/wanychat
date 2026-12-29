@@ -47,7 +47,7 @@ function targetKind(platform, media) {
 const UPLOAD_MIMES = ['image/jpeg', 'video/mp4', 'video/quicktime'];
 const postMaxVideoBytes = () => Math.min(POST_RULES.ig_video.max_bytes, Math.max(10, Number(settings.post_max_video_mb) || 250) * MB);
 const ACTIVE_TARGET = ['queued', 'processing'];
-const TERMINAL_TARGET = ['published', 'failed', 'canceled'];
+const TERMINAL_TARGET = ['published', 'failed', 'canceled', 'deleted'];
 
 const countHashtags = (s) => (String(s).match(/(^|[^&\w])#[\p{L}\p{N}_]+/gu) || []).length;
 const countMentions = (s) => (String(s).match(/(^|[^\w])@[\w.]{1,30}/g) || []).length;
@@ -223,6 +223,9 @@ function fbPublishState(a, dbg) {
 // Status agregat satu posting dari target-targetnya
 function postStatus(targets) {
   if (!targets.length) return 'failed';
+  // deleted = sudah terbit lalu dihapus dari menu Post; status posting mengikuti akun yang masih ada
+  if (targets.every(t => t.status === 'deleted')) return 'deleted';
+  targets = targets.filter(t => t.status !== 'deleted');
   const s = targets.map(t => t.status);
   if (s.some(x => ACTIVE_TARGET.includes(x))) {
     const now = Date.now();

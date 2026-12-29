@@ -4,16 +4,44 @@ import { ChannelLogo, CHANNEL, FbConnect } from '../components/Connect'
 import { Avatar, Confirm, Empty, Field, scrollTop, Segmented, Loader, Spinner, Switch, timeAgo, useToast } from '../components/ui'
 import { TemplateInput, VARS } from '../components/TemplateInput'
 import { Icon } from '../components/Icon'
+import PostLive from './PostLive'
 import {
   captionStats, checkTarget, faststart, fmtMb, inspectMp4, isFbReel, planImage, postApi, publishAuthUrl, sniffFile, toJpeg, uploadPut,
   POST_LABEL, TARGET_LABEL, type CheckItem, type Destination, type Mp4Info, type Platform, type PostConfig, type PostTarget, type PostView, type TtOptions,
 } from '../posting'
 
 // Posting multi-platform: satu konten -> beberapa akun Instagram, TikTok & Page Facebook sekaligus.
-// #/posting = tulis posting + riwayat; #/posting?post=<id> = status per akun, lalu langsung diarahkan ke automasi postingan itu.
+// Menu "Post". #/posting = buat post; ?tab=terbit = postingan yang sudah terbit + komentar (PostLive); ?tab=riwayat = yang dibuat
+// lewat Wanychat, termasuk terjadwal; ?post=<id> = status per akun, lalu langsung diarahkan ke automasi postingan itu.
 export default function PostingPage({ me, params, reload }: { me: Me; params: URLSearchParams; reload: () => Promise<unknown> }) {
   const postId = params.get('post') || ''
-  return postId ? <PostStatusView key={postId} postId={postId} me={me} reload={reload} /> : <Composer />
+  return postId ? <PostStatusView key={postId} postId={postId} me={me} reload={reload} /> : <PostTabs me={me} params={params} />
+}
+
+type Tab = 'buat' | 'terbit' | 'riwayat'
+const TAB_INFO: Record<Tab, string> = {
+  buat: 'Satu konten ke beberapa akun Instagram, Facebook & TikTok sekaligus.',
+  terbit: 'Lihat, ubah, dan hapus postingan, lalu balas komentarnya.',
+  riwayat: 'Postingan terjadwal dan yang pernah dibuat lewat Wanychat.',
+}
+function PostTabs({ me, params }: { me: Me; params: URLSearchParams }) {
+  const want = params.get('tab')
+  const tab: Tab = want === 'terbit' || want === 'riwayat' ? want : 'buat'
+  // Formulir yang sudah dibuka tetap terpasang (disembunyikan), supaya isinya tidak hilang saat melihat tab lain
+  const [composer, setComposer] = useState(tab === 'buat')
+  useEffect(() => { if (tab === 'buat') setComposer(true) }, [tab])
+  return (
+    <>
+      <div className="page-head"><div><h1>Post</h1><p>{TAB_INFO[tab]}</p></div></div>
+      <div style={{ marginBottom: 20 }}>
+        <Segmented<Tab> value={tab} onChange={(t) => { window.location.hash = '/posting' + (t === 'buat' ? '' : '?tab=' + t); scrollTop() }}
+          options={[{ value: 'buat', label: 'Buat post' }, { value: 'terbit', label: 'Post terbit' }, { value: 'riwayat', label: 'Riwayat' }]} />
+      </div>
+      {composer && <div hidden={tab !== 'buat'}><Composer /></div>}
+      {tab === 'terbit' && <PostLive me={me} params={params} />}
+      {tab === 'riwayat' && <RecentPosts />}
+    </>
+  )
 }
 
 const key = (d: { type: Platform; id: string }) => d.type + ':' + d.id
@@ -185,15 +213,14 @@ function Composer() {
     }
   }
 
-  if (cfgErr) return <><Head /><div className="callout pink">{cfgErr} <button className="linklike" onClick={load}>Coba lagi</button></div></>
-  if (!cfg) return <><Head /><Loader /></>
+  if (cfgErr) return <div className="callout pink">{cfgErr} <button className="linklike" onClick={load}>Coba lagi</button></div>
+  if (!cfg) return <Loader />
 
   const groups = (['instagram', 'facebook', 'tiktok'] as const).map((t) => ({ t, list: dests.filter((d) => d.type === t) }))
   const stats = captionStats(caption)
   const capMax = chosen.length && chosen.every((d) => d.type === 'facebook') ? cfg.rules.fb_caption_max : cfg.rules.caption_max
   return (
     <>
-      <Head plan={cfg.plan} />
       {!cfg.ready && <div className="callout pink" style={{ marginBottom: 16 }}>Penyimpanan media belum disiapkan admin Wanychat, jadi posting belum bisa dikirim.</div>}
       {!dests.length && (
         <section className="card" style={{ marginBottom: 20 }}>
@@ -347,34 +374,23 @@ function Composer() {
           <button className="btn primary" disabled={!cfg.ready || problems.length > 0 || !!busy} onClick={submit}>
             {busy ? <Spinner /> : !chosen.length ? (when === 'later' ? 'Jadwalkan' : 'Posting') : `${when === 'later' ? 'Jadwalkan' : 'Posting'} ke ${chosen.length} akun`}
           </button>
+          {cfg.plan.posts > 0 && <p className="hint"><b>{cfg.plan.used}/{cfg.plan.posts}</b> post bulan ini, dihitung per akun tujuan.</p>}
           <p className="hint">Setelah terbit, kamu langsung diarahkan membuat automasi komentar & DM untuk postingan ini.</p>
         </div>
       </div>
-
-      <RecentPosts />
     </>
-  )
-}
-
-function Head({ plan }: { plan?: PostConfig['plan'] }) {
-  return (
-    <div className="page-head">
-      <div>
-        <h1>Posting</h1>
-        <p>Satu konten ke beberapa akun Instagram, Facebook & TikTok sekaligus.
-          {plan && plan.posts > 0 && <> <b>{plan.used}/{plan.posts}</b> posting bulan ini.</>}</p>
-      </div>
-    </div>
   )
 }
 
 function RecentPosts() {
   const [posts, setPosts] = useState<PostView[] | null>(null)
-  useEffect(() => { postApi<{ posts: PostView[] }>('post.list', { limit: 20 }).then((r) => setPosts(r.posts)).catch(() => setPosts([])) }, [])
-  if (!posts || !posts.length) return null
+  const [error, setError] = useState('')
+  useEffect(() => { postApi<{ posts: PostView[] }>('post.list', { limit: 50 }).then((r) => setPosts(r.posts)).catch((e) => { setPosts([]); setError(e.message) }) }, [])
+  if (!posts) return <Loader />
+  if (error) return <div className="callout pink" role="alert">{error}</div>
+  if (!posts.length) return <section className="card"><Empty art="/lp/ic/postingan.svg" title="Belum ada riwayat" action={<a className="btn primary" href="#/posting">Buat post</a>}>Post yang kamu buat atau jadwalkan lewat Wanychat tercatat di sini.</Empty></section>
   return (
     <>
-      <h2 className="section-title">Riwayat posting</h2>
       <div className="stack">
         {posts.map((p) => (
           <button key={p.post_id} className="card post-row" onClick={() => openPost(p.post_id)}>
@@ -386,7 +402,7 @@ function RecentPosts() {
               </span>
               <span className="ellipsis" style={{ display: 'block', marginTop: 4 }}>{p.caption || '(tanpa caption)'}</span>
               <span className="row small" style={{ gap: 6, marginTop: 4 }}>
-                {p.targets.map((t) => <span key={t.platform + t.account_id} className="row" style={{ gap: 3 }}><ChannelLogo type={t.platform} size={14} />{targetName(t)}{t.status === 'published' ? <Icon name="check" size={13} className="ok-ico" /> : t.status === 'failed' ? <Icon name="x" size={13} className="bad-ico" /> : null}</span>)}
+                {p.targets.map((t) => <span key={t.platform + t.account_id} className="row" style={{ gap: 3 }}><ChannelLogo type={t.platform} size={14} />{targetName(t)}{t.status === 'published' ? <Icon name="check" size={13} className="ok-ico" /> : t.status === 'failed' ? <Icon name="x" size={13} className="bad-ico" /> : t.status === 'deleted' ? <Icon name="trash" size={13} /> : null}</span>)}
               </span>
             </span>
           </button>
@@ -472,8 +488,9 @@ function PostStatusView({ postId, me, reload }: { postId: string; me: Me; reload
                 {t.status === 'processing' && <div className="small muted">{t.platform === 'tiktok' ? 'TikTok sedang mengunduh & memoderasi…' : CHANNEL[t.platform].label + ' sedang memproses media…'}</div>}
                 {t.status === 'queued' && post.status !== 'scheduled' && <div className="small muted">Menunggu giliran (maks ±1 menit).</div>}
                 {t.error && t.status !== 'canceled' && <div className="small err">{t.error}</div>}
-                {t.note && t.status === 'published' && <div className="small muted">{t.note}</div>}
+                {t.note && (t.status === 'published' || t.status === 'deleted') && <div className="small muted">{t.note}</div>}
               </div>
+              {t.status === 'published' && t.media_id && <a className="btn sm" href={'#/posting?tab=terbit&acc=' + encodeURIComponent(key({ type: t.platform, id: t.account_id })) + '&p=' + encodeURIComponent(t.media_id)}><Icon name="chat" size={14} /> Komentar</a>}
               {t.permalink && <a className="btn sm" href={t.permalink} target="_blank" rel="noreferrer">Lihat <Icon name="external" size={13} /></a>}
               {t.status === 'failed' && t.retryable && <button className="btn sm" onClick={() => retry(t)}>Coba lagi</button>}
             </div>
@@ -483,7 +500,7 @@ function PostStatusView({ postId, me, reload }: { postId: string; me: Me; reload
           {queued > 0 && <button className="btn sm danger" onClick={() => setCanceling(true)}>Batalkan {queued} akun yang belum diproses</button>}
           {retryable > 1 && <button className="btn sm" onClick={() => retry()}>Coba lagi semua yang gagal</button>}
           <span className="spacer" />
-          <a className="btn sm" href="#/posting">+ Posting baru</a>
+          <a className="btn sm" href="#/posting">+ Post baru</a>
         </div>
       </section>
 
@@ -492,7 +509,7 @@ function PostStatusView({ postId, me, reload }: { postId: string; me: Me; reload
           <div className="callout small"><b>Langkah berikutnya: automasi.</b> Setelah semua akun selesai, kamu langsung bisa membuat balasan komentar & DM otomatis khusus untuk postingan ini.</div>
         )}
         {finished && published.length > 0 && <PostAutomation post={post} me={me} reload={reload} />}
-        {finished && !published.length && <div className="callout pink small">Tidak ada akun yang berhasil terbit, jadi automasi belum bisa dibuat. Perbaiki penyebabnya lalu coba lagi.</div>}
+        {finished && !published.length && post.status !== 'deleted' && <div className="callout pink small">Tidak ada akun yang berhasil terbit, jadi automasi belum bisa dibuat. Perbaiki penyebabnya lalu coba lagi.</div>}
       </div>
 
       {canceling && <Confirm title="Batalkan posting?" body={<>{queued} akun yang belum diproses tidak akan diposting. Akun yang sudah terbit tidak terpengaruh.</>} confirmLabel="Batalkan" onConfirm={cancel} onCancel={() => setCanceling(false)} />}
@@ -504,8 +521,8 @@ function BackHead() {
   return (
     <div className="page-head">
       <div>
-        <a className="btn sm ghost" href="#/posting" style={{ marginLeft: -10, marginBottom: 6 }}><Icon name="back" size={15} /> Posting</a>
-        <h1>Status posting</h1>
+        <a className="btn sm ghost" href="#/posting" style={{ marginLeft: -10, marginBottom: 6 }}><Icon name="back" size={15} /> Post</a>
+        <h1>Status post</h1>
       </div>
     </div>
   )

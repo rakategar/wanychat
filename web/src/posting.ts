@@ -4,8 +4,8 @@ import { ApiError, BETA_HOLD_EVENT, connectUrl } from './api'
 // (foto -> JPEG, cek MP4, "faststart"), unggah langsung ke bucket R2, dan aturan format yang sama dengan n8n/code/lib_post.js.
 
 export type Platform = 'instagram' | 'tiktok' | 'facebook'
-export type TargetStatus = 'queued' | 'processing' | 'published' | 'failed' | 'canceled'
-export type PostStatus = 'scheduled' | 'processing' | 'published' | 'partial' | 'failed' | 'canceled'
+export type TargetStatus = 'queued' | 'processing' | 'published' | 'failed' | 'canceled' | 'deleted'
+export type PostStatus = 'scheduled' | 'processing' | 'published' | 'partial' | 'failed' | 'canceled' | 'deleted'
 
 export interface Destination {
   type: Platform
@@ -77,6 +77,43 @@ export interface PostView {
   targets: PostTarget[]
 }
 
+// Postingan yang sudah terbit di satu akun (live.list) dan komentarnya (comments.list), bentuknya sama untuk semua platform.
+// null = platform tidak memberikan angkanya
+export interface LivePost {
+  id: string
+  platform: Platform
+  account_id: string
+  caption: string
+  kind: 'image' | 'video' | 'carousel' | 'text'
+  thumb: string
+  permalink: string
+  created_at: string
+  likes: number | null
+  comments: number | null
+  views: number | null
+  comments_enabled: boolean | null
+  via: string // post_id Wanychat kalau dibuat lewat Wanychat
+  can_edit: boolean
+  can_delete: boolean
+}
+export interface LiveComment {
+  id: string
+  text: string
+  name: string
+  username: string
+  avatar: string
+  image: string
+  created_at: string
+  likes: number
+  hidden: boolean
+  own: boolean
+  can_hide: boolean
+  can_delete: boolean
+  reply_count: number
+  replies: LiveComment[]
+  more_replies?: boolean
+}
+
 export interface TtOptions {
   privacy: string
   disable_comment: boolean
@@ -94,6 +131,7 @@ export interface TtOptions {
 export const publishAuthUrl = (t: Platform) => connectUrl(t) + '?publish=1'
 
 export async function postApi<T = Record<string, unknown>>(action: string, payload?: unknown): Promise<T> {
+  if (import.meta.env.VITE_DEMO) return (await import('./demo')).demoPost(action, payload as Record<string, unknown>) as Promise<T>
   let res: Response
   try {
     res = await fetch('/post-api', {
@@ -400,12 +438,14 @@ export const TARGET_LABEL: Record<TargetStatus, { label: string; color: string }
   published: { label: 'Terbit', color: 'green' },
   failed: { label: 'Gagal', color: 'red' },
   canceled: { label: 'Dibatalkan', color: 'dark' },
+  deleted: { label: 'Dihapus', color: 'dark' },
 }
 export const POST_LABEL: Record<PostStatus, { label: string; color: string }> = {
   scheduled: { label: 'Terjadwal', color: 'purple' },
-  processing: { label: 'Sedang diposting', color: 'yellow' },
+  processing: { label: 'Sedang diproses', color: 'yellow' },
   published: { label: 'Terbit semua', color: 'green' },
   partial: { label: 'Sebagian terbit', color: 'orange' },
   failed: { label: 'Gagal', color: 'red' },
   canceled: { label: 'Dibatalkan', color: 'dark' },
+  deleted: { label: 'Dihapus', color: 'dark' },
 }
