@@ -171,7 +171,7 @@ img.avatar-dot { display: inline-block; }
 /* Rail 64px: ikon saja, label jadi tooltip hitam */
 .shell.rail .sidebar { padding-left: 12px; padding-right: 12px; }
 .shell.rail .nav-item { width: 40px; padding: 0; justify-content: center; }
-.shell.rail .nav-item > span:not(.tip):not(.avatar-dot), .shell.rail .sb-logo .wordmark, .shell.rail .ws-text, .shell.rail .ws-caret,
+.shell.rail .nav-item > span:not(.tip):not(.avatar-dot):not(.nav-count), .shell.rail .sb-logo .wordmark, .shell.rail .ws-text, .shell.rail .ws-caret,
 .shell.rail .sb-quota span, .shell.rail .plan-card { display: none; }
 .shell:not(.rail) .sb-quota { display: none; } /* kuota sudah ada di kartu paket */
 .shell.rail .sb-logo { padding: 0; justify-content: center; width: 40px; }
