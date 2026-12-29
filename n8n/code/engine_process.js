@@ -408,7 +408,8 @@ for (const entry of body.entry || []) {
         if (msg.mid && chatOn(gid) && !seen('e:' + msg.mid)) {
           const c = chatContent(msg);
           out.push({ json: { kind: 'echo', owner_id: gid, channel, account_id: accId, contact_id: to, conv_id: chatConvId(channel, accId, to), mid: String(msg.mid),
-            type: c.type, text: c.text, media: JSON.stringify(c.media), sent_ms: Number(m.timestamp) || Date.now() } });
+            type: c.type, text: c.text, media: JSON.stringify(c.media), sent_ms: Number(m.timestamp) || Date.now(),
+            tap: !!(msg.quick_reply && msg.quick_reply.payload) } });
         }
         continue;
       }
@@ -477,8 +478,9 @@ for (const entry of body.entry || []) {
       }
     }
 
-    // Admin sedang membalas manual: automasi diam sampai jeda habis (bukti bayar di atas tetap dicatat)
-    if ((paused[accId + ':' + uid] || 0) > Date.now()) {
+    // Admin sedang membalas manual: automasi diam sampai jeda habis (bukti bayar di atas tetap dicatat).
+    // Ketukan tombol automasi tetap dijawab: pelanggan meminta isinya, dan tanpa balasan tombolnya terlihat rusak.
+    if (!tapRule && (paused[accId + ':' + uid] || 0) > Date.now()) {
       log({ type: 'paused', status: 'skipped', uid, username, ref: mid, text: isPage ? 'Automasi dijeda karena admin Page sedang membalas manual' : 'Automasi dijeda karena admin sedang membalas manual' });
       continue;
     }

@@ -117,6 +117,10 @@ g = graph()
 out = await run('engine_process.js', engine({ messaging: [dm({ mid: 'm2', text: 'harga?' })], paused }), g.http)
 check('dijeda: pesan tetap dicatat, bot diam', !g.sent().length && kind(out, 'msg').length === 1 && out.some((x) => x.type === 'paused'), out)
 g = graph()
+g = graph()
+out = await run('engine_process.js', engine({ messaging: [tap('RULE:7')], paused, rules: tapRules }), g.http)
+check('dijeda: ketukan tombol automasi tetap dijawab', g.sent().length === 1 && out.some((x) => x.type === 'dm_out' && x.status === 'ok') && !out.some((x) => x.type === 'paused'), out)
+g = graph()
 const order = { id: 1, order_id: 'W1', owner_id: GID, channel: 'instagram', account_id: IG, contact_id: UID, items: '[]', total: 1000, status: 'menunggu_bayar', created_at: ago(5), expires_at: new Date(Date.now() + 9e6).toISOString() }
 out = await run('engine_process.js', engine({ messaging: [dm({ mid: 'm3', attachments: [{ type: 'image', payload: { url: U } }] })], paused, open: [order], settings: S3 }), g.http)
 check('dijeda: bukti bayar tetap diterima', kind(out, 'proof').length === 1 && kind(out, 'msg').length === 1, out)
@@ -144,6 +148,12 @@ out = await run('chat_echo.js', { 'Baca Settings': S(), 'Echo Baru': [e], 'Baca 
 check('balasan dari aplikasi: dicatat, jeda 60 menit, log', kind(out, 'msg')[0]?.source === 'app' && kind(out, 'conv_echo').length === 1 && Date.parse(kind(out, 'pause')[0]?.paused_until) > Date.now() + 3500000 && kind(out, 'log')[0]?.type === 'admin_reply', out)
 out = await run('chat_echo.js', { 'Baca Settings': S(), 'Echo Baru': [e], 'Baca Percakapan Echo': [conv(new Date(e.sent_ms - 1500).toISOString())] })
 check('balasan otomatis bawaan Instagram (< 5 detik): dicatat tanpa menjeda', kind(out, 'msg').length === 1 && !kind(out, 'pause').length, out)
+out = await run('engine_process.js', engine({ messaging: [echo({ quick_reply: { payload: 'RULE:7' } })] }), graph().http)
+const tapped = kind(out, 'echo')[0]
+check('echo ketukan tombol dari akun sendiri ditandai', tapped?.tap === true, out)
+out = await run('chat_echo_new.js', { 'Tunggu Echo': [tapped] }, undefined, [])
+out = await run('chat_echo.js', { 'Baca Settings': S(), 'Echo Baru': out, 'Baca Percakapan Echo': [conv(ago(3))] })
+check('ketukan tombol dari akun sendiri: dicatat tanpa menjeda', kind(out, 'msg').length === 1 && !kind(out, 'pause').length && !kind(out, 'log').length, out)
 
 console.log('AI, follow-up, kabar pesanan, lampiran')
 const ai = { platform: 'instagram', account_id: IG, ig_user_id: UID, username: 'nadia.r', mid: 'm1', rule_id: '1', rule_name: 'AI', owner_id: GID }

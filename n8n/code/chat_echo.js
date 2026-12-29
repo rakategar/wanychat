@@ -17,6 +17,8 @@ for (const it of $('Echo Baru').all()) {
   book.add({ gid: e.owner_id, channel: e.channel, acc: e.account_id, contact: e.contact_id, dir: 'out', source: 'app', mid: e.mid, type: e.type, text: e.text, media, at: e.sent_ms });
   // conv_echo: hanya memperbarui percakapan bila belum ada pesan yang lebih baru (echo diproses terlambat)
   for (const x of book.items()) out.push(x.json.kind === 'conv_out' ? { json: Object.assign(x.json, { kind: 'conv_echo' }) } : x);
+  // Akun ini menekan tombol di chat orang lain (mis. saat mencoba automasi toko lain): bukan admin yang membalas pelanggan
+  if (e.tap) continue;
   const conv = convs[e.conv_id + '|' + e.owner_id];
   const lastIn = conv && conv.last_in_at ? new Date(conv.last_in_at).getTime() : 0;
   if (lastIn && e.sent_ms >= lastIn && e.sent_ms - lastIn < AUTO_MS) continue;
