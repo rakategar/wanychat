@@ -426,7 +426,7 @@ def engine():
         dt_get("Baca Halaman FB", [660, 940], "fb_pages", alwaysOutputData=True, executeOnce=True),
         # Riwayat chat pengirim DM pertama di webhook (konteks AI DM); webhook komentar -> 'none' (tidak ada baris)
         dt_get("Baca Riwayat DM", [880, 1100], "events", filters=[("ig_user_id", "eq",
-               "={{ String(((($('Webhook IG Event').first().json.body || {}).entry || [])[0] || {}).messaging?.[0]?.sender?.id || 'none') }}")],
+               "={{ String(((($('Webhook IG Event').first().json.body || {}).entry || [])[0] || {}).messaging?.[0]?.sender?.id || (((($('Webhook IG Event').first().json.body || {}).entry || [])[0] || {}).standby?.[0]?.sender?.id) || 'none') }}")],
                order=("createdAt", "DESC"), limit=40, alwaysOutputData=True, executeOnce=True),
         dt_get("Baca Produk", [880, 1260], "products", alwaysOutputData=True, executeOnce=True),
         dt_get("Baca Metode Bayar", [880, 1420], "pay_methods", alwaysOutputData=True, executeOnce=True),

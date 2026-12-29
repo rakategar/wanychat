@@ -36,8 +36,8 @@ const S3 = { s3_endpoint: 'https://r2.test', s3_bucket: 'b', s3_access_key: 'K'.
 const igAcc = { id: 1, ig_user_id: IG, username: 'warung', access_token: 'tok', owner_id: GID, ai_enabled: true, connected_at: ago(9999) }
 const dmRule = (extra = {}) => ({ id: 1, account_id: IG, name: 'Harga', active: true, channel: 'dm', keywords: 'harga', match_mode: 'contains', dm_message: 'Halo {nama}', post_ids: '*', ...extra })
 const pro = [{ id: 1, account_id: GID, plan: 'pro', period_end: new Date(Date.now() + 9e9).toISOString() }]
-function engine({ messaging, changes, settings = {}, rules = [dmRule()], paused = [], open = [], history = [], object = 'instagram' }) {
-  const body = { object, entry: [{ id: object === 'page' ? PAGE : IG, messaging, changes }] }
+function engine({ messaging, standby, changes, settings = {}, rules = [dmRule()], paused = [], open = [], history = [], object = 'instagram' }) {
+  const body = { object, entry: [{ id: object === 'page' ? PAGE : IG, messaging, standby, changes }] }
   const raw = JSON.stringify(body)
   return { 'Webhook IG Event': { body }, 'Ambil Body Mentah': { raw, signature: 'sha256=' + crypto.createHmac('sha256', SECRET).update(raw).digest('hex') }, 'Cek Tanda Tangan': { key: 'k' },
     'Baca Settings': S(settings), 'Baca Akun': [igAcc], 'Baca Akun TikTok': [], 'Baca Halaman FB': [{ id: 1, page_id: PAGE, name: 'Toko', access_token: 'ptok', owner_id: GID, connected_at: ago(999) }],
@@ -94,6 +94,22 @@ out = await run('engine_process.js', engine({ messaging: [dm({ mid: 'x', reply_t
 check('story tidak disalin ke bucket', !kind(out, 'media').length, out)
 out = await run('engine_process.js', engine({ messaging: [dm({ mid: 'x', is_deleted: true })] }), graph().http)
 check('pesan ditarik', kind(out, 'unsend')[0]?.mid === 'x' && !kind(out, 'msg').length, out)
+
+console.log('Engine: ketukan tombol lewat standby (app lain memegang percakapan)')
+const tapRules = [dmRule({ id: 7, channel: 'comment', dm_content: 'Ini videonya' }), dmRule()]
+const tap = (payload, mid = 't1') => dm({ mid, text: 'Send it', quick_reply: { payload } })
+g = graph()
+out = await run('engine_process.js', engine({ standby: [tap('RULE:7')], rules: tapRules }), g.http)
+check('tombol Wanychat dibalas, dicatat, dan membuka jendela 24 jam', g.sent().length === 1 && g.sent()[0].body.message.text.startsWith('Ini videonya')
+  && out.some((x) => x.type === 'button_tap' && x.rule_id === '7') && out.some((x) => x.type === 'dm_out' && x.status === 'ok') && kind(out, 'contact').length === 1, out)
+g = graph()
+out = await run('engine_process.js', engine({ messaging: [tap('RULE:7')], standby: [tap('RULE:7')], rules: tapRules }), g.http)
+check('event yang sama di dua jalur: dibalas sekali', g.sent().length === 1, out)
+g = graph()
+out = await run('engine_process.js', engine({ standby: [tap('LAIN:1'), tap('RULE:99', 't2'), dm({ mid: 't3', text: 'harga?' }), { sender: { id: IG }, recipient: { id: UID }, message: { mid: 't4', text: 'x', is_echo: true, quick_reply: { payload: 'RULE:7' } } }], rules: tapRules }), g.http)
+check('standby lain (tombol app lain, rule tak dikenal, teks, echo) diabaikan', !g.sent().length && !out.some((x) => x.kind === 'log'), out)
+out = await run('engine_process.js', engine({ standby: [tap('RULE:7')], rules: tapRules }), graph({ fail: { message: 'ditolak' } }).http)
+check('ditolak Meta: log menyebut aplikasi lain', /^ditolak \(.*aplikasi lain/.test(out.find((x) => x.type === 'dm_out')?.error || ''), out)
 
 console.log('Engine: admin membalas')
 const paused = [{ account_id: IG, ig_user_id: UID, paused_until: new Date(Date.now() + 6e5).toISOString() }]
