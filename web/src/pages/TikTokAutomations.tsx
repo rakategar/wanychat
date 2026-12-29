@@ -306,7 +306,7 @@ export function TtActivity() {
                 </div>
                 <div style={{ minWidth: 0 }}>
                   <div className="small">
-                    {e.username ? <b>@{e.username}</b> : <span className="muted">{e.type === 'tt_error' ? 'Wanychat' : '-'}</span>}
+                    {e.username ? <b>@{e.username}</b> : <span className="muted">{e.type === 'tt_error' || e.type === 'tt_video_gone' ? 'Wanychat' : '-'}</span>}
                     {e.rule_name && <span className="muted"> · {e.rule_name}</span>}
                   </div>
                   {e.text && <div className="text">{e.text}</div>}
