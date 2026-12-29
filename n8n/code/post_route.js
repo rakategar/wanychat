@@ -19,6 +19,7 @@ const base = String(settings.public_url || '').replace(/\/$/, '');
 //#include lib_mp4.js
 //#include lib_post.js
 //#include lib_beta.js
+//#include lib_live.js
 
 const session = $('Cari Sesi').first().json;
 const sessionValid = !!(session && session.token && session.user_id && (!session.expires_at || new Date(session.expires_at) > new Date()));
@@ -335,6 +336,13 @@ switch (action) {
     const upd = q.map(t => targetUpdate(t, { status: 'queued', error: '', error_stage: '', retryable: false, tries: 0, container_id: '', children: '', publish_id: '',
       media_id: '', permalink: '', note: '', next_at: at, started_at: null, done_at: null }));
     return reply('targets_update', { ok: true, retried: upd.length }, { updates: upd, media_rows: media.map(m => Object.assign({}, m, { expires_at: keep })) });
+  }
+
+  case 'live.list': case 'live.edit': case 'live.comments': case 'live.delete':
+  case 'comments.list': case 'comments.replies': case 'comments.reply': case 'comments.hide': case 'comments.delete': {
+    const { target, status, ...res } = await liveAction(action, p);
+    if (!res.ok) return withTt(target ? reply('targets_update', res, { status: 409, updates: [target] }) : fail(res.error, status || 422, { need_auth: res.need_auth, gone: res.gone }));
+    return withTt(target ? reply('targets_update', res, { updates: [target] }) : ok(res));
   }
 
   default:

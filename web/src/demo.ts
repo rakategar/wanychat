@@ -1,6 +1,7 @@
 // Mode demo khusus pengembangan (VITE_DEMO=1): data palsu agar tampilan dasbor bisa dicek tanpa login.
 // Tidak ikut ke build produksi: api.ts hanya mengimpor file ini di cabang import.meta.env.VITE_DEMO.
 import { DEFAULT_PLANS } from './plans'
+import type { LiveComment, LivePost, PostConfig, PostView } from './posting'
 import type { BetaInfo, BetaStatus, Billing, EventRow, InboxConv, InboxMsg, InboxOrder, Me, Rule } from './api'
 
 const now = Date.now()
@@ -158,5 +159,62 @@ export async function demoInbox(action: string, p: Record<string, unknown> = {})
     case 'inbox.mark': Object.assign(c!, p.unread ? { unread: true, done: false } : { done: !!p.done, unread: false }); return { ok: true }
     case 'inbox.pause': c!.paused_until = Number(p.minutes) ? new Date(Date.now() + Number(p.minutes) * 60000).toISOString() : ''; return { ok: true, paused_until: c!.paused_until }
     default: return { ok: true }
+  }
+}
+
+// ----- Menu Post demo: postingan & komentar palsu di memori (dimuat ulang = kembali semula) -----
+const lp = (platform: LivePost['platform'], account_id: string, id: string, caption: string, thumb: string, min: number, x: Partial<LivePost> = {}): LivePost => ({
+  id, platform, account_id, caption, kind: 'image', thumb, permalink: 'https://example.com/' + id, created_at: ago(min), likes: 24, comments: 3, views: null, comments_enabled: platform === 'instagram' ? true : null, via: '',
+  can_edit: false, can_delete: platform === 'facebook', ...x })
+const liveRows: LivePost[] = [
+  lp('instagram', '1784', '18001', 'Nasi goreng level 5 sudah balik lagi! Komen HARGA buat daftar menu lengkapnya ya 🔥', '/lp/kuliner.webp', 130, { likes: 412, comments: 38, via: 'pst_demo1' }),
+  lp('instagram', '1784', '18002', 'Behind the scene dapur Warung Senja tiap subuh.', '/lp/av/3.webp', 1500, { kind: 'video', likes: 188, comments: 12 }),
+  lp('instagram', '1784', '18003', 'Paket hampers sudah dibuka. Geser untuk lihat isinya.', '/lp/av/5.webp', 4300, { kind: 'carousel', likes: 96, comments: 0, comments_enabled: false }),
+  lp('facebook', '1029', '1029_501', 'Nasi goreng level 5 sudah balik lagi!\nPesan lewat Messenger, diantar sampai rumah.', '/lp/kuliner.webp', 130, { likes: 57, comments: 6, via: 'pst_demo1', can_edit: true }),
+  lp('facebook', '1029', '1029_502', 'Besok kami libur ya kak, buka lagi hari Senin.', '', 2900, { kind: 'text', likes: 12, comments: 2 }),
+  lp('tiktok', 'tt-demo', '7001', 'Nasi goreng level 5, sanggup? 🔥', '/lp/kuliner.webp', 130, { kind: 'video', likes: 2300, comments: 84, views: 54000, via: 'pst_demo1' }),
+  lp('tiktok', 'tt-demo', '7002', 'Es kopi susu aren', '/lp/av/5.webp', 1440, { kind: 'video', likes: 410, comments: 9, views: 9100 }),
+]
+let cseq = 0
+const lc = (name: string, text: string, min: number, x: Partial<LiveComment> = {}): LiveComment => ({ id: 'c' + ++cseq, text, name, username: name.toLowerCase().replace(/\W+/g, '.'), avatar: '', image: '', created_at: ago(min), likes: 0,
+  hidden: false, own: false, can_hide: true, can_delete: true, reply_count: x.replies?.length || 0, replies: [], ...x })
+const liveC: Record<string, LiveComment[]> = {}
+const commentsOf = (id: string, tt: boolean) => (liveC[id] ||= [
+  lc('Nadia Rahma', 'harga kak? bisa antar ke Cibiru?', 8, { can_delete: !tt, likes: 2 }),
+  lc('Dimas Kurnia', 'Level 5 beneran pedas gak nih 😂', 42, { can_delete: !tt, likes: 5, reply_count: 2, replies: [lc('Warung Senja', 'Beneran kak, siapin es teh ya 😄', 40, { own: true, can_hide: false }), lc('Dimas Kurnia', 'gas besok ke sana', 31, { can_delete: !tt })] }),
+  lc('promo.murah99', 'follower murah cek bio kami', 77, { can_delete: !tt, hidden: true }),
+])
+const demoPosts: PostView[] = [{ post_id: 'pst_demo1', caption: 'Nasi goreng level 5 sudah balik lagi!', kind: 'image', media: [{ media_id: 'm1', kind: 'image', mime: 'image/jpeg', url: '/lp/kuliner.webp', width: 1080, height: 1350, duration: 0 }],
+  scheduled_at: ago(131), created_at: ago(131), status: 'published', targets: (['instagram', 'facebook', 'tiktok'] as const).map((platform, i) => ({ id: i + 1, platform, account_id: ['1784', '1029', 'tt-demo'][i], username: platform === 'facebook' ? 'Warung Senja Official' : 'warungsenja',
+    status: 'published', media_id: ['18001', '1029_501', '7001'][i], permalink: 'https://example.com/', error: '', retryable: false, scheduled_at: ago(131), done_at: ago(130), note: '' })) }]
+const MB = 1024 * 1024
+const demoConfig: PostConfig = {
+  ready: true, plan: { name: 'Gratis', posts: 10, used: 3 }, max_video_bytes: 250 * MB,
+  accounts: (['instagram', 'facebook', 'tiktok'] as const).map((type, i) => ({ type, id: ['1784', '1029', 'tt-demo'][i], username: type === 'facebook' ? 'Warung Senja Official' : 'warungsenja', avatar: '/lp/av/5.webp', active: true, can_publish: true, reason: '',
+    quota: type === 'facebook' ? null : { used: 1, total: type === 'tiktok' ? 15 : 50 } })),
+  rules: { caption_max: 2200, tt_photo_caption_max: 4000, tt_title_max: 90, ig_hashtags_max: 30, ig_mentions_max: 20, tt_mentions_max: 30, carousel_min: 2, ig_carousel_max: 10, tt_photo_max: 35,
+    ig_image: { mimes: ['image/jpeg'], max_bytes: 8 * MB, min_ratio: 0.8, max_ratio: 1.91, min_width: 320 }, tt_image: { mimes: ['image/jpeg'], max_bytes: 20 * MB, max_long: 1920, max_short: 1080, min_side: 360 },
+    ig_video: { min_sec: 3, max_sec: 900, max_bytes: 300 * MB, fps: [23, 60], max_width: 1920, codecs: ['avc1', 'hvc1'], audio: ['mp4a', ''], max_mbps: 25 }, ig_carousel_video: { min_sec: 3, max_sec: 60 },
+    tt_video: { min_sec: 3, max_sec: 600, max_bytes: 1024 * MB, fps: [23, 60], min_side: 360, max_side: 4096, codecs: ['avc1', 'hvc1'] }, tt_daily: 15, fb_caption_max: 63206, fb_album_max: 10,
+    fb_image: { mimes: ['image/jpeg'], max_bytes: 10 * MB }, fb_video: { min_sec: 3, max_sec: 1200, max_bytes: 1024 * MB }, fb_reel: { min_sec: 3, max_sec: 90, min_width: 540, ratio: 9 / 16, fps: [24, 60] } },
+}
+export async function demoPost(action: string, p: Record<string, unknown> = {}): Promise<Record<string, unknown>> {
+  await new Promise((r) => setTimeout(r, 250))
+  const row = liveRows.find((x) => x.id === p.post_id)
+  const list = row ? commentsOf(row.id, row.platform === 'tiktok') : []
+  const own = (id: unknown) => list.find((c) => c.id === id) || list.flatMap((c) => c.replies).find((c) => c.id === id)
+  switch (action) {
+    case 'post.config': return { ok: true, ...demoConfig }
+    case 'post.list': return { ok: true, posts: demoPosts, plan: demoConfig.plan }
+    case 'post.get': return { ok: true, post: demoPosts[0] }
+    case 'live.list': return { ok: true, cursor: '', posts: liveRows.filter((x) => x.platform === p.type && x.account_id === p.id).map((x) => ({ ...x })) }
+    case 'live.edit': row!.caption = String(p.caption); return { ok: true, caption: row!.caption }
+    case 'live.comments': row!.comments_enabled = !!p.enabled; return { ok: true, comments_enabled: !!p.enabled }
+    case 'live.delete': liveRows.splice(liveRows.indexOf(row!), 1); return { ok: true }
+    case 'comments.list': return { ok: true, cursor: '', comments: row?.comments ? structuredClone(list) : [] }
+    case 'comments.reply': return { ok: true, id: 'c' + ++cseq }
+    case 'comments.hide': { const c = own(p.comment_id); if (c) c.hidden = !!p.hide; return { ok: true } }
+    case 'comments.delete': liveC[row!.id] = list.filter((c) => c.id !== p.comment_id).map((c) => ({ ...c, replies: c.replies.filter((x) => x.id !== p.comment_id) })); return { ok: true }
+    default: throw new Error('Mode demo: aksi ini tidak tersedia.')
   }
 }

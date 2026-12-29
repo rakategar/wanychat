@@ -30,7 +30,7 @@ import { BetaGate, BetaLanding, BetaWelcome } from './pages/Beta'
 const AdminApp = lazy(() => import('./admin/AdminApp'))
 
 // 'tiktok' = alamat lama (redirect OAuth TikTok): membuka dasbor kanal TikTok
-export type Page = 'dashboard' | 'automations' | 'comments' | 'activity' | 'analytics' | 'billing' | 'settings' | 'tiktok' | 'posting' | 'messenger' | 'catalog' | 'payments' | 'whatsapp' | 'orders' | 'inbox' | 'profile'
+export type Page = 'dashboard' | 'automations' | 'activity' | 'analytics' | 'billing' | 'settings' | 'tiktok' | 'posting' | 'messenger' | 'catalog' | 'payments' | 'whatsapp' | 'orders' | 'inbox' | 'profile'
 type Channel = SocialAccount['type'] | 'none'
 type NavItem = { id: Page; label: string; icon: IconName }
 
@@ -39,22 +39,21 @@ const CHANNEL_NAV: Record<Channel, NavItem[]> = {
   instagram: [
     { id: 'dashboard', label: 'Beranda', icon: 'home' },
     { id: 'automations', label: 'Automasi', icon: 'flow' },
-    { id: 'posting', label: 'Posting', icon: 'send' },
+    { id: 'posting', label: 'Post', icon: 'send' },
     { id: 'activity', label: 'Aktivitas', icon: 'list' },
     { id: 'analytics', label: 'Analitik', icon: 'chart' },
   ],
   tiktok: [
     { id: 'dashboard', label: 'Beranda', icon: 'home' },
     { id: 'automations', label: 'Automasi', icon: 'flow' },
-    { id: 'comments', label: 'Komentar', icon: 'chat' },
-    { id: 'posting', label: 'Posting', icon: 'send' },
+    { id: 'posting', label: 'Post', icon: 'send' },
     { id: 'activity', label: 'Aktivitas', icon: 'list' },
   ],
   facebook: [
     { id: 'dashboard', label: 'Beranda', icon: 'home' },
     { id: 'automations', label: 'Automasi', icon: 'flow' },
     { id: 'messenger', label: 'Messenger', icon: 'chat' },
-    { id: 'posting', label: 'Posting', icon: 'send' },
+    { id: 'posting', label: 'Post', icon: 'send' },
     { id: 'activity', label: 'Aktivitas', icon: 'list' },
     { id: 'analytics', label: 'Analitik', icon: 'chart' },
   ],
@@ -64,7 +63,7 @@ const CHANNEL_NAV: Record<Channel, NavItem[]> = {
     { id: 'activity', label: 'Aktivitas', icon: 'list' },
     { id: 'profile', label: 'Profil', icon: 'user' },
   ],
-  none: [{ id: 'dashboard', label: 'Beranda', icon: 'home' }, { id: 'posting', label: 'Posting', icon: 'send' }],
+  none: [{ id: 'dashboard', label: 'Beranda', icon: 'home' }, { id: 'posting', label: 'Post', icon: 'send' }],
 }
 // Inbox: satu daftar DM dari semua akun yang terhubung, jadi menunya sama di kanal mana pun
 const INBOX_NAV: NavItem = { id: 'inbox', label: 'Inbox', icon: 'inbox' }
@@ -74,7 +73,7 @@ const ACCOUNT_NAV: NavItem[] = [
   { id: 'billing', label: 'Langganan', icon: 'card' },
   { id: 'settings', label: 'Pengaturan', icon: 'gear' },
 ]
-const PAGES: Page[] = ['dashboard', 'automations', 'comments', 'activity', 'analytics', 'billing', 'settings', 'tiktok', 'posting', 'messenger', 'catalog', 'payments', 'whatsapp', 'orders', 'inbox', 'profile']
+const PAGES: Page[] = ['dashboard', 'automations', 'activity', 'analytics', 'billing', 'settings', 'tiktok', 'posting', 'messenger', 'catalog', 'payments', 'whatsapp', 'orders', 'inbox', 'profile']
 const AUTH_MODES: AuthMode[] = ['login', 'register', 'verify', 'forgot', 'reset']
 
 // Hash route: "" / "#/" = landing (tanpa panggilan API), "#/login" dst = halaman akun, "#/onboarding" = user baru,
@@ -86,6 +85,11 @@ const readHash = () => {
     channelPref.set(path)
     path = 'dashboard'
     window.history.replaceState(null, '', '#/dashboard' + (query ? '?' + query : ''))
+  }
+  // #/comments: alamat lama menu Komentar TikTok, sekarang bagian dari menu Post
+  if (path === 'comments') {
+    path = 'posting'; query = 'tab=terbit'
+    window.history.replaceState(null, '', '#/posting?tab=terbit')
   }
   if (path === 'toko') {
     path = 'orders'
@@ -155,8 +159,8 @@ function UserApp() {
       toast(n > 1 ? `${n} Page Facebook terhubung.` : 'Page Facebook terhubung.')
     }
     if (params.get('connected') === '1') toast(path === 'posting' ? 'Izin posting TikTok tersimpan.' : 'TikTok terhubung.')
-    // ?post= di #/posting (halaman status) dan ?c= di #/inbox (percakapan) adalah alamat, bukan pesan sekali jalan
-    if (isPanel(path) && params.size && !params.has('paid') && !params.has('plan') && !params.has('post') && !params.has('c')) window.history.replaceState(null, '', '#/' + path)
+    // ?post= & ?tab= di #/posting (halaman status, tab) dan ?c= di #/inbox (percakapan) adalah alamat, bukan pesan sekali jalan
+    if (isPanel(path) && params.size && !params.has('paid') && !params.has('plan') && !params.has('post') && !params.has('tab') && !params.has('c')) window.history.replaceState(null, '', '#/' + path)
   }, [toast])
 
   const checkAuth = useCallback(() => {
@@ -312,7 +316,7 @@ function UserApp() {
             atau akun lain dilepas. <a href="#/billing">Lihat paket</a>
           </div>
         )}
-        {channel === 'tiktok' && me.tiktok && ['dashboard', 'automations', 'comments', 'activity'].includes(page) && (
+        {channel === 'tiktok' && me.tiktok && ['dashboard', 'automations', 'activity'].includes(page) && (
           <TikTokPage key={me.tiktok.open_id} view={page as 'dashboard'} tiktok={me.tiktok} accounts={accounts} billing={billing} go={go} />
         )}
         {channel === 'facebook' && me.facebook && ['dashboard', 'automations', 'activity', 'analytics', 'messenger'].includes(page) && (

@@ -24,21 +24,6 @@ export interface TtVideo {
   shares?: number
 }
 
-export interface TtComment {
-  comment_id: string
-  video_id: string
-  text: string
-  username?: string
-  display_name?: string
-  profile_image?: string
-  create_time?: number | string
-  likes?: number
-  replies?: number
-  owner?: boolean
-  status?: string // PUBLIC | HIDDEN
-  parent_comment_id?: string
-}
-
 // Izin yang diminta saat menghubungkan akun TikTok, beserta alasannya (ditampilkan ke pengguna)
 export const TT_SCOPES: { scope: string; label: string; why: string }[] = [
   { scope: 'user.info.basic, user.info.profile', label: 'Profil', why: 'Menampilkan nama, foto, dan username akun yang terhubung.' },
@@ -52,10 +37,4 @@ export const compact = (n?: number) => {
   const v = Number(n) || 0
   return v >= 1_000_000 ? (v / 1_000_000).toLocaleString('id-ID', { maximumFractionDigits: 1 }) + 'jt'
     : v >= 1000 ? (v / 1000).toLocaleString('id-ID', { maximumFractionDigits: 1 }) + 'rb' : String(v)
-}
-// create_time TikTok = detik Unix
-export const ttDate = (t?: number | string) => {
-  if (!t) return ''
-  const n = Number(t)
-  return new Date(Number.isFinite(n) && n < 1e12 ? n * 1000 : String(t)).toISOString()
 }
