@@ -1,49 +1,22 @@
-import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { ApiError, inboxApi, type InboxAccount, type InboxConv, type InboxMedia, type InboxMsg, type InboxOrder, type InboxSync, type InboxThread, type OrderStatus } from '../api'
-import { Avatar, Empty, Loader, Segmented, Spinner, Switch, useToast } from '../components/ui'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { ApiError, inboxApi, type InboxAccount, type InboxConv, type InboxJob, type InboxKit, type InboxMsg, type InboxOrder, type InboxSync, type InboxThread } from '../api'
+import { Avatar, Empty, Loader, Segmented, Spinner, useToast } from '../components/ui'
 import { ChannelLogo } from '../components/Connect'
 import { Icon } from '../components/Icon'
-import { fmt } from '../plans'
+import { L } from '../i18n'
+import { uploadFile, type OutFile } from '../inboxMedia'
+import { APP, convHash, ms, newRef, preview, shortWhen, untilText, WINDOW_MS, who, type Msg } from './inboxShared'
+import { Chat } from './InboxChat'
+import { LabelTag } from './InboxKit'
 import './inbox.css'
 
 // Inbox: semua DM dari akun yang terhubung dalam satu daftar. Browser menanyakan perubahan tiap beberapa detik (inbox.sync dengan
 // kursor waktu), jadi yang diunduh hanya percakapan yang berubah dan pesan baru di percakapan yang sedang dibuka.
-const WINDOW_MS = 24 * 3600000 // aturan Meta: balasan hanya boleh dikirim dalam 24 jam sejak pesan terakhir pelanggan
-const TEXT_MAX = 1000 // byte UTF-8 per pesan (batas Instagram)
 const POLL = 5000, POLL_IDLE = 20000, IDLE_AFTER = 5 * 60000
-const APP: Record<InboxAccount['channel'], string> = { instagram: 'Instagram', facebook: 'Messenger' }
 
 type Filter = 'all' | 'unread' | 'done'
-type Msg = InboxMsg & { local?: boolean; retry?: 'same' | 'new' }
-
-const ms = (iso: string) => (iso ? new Date(iso).getTime() : 0)
-const clock = (iso: string) => new Date(iso).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })
-const dayKey = (iso: string) => new Date(iso).toDateString()
-const dayLabel = (iso: string) => {
-  const k = dayKey(iso)
-  if (k === new Date().toDateString()) return 'Hari ini'
-  if (k === new Date(Date.now() - 86400000).toDateString()) return 'Kemarin'
-  return new Date(iso).toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long' })
-}
-const shortWhen = (iso: string) => {
-  if (!iso) return ''
-  const k = dayKey(iso)
-  if (k === new Date().toDateString()) return clock(iso)
-  if (k === new Date(Date.now() - 86400000).toDateString()) return 'Kemarin'
-  return new Date(iso).toLocaleDateString('id-ID', { day: 'numeric', month: 'short' })
-}
-const untilText = (iso: string) => (dayKey(iso) === new Date().toDateString() ? 'pukul ' + clock(iso) : dayLabelSoon(iso) + ' pukul ' + clock(iso))
-const dayLabelSoon = (iso: string) => (dayKey(iso) === new Date(Date.now() + 86400000).toDateString() ? 'besok' : new Date(iso).toLocaleDateString('id-ID', { day: 'numeric', month: 'short' }))
-const who = (c: InboxConv) => c.name || (c.username ? '@' + c.username : 'Pelanggan ' + APP[c.channel])
-const TYPE_LABEL: Record<string, string> = {
-  image: 'Foto', audio: 'Pesan suara', video: 'Video', file: 'File', share: 'Postingan dibagikan', story_mention: 'Menyebut kamu di story', story_reply: 'Membalas story kamu',
-  template: 'Pesan bertombol', button: 'Tombol ditekan', unsupported: 'Pesan yang tidak bisa ditampilkan di sini', unsent: 'Pesan ditarik',
-}
-const SOURCE: Record<InboxMsg['source'], string> = { customer: '', bot: 'Bot', ai: 'AI', admin: 'Kamu', app: 'Kamu, dari aplikasi' }
-const preview = (c: InboxConv) => (c.last_dir === 'out' ? (c.last_source === 'bot' ? 'Bot: ' : c.last_source === 'ai' ? 'AI: ' : 'Kamu: ') : '') + (c.last_text || TYPE_LABEL[c.last_type] || '')
-const newRef = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 12))
-const byteLen = (s: string) => new TextEncoder().encode(s).length
-const convHash = (id: string) => '/inbox' + (id ? '?c=' + encodeURIComponent(id) : '')
+type Only = '' | 'star' | 'remind'
+type Sort = 'new' | 'old' | 'urgent'
 
 // Gabungkan pesan dari server ke daftar yang tampil: kiriman dari browser ini dicocokkan lewat ref, sisanya lewat id
 function mergeMsgs(cur: Msg[], add: InboxMsg[]): Msg[] {
@@ -61,6 +34,11 @@ export default function InboxPage({ conv: openId, onUnread }: { conv: string; on
   const [filter, setFilter] = useState<Filter>('all')
   const [acc, setAcc] = useState('')
   const [q, setQ] = useState('')
+  const [only, setOnly] = useState<Only>('')
+  const [label, setLabel] = useState('')
+  const [sort, setSort] = useState<Sort>('new')
+  const [kit, setKit] = useState<InboxKit[]>([])
+  const [jobs, setJobs] = useState<InboxJob[]>([]) // balasan terjadwal di percakapan yang terbuka
   const [now, setNow] = useState(Date.now)
   const [msgs, setMsgs] = useState<Msg[]>([])
   const [thread, setThread] = useState<{ id: string; more: boolean; orders: InboxOrder[] } | null>(null)
@@ -84,6 +62,9 @@ export default function InboxPage({ conv: openId, onUnread }: { conv: string; on
     setOffline(false)
     setLoadErr('')
   }, [])
+
+  // Label & balasan cepat: cukup sekali per kunjungan, perubahan dari halaman ini langsung disimpan di state
+  useEffect(() => { inboxApi<{ items: InboxKit[] }>('inbox.kit').then((r) => setKit(r.items || [])).catch(() => { /* Inbox tetap jalan tanpa label */ }) }, [])
 
   // Satu putaran polling: tidak pernah dua permintaan bersamaan, berhenti saat tab disembunyikan, melambat saat ditinggal
   useEffect(() => {
@@ -119,12 +100,13 @@ export default function InboxPage({ conv: openId, onUnread }: { conv: string; on
   }, [sync, toast])
 
   const loadThread = useCallback(async (id: string) => {
-    setThread(null); setMsgs([]); setThreadErr('')
+    setThread(null); setMsgs([]); setJobs([]); setThreadErr('')
     try {
       const r = await inboxApi<InboxThread>('inbox.thread', { conv: id })
       if (openRef.current !== id) return
       setMsgs((cur) => mergeMsgs(cur, r.messages))
       setThread({ id, more: r.more, orders: r.orders })
+      setJobs(r.scheduled || [])
       patchConv(r.conversation)
     } catch (e) { if (openRef.current === id) setThreadErr((e as Error).message) }
   }, [patchConv])
@@ -143,21 +125,92 @@ export default function InboxPage({ conv: openId, onUnread }: { conv: string; on
   const open = (id: string) => { fromList.current = true; window.location.hash = convHash(id) }
   const close = () => { if (fromList.current) { fromList.current = false; window.history.back() } else window.location.replace('#' + convHash('')) }
 
-  const send = async (id: string, text: string, ref = newRef()) => {
-    const draft: Msg = { id: -Date.now(), mid: '', dir: 'out', source: 'admin', type: 'text', text, status: 'sending', error: '', ref, rule: '', at: new Date().toISOString(), media: [], local: true }
+  // Satu pesan = satu teks atau satu lampiran (aturan Meta). Hasilnya true bila terkirim.
+  const send = async (id: string, body: { text?: string; file?: OutFile }, ref = newRef()): Promise<boolean> => {
+    const { text = '', file } = body
+    const type = file ? file.t : 'text'
+    const draft: Msg = { id: -Date.now() - Math.random(), mid: '', dir: 'out', source: 'admin', type, text, status: 'sending', error: '', ref, rule: '', at: new Date().toISOString(),
+      media: file ? [{ t: file.t, url: file.url, name: file.name, mime: file.mime }] : [], local: true, file }
     const put = (m: Msg) => { if (openRef.current === id) setMsgs((cur) => mergeMsgs(cur, [m])) }
     put(draft)
     try {
-      const r = await inboxApi<{ message: InboxMsg; paused_until: string }>('inbox.send', { conv: id, text, ref })
-      put({ ...r.message, retry: r.message.status === 'error' ? 'new' : undefined } as Msg)
-      if (r.message.status === 'ok') edit(id, { last_text: text, last_type: 'text', last_dir: 'out', last_source: 'admin', last_at: r.message.at, ...(r.paused_until ? { paused_until: r.paused_until } : {}) })
+      const media = file ? { key: await uploadFile(id, file), name: file.name } : undefined
+      const r = await inboxApi<{ message: InboxMsg; paused_until: string }>('inbox.send', { conv: id, text, ref, media })
+      put({ ...r.message, media: r.message.media.length ? r.message.media : draft.media, retry: r.message.status === 'error' ? 'new' : undefined, file } as Msg)
+      if (r.message.status !== 'ok') return false
+      edit(id, { last_text: text, last_type: type, last_dir: 'out', last_source: 'admin', last_at: r.message.at, ...(r.paused_until ? { paused_until: r.paused_until } : {}) })
+      return true
     } catch (e) {
       const err = e as ApiError
       // Koneksi putus / server sibuk: kirim ulang dengan ref yang sama, server tidak akan mengirim dua kali
       put({ ...draft, status: 'error', error: err.message, retry: !err.status || err.status >= 500 ? 'same' : 'new' })
+      return false
     }
   }
-  const resend = (id: string, m: Msg) => { setMsgs((cur) => cur.filter((x) => x.id !== m.id)); send(id, m.text, m.retry === 'same' ? m.ref : undefined) }
+  // Lampiran dulu, lalu teksnya. Bila lampiran gagal, teks tidak dikirim sendirian ("ini fotonya ya" tanpa foto membingungkan pelanggan)
+  const sendAll = async (id: string, text: string, files: OutFile[]) => {
+    for (const file of files) {
+      if (await send(id, { file })) continue
+      if (text) {
+        const held: Msg = { id: -Date.now(), mid: '', dir: 'out', source: 'admin', type: 'text', text, status: 'error', error: L('Teks ditahan karena lampirannya gagal.', 'Text held back because the attachment failed.'), ref: newRef(), rule: '', at: new Date().toISOString(), media: [], local: true, retry: 'new' }
+        if (openRef.current === id) setMsgs((cur) => mergeMsgs(cur, [held]))
+      }
+      return
+    }
+    if (text) await send(id, { text })
+  }
+  const resend = (id: string, m: Msg) => {
+    setMsgs((cur) => cur.filter((x) => x.id !== m.id))
+    const old = m.media[0]
+    const file = m.file || (old?.key ? { id: old.key, blob: new Blob(), mime: old.mime, name: old.name, t: old.t, url: old.url, key: old.key } : undefined)
+    send(id, file ? { file } : { text: m.text }, m.retry === 'same' ? m.ref : undefined)
+  }
+
+  const schedule = async (id: string, at: string, body: { text?: string; file?: OutFile }) => {
+    const media = body.file ? { key: await uploadFile(id, body.file), name: body.file.name } : undefined
+    const r = await inboxApi<{ scheduled: InboxJob }>('inbox.schedule', { conv: id, at, text: body.text || '', ref: newRef(), media })
+    const job = { ...r.scheduled, media: r.scheduled.media.length || !body.file ? r.scheduled.media : [{ t: body.file.t, url: body.file.url, name: body.file.name, mime: body.file.mime }] }
+    if (openRef.current === id) setJobs((l) => [...l.filter((x) => x.ref !== job.ref), job].sort((a, b) => ms(a.at) - ms(b.at)))
+  }
+  const unschedule = async (id: string, job: InboxJob): Promise<boolean> => {
+    try {
+      await inboxApi('inbox.unschedule', { conv: id, ref: job.ref })
+      setJobs((l) => l.filter((x) => x.ref !== job.ref))
+      return true
+    } catch (e) {
+      toast((e as Error).message, 'error')
+      if ((e as ApiError).status === 409) setJobs((l) => l.filter((x) => x.ref !== job.ref))
+      return false
+    }
+  }
+
+  const addNote = async (id: string, text: string) => {
+    const r = await inboxApi<{ message: InboxMsg }>('inbox.note', { conv: id, text, ref: newRef() })
+    if (openRef.current === id) setMsgs((cur) => mergeMsgs(cur, [r.message]))
+  }
+  const delNote = async (id: string, m: Msg) => {
+    setMsgs((cur) => cur.filter((x) => x.id !== m.id))
+    try { await inboxApi('inbox.note_del', { conv: id, ref: m.ref }) } catch (e) { if (openRef.current === id) setMsgs((cur) => mergeMsgs(cur, [m])); toast((e as Error).message, 'error') }
+  }
+
+  // Label, favorit, pengingat: tampil dulu, dikembalikan bila server menolak
+  const flag = async (c: InboxConv, p: Partial<InboxConv>, action: string, payload: Record<string, unknown>) => {
+    edit(c.id, p)
+    try { await inboxApi(action, { conv: c.id, ...payload }) } catch (e) {
+      edit(c.id, Object.fromEntries(Object.keys(p).map((k) => [k, c[k as keyof InboxConv]])))
+      toast((e as Error).message, 'error')
+    }
+  }
+  const saveKit = async (item: Partial<InboxKit> & { kind: InboxKit['kind'] }) => {
+    const r = await inboxApi<{ item: InboxKit }>('inbox.kit_save', item)
+    setKit((l) => (l.some((x) => x.id === r.item.id) ? l.map((x) => (x.id === r.item.id ? r.item : x)) : [...l, r.item]))
+    return r.item
+  }
+  const delKit = async (item: InboxKit) => {
+    await inboxApi('inbox.kit_del', { kind: item.kind, id: item.id })
+    setKit((l) => l.filter((x) => x.id !== item.id))
+    if (label === item.id) setLabel('')
+  }
 
   const mark = async (c: InboxConv, p: { done?: boolean; unread?: boolean }) => {
     edit(c.id, p.unread ? { unread: true, done: false } : { done: !!p.done, unread: false })
@@ -172,46 +225,76 @@ export default function InboxPage({ conv: openId, onUnread }: { conv: string; on
   }
 
   const list = useMemo(() => Object.values(convs || {}).sort((a, b) => ms(b.last_at) - ms(a.last_at)), [convs])
-  const totalUnread = list.filter((c) => c.unread).length
+  const due = useCallback((c: InboxConv) => !!c.remind_at && ms(c.remind_at) <= now, [now])
+  const totalUnread = list.filter((c) => c.unread || due(c)).length
+  // Pengingat yang jatuh tempo saat halaman ini terbuka diumumkan sekali
+  const told = useRef<Set<string> | null>(null)
+  useEffect(() => {
+    if (!convs) return
+    const hit = list.filter(due)
+    const first = !told.current
+    const seen = (told.current ||= new Set())
+    for (const c of hit) { const k = c.id + c.remind_at; if (!seen.has(k)) { seen.add(k); if (!first) toast(L(`Pengingat: balas ${who(c)}`, `Reminder: reply to ${who(c)}`)) } }
+  }, [convs, list, due, toast])
   useEffect(() => { if (convs) onUnread(totalUnread) }, [convs, totalUnread, onUnread])
   const inAcc = list.filter((c) => !acc || c.account_id === acc)
-  const nUnread = inAcc.filter((c) => c.unread).length
+  const nUnread = inAcc.filter((c) => c.unread || due(c)).length
   const needle = q.trim().toLowerCase().replace(/^@/, '')
-  const shown = inAcc.filter((c) => (filter === 'done' ? c.done : filter === 'unread' ? c.unread : !c.done || !!needle)
+  const labels = kit.filter((k) => k.kind === 'label')
+  const extra = !!only || !!label // penyaring khusus menampilkan juga percakapan yang sudah selesai
+  const nRemind = inAcc.filter((c) => c.remind_at).length
+  const closing = (c: InboxConv) => { const end = ms(c.last_in_at) + WINDOW_MS; return !c.done && c.last_dir === 'in' && end > now ? end : Infinity }
+  const shown = inAcc.filter((c) => (filter === 'done' ? c.done : filter === 'unread' ? c.unread || due(c) : !c.done || !!needle || extra)
+    && (only !== 'star' || c.starred) && (only !== 'remind' || !!c.remind_at) && (!label || !!c.labels?.includes(label))
     && (!needle || (c.name + ' ' + c.username + ' ' + c.last_text).toLowerCase().includes(needle)))
+  if (only === 'remind') shown.sort((a, b) => ms(a.remind_at!) - ms(b.remind_at!))
+  else if (sort === 'old') shown.reverse()
+  else if (sort === 'urgent') shown.sort((a, b) => { const x = closing(a), y = closing(b); return x === y ? 0 : x < y ? -1 : 1 })
   const cur = openId && convs ? convs[openId] : undefined
   const accOf = (c: InboxConv) => accounts.find((a) => a.channel === c.channel && a.id === c.account_id)
 
   if (!convs) {
     return loadErr
-      ? <div className="ib-solo"><Empty icon="alert" title="Inbox belum bisa dibuka" action={<button className="btn" onClick={() => window.location.reload()}>Coba lagi</button>}>{loadErr}</Empty></div>
+      ? <div className="ib-solo"><Empty icon="alert" title={L('Inbox belum bisa dibuka', 'Inbox could not be opened')} action={<button className="btn" onClick={() => window.location.reload()}>{L('Coba lagi', 'Try again')}</button>}>{loadErr}</Empty></div>
       : <Loader />
   }
   if (!list.length) {
     return (
       <div className="ib-solo">
         {accounts.length
-          ? <Empty icon="inbox" title="Belum ada percakapan">DM baru ke {accounts.map((a) => a.name).join(', ')} akan muncul di sini dan bisa langsung kamu balas. DM sebelum fitur ini dibuka tidak ikut ditarik.</Empty>
-          : <Empty icon="inbox" title="Hubungkan akun dulu" action={<a className="btn primary" href="#/settings">Hubungkan akun</a>}>Inbox mengumpulkan DM dari Instagram dan Page Facebook yang terhubung ke Wanychat.</Empty>}
+          ? <Empty icon="inbox" title={L('Belum ada percakapan', 'No conversations yet')}>{L(`DM baru ke ${accounts.map((a) => a.name).join(', ')} akan muncul di sini dan bisa langsung kamu balas. DM sebelum fitur ini dibuka tidak ikut ditarik.`, `New DMs to ${accounts.map((a) => a.name).join(', ')} will show up here and you can reply right away. DMs from before this feature was opened are not imported.`)}</Empty>
+          : <Empty icon="inbox" title={L('Hubungkan akun dulu', 'Connect an account first')} action={<a className="btn primary" href="#/settings">{L('Hubungkan akun', 'Connect account')}</a>}>{L('Inbox mengumpulkan DM dari Instagram dan Page Facebook yang terhubung ke Wanychat.', 'Inbox collects DMs from the Instagram accounts and Facebook Pages connected to Wanychat.')}</Empty>}
       </div>
     )
   }
 
   return (
     <div className={'ib' + (openId ? ' has-open' : '')}>
-      <section className="ib-list" aria-label="Daftar percakapan">
+      <section className="ib-list" aria-label={L('Daftar percakapan', 'Conversation list')}>
         <div className="ib-list-head">
           <h1>Inbox</h1>
           {accounts.length > 1 && (
-            <select className="input ib-acc" value={acc} onChange={(e) => setAcc(e.target.value)} aria-label="Akun">
-              <option value="">Semua akun</option>
+            <select className="input ib-acc" value={acc} onChange={(e) => setAcc(e.target.value)} aria-label={L('Akun', 'Account')}>
+              <option value="">{L('Semua akun', 'All accounts')}</option>
               {accounts.map((a) => <option key={a.channel + a.id} value={a.id}>{APP[a.channel]} {a.name}</option>)}
             </select>
           )}
-          <label className="ib-search"><Icon name="search" size={16} /><input type="search" placeholder="Cari nama atau pesan" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Cari percakapan" /></label>
+          <label className="ib-search"><Icon name="search" size={16} /><input type="search" placeholder={L('Cari nama atau pesan', 'Search name or message')} value={q} onChange={(e) => setQ(e.target.value)} aria-label={L('Cari percakapan', 'Search conversations')} /></label>
           <Segmented<Filter> value={filter} onChange={setFilter} options={[
-            { value: 'all', label: 'Semua' }, { value: 'unread', label: 'Belum dibaca' + (nUnread ? ` (${nUnread})` : '') }, { value: 'done', label: 'Selesai' }]} />
-          {offline && <div className="ib-offline small" role="status">Koneksi terputus. Mencoba menyambung lagi.</div>}
+            { value: 'all', label: L('Semua', 'All') }, { value: 'unread', label: L('Belum dibaca', 'Unread') + (nUnread ? ` (${nUnread})` : '') }, { value: 'done', label: L('Selesai', 'Done') }]} />
+          <div className="ib-tools">
+            <button type="button" className={'ib-chip' + (only === 'star' ? ' on' : '')} aria-pressed={only === 'star'} onClick={() => setOnly(only === 'star' ? '' : 'star')}><Icon name="star" size={14} /> {L('Favorit', 'Favorites')}</button>
+            <button type="button" className={'ib-chip' + (only === 'remind' ? ' on' : '')} aria-pressed={only === 'remind'} onClick={() => setOnly(only === 'remind' ? '' : 'remind')}><Icon name="clock" size={14} /> {L('Pengingat', 'Reminders')}{nRemind ? ` (${nRemind})` : ''}</button>
+            {labels.length > 0 && <label className={'ib-chip' + (label ? ' on' : '')}><Icon name="tag" size={14} />
+              <select value={label} onChange={(e) => setLabel(e.target.value)} aria-label={L('Saring label', 'Filter by label')}>
+                <option value="">Label</option>{labels.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
+              </select></label>}
+            <label className={'ib-chip' + (sort !== 'new' ? ' on' : '')}><Icon name="sort" size={14} />
+              <select value={sort} onChange={(e) => setSort(e.target.value as Sort)} aria-label={L('Urutkan percakapan', 'Sort conversations')}>
+                <option value="new">{L('Terbaru', 'Newest')}</option><option value="old">{L('Terlama', 'Oldest')}</option><option value="urgent">{L('Hampir lewat batas', 'Closing soon')}</option>
+              </select></label>
+          </div>
+          {offline && <div className="ib-offline small" role="status">{L('Koneksi terputus. Mencoba menyambung lagi.', 'Connection lost. Trying to reconnect.')}</div>}
         </div>
         <ul className="ib-rows">
           {shown.map((c) => {
@@ -221,222 +304,32 @@ export default function InboxPage({ conv: openId, onUnread }: { conv: string; on
                 <button className={'ib-row' + (c.id === openId ? ' on' : '') + (c.unread ? ' unread' : '')} onClick={() => (c.id === openId ? undefined : open(c.id))} aria-current={c.id === openId ? 'true' : undefined}>
                   <span className="ib-face"><Avatar src={c.avatar} name={c.name || c.username} size={44} /><ChannelLogo type={c.channel} size={16} /></span>
                   <span className="ib-row-text">
-                    <span className="ib-row-top"><b className="ellipsis">{who(c)}</b><time>{shortWhen(c.last_at)}</time></span>
-                    <span className="ib-row-sub"><span className="ellipsis">{preview(c)}</span>{c.unread && <span className="ib-dot" aria-label="belum dibaca" />}</span>
-                    {!c.done && c.last_dir === 'in' && left > 0 && left < 3 * 3600000 && <span className="ib-late">Batas balas {untilText(new Date(ms(c.last_in_at) + WINDOW_MS).toISOString())}</span>}
+                    <span className="ib-row-top"><b className="ellipsis">{who(c)}</b>{c.starred && <span className="ib-star" title={L('Favorit', 'Favorite')}><Icon name="star" size={13} /></span>}<time>{shortWhen(c.last_at)}</time></span>
+                    <span className="ib-row-sub"><span className="ellipsis">{preview(c)}</span>{c.unread && <span className="ib-dot" aria-label={L('belum dibaca', 'unread')} />}</span>
+                    {!c.done && c.last_dir === 'in' && left > 0 && left < 3 * 3600000 && <span className="ib-late">{L('Batas balas', 'Closes')} {untilText(new Date(ms(c.last_in_at) + WINDOW_MS).toISOString())}</span>}
+                    {c.remind_at && <span className={'ib-remind' + (due(c) ? ' due' : '')}><Icon name="clock" size={12} /> {due(c) ? L('Waktunya dibalas', 'Time to reply') : L('Pengingat', 'Reminder') + ' ' + untilText(c.remind_at)}</span>}
+                    {!!c.labels?.length && <span className="ib-tags">{labels.filter((l) => c.labels!.includes(l.id)).slice(0, 4).map((l) => <LabelTag key={l.id} l={l} />)}</span>}
                   </span>
                 </button>
               </li>
             )
           })}
-          {!shown.length && <li className="ib-none muted small">{needle ? 'Tidak ada percakapan yang cocok.' : filter === 'unread' ? 'Semua pesan sudah dibaca.' : filter === 'done' ? 'Percakapan yang kamu tandai selesai masuk ke sini.' : 'Tidak ada percakapan aktif.'}</li>}
+          {!shown.length && <li className="ib-none muted small">{needle || label ? L('Tidak ada percakapan yang cocok.', 'No matching conversations.') : only === 'star' ? L('Buka percakapan lalu tekan bintang untuk menjadikannya favorit.', 'Open a conversation and tap the star to make it a favorite.') : only === 'remind' ? L('Belum ada pengingat. Pasang dari ikon jam di dalam percakapan.', 'No reminders yet. Set one from the clock icon inside a conversation.') : filter === 'unread' ? L('Semua pesan sudah dibaca.', 'All messages are read.') : filter === 'done' ? L('Percakapan yang kamu tandai selesai masuk ke sini.', 'Conversations you mark as done go here.') : L('Tidak ada percakapan aktif.', 'No active conversations.')}</li>}
         </ul>
       </section>
 
       {!openId ? (
-        <section className="ib-blank"><Icon name="chat" size={36} stroke={1.5} /><p>Pilih percakapan untuk membaca dan membalas.</p></section>
+        <section className="ib-blank"><Icon name="chat" size={36} stroke={1.5} /><p>{L('Pilih percakapan untuk membaca dan membalas.', 'Pick a conversation to read and reply.')}</p></section>
       ) : cur ? (
         <Chat key={openId} conv={cur} account={accOf(cur)} msgs={msgs} ready={thread?.id === openId} more={!!thread?.more} orders={thread?.id === openId ? thread.orders : []} error={threadErr} now={now}
-          draft={drafts.current[openId] || ''} onDraft={(t) => { drafts.current[openId] = t }} onReload={() => loadThread(openId)}
-          onBack={close} onOlder={older} onSend={(t) => send(openId, t)} onResend={(m) => resend(openId, m)} onMark={(p) => mark(cur, p)} onBot={(on) => setBot(cur, on)} />
+          jobs={jobs.filter((j) => !msgs.some((m) => m.ref === j.ref))} kit={kit} drafts={drafts.current} onReload={() => loadThread(openId)}
+          onBack={close} onOlder={older} onSend={(t, files) => { sendAll(openId, t, files) }} onResend={(m) => resend(openId, m)} onMark={(p) => mark(cur, p)} onBot={(on) => setBot(cur, on)}
+          onSchedule={(at, body) => schedule(openId, at, body)} onUnschedule={(j) => unschedule(openId, j)} onNote={(t) => addNote(openId, t)} onDelNote={(m) => delNote(openId, m)}
+          onLabels={(ids) => flag(cur, { labels: ids }, 'inbox.label', { labels: ids })} onStar={(on) => flag(cur, { starred: on }, 'inbox.star', { on })} onRemind={(at) => flag(cur, { remind_at: at }, 'inbox.remind', { at })}
+          onSaveKit={saveKit} onDelKit={delKit} />
       ) : (
-        <section className="ib-chat"><div className="ib-wait">{threadErr ? <Empty icon="alert" title="Percakapan tidak bisa dibuka" action={<button className="btn" onClick={close}>Kembali ke Inbox</button>}>{threadErr}</Empty> : <Spinner />}</div></section>
+        <section className="ib-chat"><div className="ib-wait">{threadErr ? <Empty icon="alert" title={L('Percakapan tidak bisa dibuka', 'This conversation cannot be opened')} action={<button className="btn" onClick={close}>{L('Kembali ke Inbox', 'Back to Inbox')}</button>}>{threadErr}</Empty> : <Spinner />}</div></section>
       )}
     </div>
-  )
-}
-
-interface ChatProps {
-  conv: InboxConv; account?: InboxAccount; msgs: Msg[]; ready: boolean; more: boolean; orders: InboxOrder[]; error: string; now: number; draft: string
-  onDraft: (t: string) => void; onReload: () => void; onBack: () => void; onOlder: () => Promise<void>; onSend: (t: string) => void; onResend: (m: Msg) => void
-  onMark: (p: { done?: boolean; unread?: boolean }) => void; onBot: (on: boolean) => void
-}
-function Chat({ conv, account, msgs, ready, more, orders, error, now, draft, onDraft, onReload, onBack, onOlder, onSend, onResend, onMark, onBot }: ChatProps) {
-  const [info, setInfo] = useState(false)
-  const [busyOld, setBusyOld] = useState(false)
-  const [below, setBelow] = useState(false) // ada pesan baru di bawah layar
-  const box = useRef<HTMLDivElement>(null)
-  const root = useRef<HTMLElement>(null)
-  const stick = useRef(true)
-  const keep = useRef(0) // tinggi isi sebelum pesan lama dimuat, supaya posisi baca tidak melompat
-  const lastId = msgs.length ? msgs[msgs.length - 1].ref || msgs[msgs.length - 1].id : 0
-
-  useLayoutEffect(() => {
-    const el = box.current
-    if (!el) return
-    if (keep.current) { el.scrollTop += el.scrollHeight - keep.current; keep.current = 0 }
-    else if (stick.current) el.scrollTop = el.scrollHeight
-  }, [msgs, ready])
-  const seenLast = useRef(lastId)
-  useEffect(() => { if (seenLast.current !== lastId) { seenLast.current = lastId; if (!stick.current) setBelow(true) } }, [lastId])
-  const toEnd = () => { stick.current = true; setBelow(false); const el = box.current; if (el) el.scrollTop = el.scrollHeight }
-  const onScroll = () => {
-    const el = box.current!
-    stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80
-    if (stick.current) setBelow(false)
-  }
-  const loadOld = async () => { setBusyOld(true); keep.current = box.current?.scrollHeight || 0; stick.current = false; await onOlder(); setBusyOld(false) }
-
-  // HP: layar chat mengikuti tinggi area yang terlihat, jadi kolom balas tetap di atas keyboard
-  useEffect(() => {
-    const vv = window.visualViewport
-    if (!vv) return
-    const fit = () => {
-      root.current?.style.setProperty('--vvh', vv.height + 'px')
-      root.current?.style.setProperty('--vvt', vv.offsetTop + 'px')
-      if (stick.current && box.current) box.current.scrollTop = box.current.scrollHeight
-    }
-    fit()
-    vv.addEventListener('resize', fit)
-    vv.addEventListener('scroll', fit)
-    return () => { vv.removeEventListener('resize', fit); vv.removeEventListener('scroll', fit) }
-  }, [])
-
-  const until = ms(conv.last_in_at) + WINDOW_MS
-  const open = until > now
-  const paused = ms(conv.paused_until) > now
-  const appLink = conv.username && conv.channel === 'instagram' ? 'https://ig.me/m/' + encodeURIComponent(conv.username) : conv.channel === 'facebook' ? 'https://business.facebook.com/latest/inbox/messenger' : ''
-
-  return (
-    <>
-      <section className="ib-chat" ref={root} aria-label={'Percakapan dengan ' + who(conv)}>
-        <header className="ib-chat-head">
-          <button className="ib-icon ib-back" onClick={onBack} aria-label="Kembali ke daftar"><Icon name="back" size={20} /></button>
-          <button className="ib-who" onClick={() => setInfo((v) => !v)} aria-expanded={info} title="Info pelanggan">
-            <Avatar src={conv.avatar} name={conv.name || conv.username} size={36} />
-            <span><b className="ellipsis">{who(conv)}</b><span className="small muted ellipsis">{APP[conv.channel]}{account ? ' ke ' + account.name : ''}</span></span>
-          </button>
-          <span className="ib-actions">
-            <button className="btn sm" onClick={() => onMark({ done: !conv.done })} title={conv.done ? 'Buka lagi' : 'Tandai selesai'}><Icon name={conv.done ? 'refresh' : 'check'} size={15} /> <span>{conv.done ? 'Buka lagi' : 'Selesai'}</span></button>
-            <button className="ib-icon" onClick={() => onMark({ unread: true })} aria-label="Tandai belum dibaca" title="Tandai belum dibaca"><Icon name="mail" size={18} /></button>
-          </span>
-        </header>
-        <div className={'ib-bot small' + (paused ? ' off' : '')}>
-          <span>{paused ? <>Bot diam sampai {untilText(conv.paused_until)}, supaya tidak menyela kamu.</> : 'Automasi dan AI boleh membalas di sini.'}</span>
-          <Switch checked={!paused} onChange={onBot} label={<span className="ib-bot-label">Bot</span>} />
-        </div>
-
-        <div className="ib-msgs" ref={box} onScroll={onScroll} role="log" aria-live="polite">
-          {error && !ready ? <div className="ib-wait"><Empty icon="alert" title="Pesan belum bisa dimuat" action={<button className="btn" onClick={onReload}>Coba lagi</button>}>{error}</Empty></div>
-            : !ready && !msgs.length ? <div className="ib-wait"><Spinner /></div> : <>
-              {more && <button className="btn sm ib-old" onClick={loadOld} disabled={busyOld}>{busyOld ? <Spinner /> : 'Muat pesan sebelumnya'}</button>}
-              {msgs.map((m, i) => {
-                const prev = msgs[i - 1], next = msgs[i + 1]
-                const newDay = !prev || dayKey(prev.at) !== dayKey(m.at)
-                const ends = !next || next.source !== m.source || next.rule !== m.rule || dayKey(next.at) !== dayKey(m.at) || ms(next.at) - ms(m.at) > 5 * 60000 || m.status === 'error'
-                return (
-                  <Fragment key={m.ref || m.id}>
-                    {newDay && <div className="ib-day"><span>{dayLabel(m.at)}</span></div>}
-                    <Bubble m={m} last={ends} app={APP[conv.channel]} onResend={open ? onResend : undefined} />
-                  </Fragment>
-                )
-              })}
-            </>}
-        </div>
-        {below && <button className="btn sm ib-below" onClick={toEnd}><Icon name="down" size={15} /> Pesan baru</button>}
-
-        {/* Galat izin belum tentu berarti token mati (mis. perpanjangan harian gagal sekali), jadi kolom balas tetap dibuka */}
-        {account?.error && <div className="ib-warn small">Izin {account.name} bermasalah. Kalau balasan gagal terkirim, <a href="#/settings">hubungkan ulang akunnya</a>.</div>}
-        {account && !account.active ? (
-          <div className="ib-closed"><b>{account.name} tidak aktif di paketmu</b><span>Naikkan paket atau lepas akun lain supaya bisa membalas dari sini.</span><a className="btn sm" href="#/billing">Lihat paket</a></div>
-        ) : open ? (
-          <Composer draft={draft} until={until} now={now} onDraft={onDraft} onSend={(t) => { stick.current = true; onSend(t) }} />
-        ) : (
-          <div className="ib-closed"><b>Batas balas 24 jam sudah lewat</b>
-            <span>{APP[conv.channel]} hanya mengizinkan balasan dari Wanychat dalam 24 jam sejak pesan terakhir pelanggan. Kolom balas terbuka lagi begitu pelanggan mengirim pesan.</span>
-            {appLink && <a className="btn sm" href={appLink} target="_blank" rel="noreferrer">Balas di {APP[conv.channel]} <Icon name="external" size={14} /></a>}
-          </div>
-        )}
-      </section>
-
-      <aside className={'ib-info' + (info ? ' open' : '')} aria-label="Info pelanggan">
-        <button className="ib-icon ib-info-x" onClick={() => setInfo(false)} aria-label="Tutup info"><Icon name="x" size={18} /></button>
-        <div className="ib-info-top">
-          <Avatar src={conv.avatar} name={conv.name || conv.username} size={64} />
-          <h2>{who(conv)}</h2>
-          {conv.username && (conv.channel === 'instagram'
-            ? <a className="small" href={'https://www.instagram.com/' + encodeURIComponent(conv.username) + '/'} target="_blank" rel="noreferrer">@{conv.username}</a>
-            : <span className="small muted">{conv.username}</span>)}
-        </div>
-        <dl className="ib-facts small">
-          <dt>Masuk ke</dt><dd>{APP[conv.channel]} {account?.name}</dd>
-          <dt>Pesan terakhir</dt><dd>{dayLabel(conv.last_in_at)}, {clock(conv.last_in_at)}</dd>
-          <dt>Bisa dibalas</dt><dd>{open ? 'sampai ' + untilText(new Date(until).toISOString()) : 'sudah lewat 24 jam'}</dd>
-        </dl>
-        <h3>Pesanan</h3>
-        {orders.length ? orders.map((o) => (
-          <a key={o.order_id} className="ib-order small" href="#/orders">
-            <span className="row between"><b>#{o.order_id}</b><span className={'badge ' + ORDER[o.status].color}>{ORDER[o.status].label}</span></span>
-            <span className="muted">{o.items.map((x) => x.name + ' × ' + x.qty).join(', ')}</span>
-            <span>Rp{fmt(o.total)}</span>
-          </a>
-        )) : <p className="small muted">Belum ada pesanan dari pelanggan ini.</p>}
-      </aside>
-      {info && <button className="ib-scrim" onClick={() => setInfo(false)} aria-label="Tutup info" tabIndex={-1} />}
-    </>
-  )
-}
-const ORDER: Record<OrderStatus, { label: string; color: string }> = {
-  menunggu_verifikasi: { label: 'Perlu dicek', color: 'blue' }, menunggu_bayar: { label: 'Belum bayar', color: 'yellow' }, lunas: { label: 'Lunas', color: 'green' },
-  batal: { label: 'Dibatalkan', color: '' }, kedaluwarsa: { label: 'Kedaluwarsa', color: '' },
-}
-
-// Warna gelembung membedakan siapa yang menulis: ungu penuh = manusia (dari sini / aplikasi), ungu muda = bot dan AI
-function Bubble({ m, last, app, onResend }: { m: Msg; last: boolean; app: string; onResend?: (m: Msg) => void }) {
-  const out = m.dir === 'out'
-  const auto = m.source === 'bot' || m.source === 'ai'
-  const stuck = m.status === 'sending' && !m.local && Date.now() - ms(m.at) > 120000
-  const note = m.type === 'text' ? '' : m.type === 'button' ? '' : m.media.length && ['image', 'audio', 'video', 'file'].includes(m.type) ? '' : m.type === 'share' && m.media.length ? '' : TYPE_LABEL[m.type] || ''
-  const label = [m.source === 'app' ? SOURCE.app + ' ' + app : SOURCE[m.source], auto && m.rule && !/\bAI\b/.test(m.rule) ? m.rule : ''].filter(Boolean).join(' · ')
-  return (
-    <div className={'ib-msg' + (out ? ' out' : '') + (auto ? ' auto' : '') + (last ? ' last' : '') + (m.status === 'error' ? ' failed' : '')}>
-      {m.media.length > 0 && <div className="ib-media">{m.media.map((x, i) => <Media key={i} m={x} />)}</div>}
-      {(m.text || note) && (
-        <div className={'ib-bubble' + (m.type === 'unsent' || (!m.text && note) ? ' note' : '')}>
-          {note && <span className="ib-note">{note}</span>}
-          {m.type === 'button' && <Icon name="tap" size={14} />}
-          {m.type !== 'unsent' && m.text}
-        </div>
-      )}
-      {m.status === 'error' ? (
-        <div className="ib-meta err"><Icon name="alert" size={13} /><span>Tidak terkirim. {m.error}</span>{m.source === 'admin' && onResend && <button className="btn link" onClick={() => onResend(m)}>Kirim ulang</button>}</div>
-      ) : stuck ? <div className="ib-meta err">Status kiriman belum pasti. Cek di aplikasi {app}.</div>
-        : m.status === 'sending' ? <div className="ib-meta">Mengirim</div>
-        : last && <div className="ib-meta">{label && label + ' · '}{clock(m.at)}</div>}
-    </div>
-  )
-}
-
-function Media({ m }: { m: InboxMedia }) {
-  const [bad, setBad] = useState(false)
-  if (bad) return <div className="ib-file muted"><Icon name="image" size={16} /> Lampiran sudah tidak tersedia</div>
-  if (m.t === 'image') return <a href={m.url} target="_blank" rel="noreferrer" className="ib-img"><img src={m.url} alt="Foto dari chat" loading="lazy" referrerPolicy="no-referrer" onError={() => setBad(true)} /></a>
-  if (m.t === 'video') return <video src={m.url} controls preload="metadata" playsInline onError={() => setBad(true)} />
-  if (m.t === 'audio') return <audio src={m.url} controls preload="metadata" onError={() => setBad(true)} />
-  return <a className="ib-file" href={m.url} target="_blank" rel="noreferrer"><Icon name={m.t === 'file' ? 'download' : 'external'} size={16} /> <span className="ellipsis">{m.name || (m.t === 'story' ? 'Lihat story' : m.t === 'file' ? 'Unduh file' : 'Lihat postingan')}</span></a>
-}
-
-function Composer({ draft, until, now, onDraft, onSend }: { draft: string; until: number; now: number; onDraft: (t: string) => void; onSend: (t: string) => void }) {
-  const [text, setText] = useState(draft)
-  const ta = useRef<HTMLTextAreaElement>(null)
-  const touch = useMemo(() => window.matchMedia('(pointer: coarse)').matches, [])
-  const size = byteLen(text.trim()), over = size > TEXT_MAX
-  const left = until - now
-  useEffect(() => { if (!touch) ta.current?.focus() }, [touch])
-  useLayoutEffect(() => { const el = ta.current; if (el) { el.style.height = 'auto'; el.style.height = Math.min(140, el.scrollHeight + 2) + 'px' } }, [text])
-  const set = (t: string) => { setText(t); onDraft(t) }
-  const go = () => { const t = text.trim(); if (!t || over) return; set(''); onSend(t); ta.current?.focus() }
-  return (
-    <form className="ib-compose" onSubmit={(e) => { e.preventDefault(); go() }}>
-      <div className="ib-compose-row">
-        <textarea ref={ta} className="input" rows={1} value={text} placeholder="Tulis balasan" aria-label="Tulis balasan" onChange={(e) => set(e.target.value)}
-          onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !touch && !e.nativeEvent.isComposing) { e.preventDefault(); go() } }} />
-        <button className="btn primary ib-send" disabled={!text.trim() || over} aria-label="Kirim"><Icon name="send" size={18} /></button>
-      </div>
-      <div className="ib-compose-foot small">
-        <span className={left < 3 * 3600000 ? 'ib-late' : 'muted'}>Bisa dibalas sampai {untilText(new Date(until).toISOString())}</span>
-        {size > TEXT_MAX * 0.8 && <span className={over ? 'err' : 'muted'}>{over ? 'Terlalu panjang, pecah jadi beberapa pesan' : `${fmt(size)}/${fmt(TEXT_MAX)}`}</span>}
-      </div>
-    </form>
   )
 }

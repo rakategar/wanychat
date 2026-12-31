@@ -1,0 +1,21 @@
+/* Tombol emoji di dalam kolom teks panel + panel pilih emoji */
+.emo-btn { position: fixed; z-index: 64; width: 28px; height: 28px; border: 0; border-radius: 8px; background: var(--brand-soft); color: var(--brand); display: grid; place-items: center; cursor: pointer; padding: 0; }
+.emo-btn:hover, .emo-btn.on { background: var(--brand); color: #fff; }
+.emo-pop { position: fixed; z-index: 65; background: var(--surface); border-radius: 12px; box-shadow: var(--shadow-pop); border: 1px solid var(--n200); overflow: hidden; font-weight: 500; }
+.emo-panel { height: 100%; display: flex; flex-direction: column; }
+.emo-search { display: flex; align-items: center; gap: 8px; margin: 10px 10px 6px; padding: 0 10px; height: 34px; border-radius: 8px; background: var(--n50); color: #5a5a5a; border: 1px solid transparent; flex: none; }
+.emo-search:focus-within { border-color: var(--focus); background: var(--surface); }
+.emo-search input { flex: 1; min-width: 0; border: 0; background: none; outline: none; color: var(--text); }
+.emo-tabs { display: grid; grid-template-columns: repeat(10, 1fr); padding: 0 8px; border-bottom: 1px solid var(--n200); flex: none; }
+.emo-tabs button { border: 0; background: none; height: 32px; padding: 0; cursor: pointer; font-size: 16px; line-height: 1; display: grid; place-items: center; border-bottom: 2px solid transparent; filter: grayscale(1); opacity: .65; color: var(--n800); }
+.emo-tabs button:hover, .emo-tabs button.on { filter: none; opacity: 1; }
+.emo-tabs button.on { border-color: var(--brand); color: var(--brand); }
+.emo-grid { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 6px 8px 10px; display: grid; grid-template-columns: repeat(8, 1fr); grid-auto-rows: 36px; align-content: start; scrollbar-width: thin; }
+.emo-grid button { border: 0; background: none; border-radius: 8px; font-size: 22px; line-height: 1; cursor: pointer; padding: 0; display: grid; place-items: center; font-family: 'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji', sans-serif; }
+.emo-grid button:hover, .emo-grid button:focus-visible { background: var(--brand-soft); outline: none; }
+.emo-title { grid-column: 1 / -1; align-self: end; padding: 0 4px 4px; font-size: 12px; line-height: 16px; color: var(--muted); font-weight: var(--fw-mid, 600); }
+.emo-grid p { grid-column: 1 / -1; text-align: center; margin: 24px 0; }
+/* Ruang untuk tombol emoji. Kolom panjang selalu punya ruang ini supaya teksnya tidak bergeser saat diklik */
+.shell textarea.input:not([data-no-emoji]), .shell .tpl-input { padding-right: 40px; }
+.shell input.input:focus:not([data-no-emoji], [inputmode], [list], [type='search'], [type='password'], [type='email'], [type='url'], [type='number'], [type='datetime-local']) { padding-right: 40px; }
+@media (max-width: 860px) { .emo-search input { font-size: 16px; } }

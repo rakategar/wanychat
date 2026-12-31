@@ -1,3 +1,4 @@
+import { getLang, L, locale } from './i18n'
 // Paket langganan. Nilai bawaan sama dengan n8n/code/lib_plans.js; versi terbaru dibaca dari /plans.json (diatur superadmin).
 export interface Plan {
   id: string
@@ -34,15 +35,17 @@ export const DEFAULT_TOPUPS: Topup[] = [
   { id: 'ai2000', credits: 2000, price: 129000 },
 ]
 
-export const rupiah = (n: number) => (n < 0 ? '−Rp ' : 'Rp ') + Math.abs(Math.round(n)).toLocaleString('id-ID')
-export const rupiahShort = (n: number, en = false) => (n === 0 ? 'Rp 0' : n % 1000 === 0 && n < 1_000_000 ? `Rp ${n / 1000}${en ? 'k' : 'rb'}` : rupiah(n))
+export const rupiah = (n: number) => (n < 0 ? '−Rp ' : 'Rp ') + Math.abs(Math.round(n)).toLocaleString(locale())
+export const rupiahShort = (n: number, en = false) => (n === 0 ? 'Rp 0' : n % 1000 === 0 && n < 1_000_000 ? `Rp ${n / 1000}${en || getLang() === 'en' ? 'k' : 'rb'}` : rupiah(n))
 // Nama paket untuk landing berbahasa Inggris (nama di katalog tetap Bahasa Indonesia)
 const PLAN_EN: Record<string, string> = { gratis: 'Free', free: 'Free', kreator: 'Creator', creator: 'Creator', pro: 'Pro', bisnis: 'Business', business: 'Business' }
 export const planName = (p: Plan, en = false) => (en && PLAN_EN[p.name.toLowerCase()]) || p.name
-export const fmt = (n: number) => Math.round(n).toLocaleString('id-ID')
+// Nama paket di panel, mengikuti bahasa yang dipilih
+export const planLabel = (name?: string) => (name ? L(name, PLAN_EN[name.toLowerCase()] || name) : '')
+export const fmt = (n: number) => Math.round(n).toLocaleString(locale())
 export const fmtEn = (n: number) => Math.round(n).toLocaleString('en-US')
 
-export function planFeatures(p: Plan, en = false): string[] {
+export function planFeatures(p: Plan, en = getLang() === 'en'): string[] {
   const accounts = p.accounts || 1
   const wa = p.wa || 0
   if (en) return [

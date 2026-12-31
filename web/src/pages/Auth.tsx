@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'rea
 import { ApiError, authApi, GOOGLE_URL, type User } from '../api'
 import { Brand, Spinner } from '../components/ui'
 import { loadPublicCatalog } from '../plans'
+import { L, S } from '../i18n'
 
 export type AuthMode = 'login' | 'register' | 'verify' | 'forgot' | 'reset'
 type Next = 'onboarding' | 'dashboard'
@@ -46,19 +47,19 @@ export default function AuthPage({ mode, error, onSignedIn }: { mode: AuthMode; 
   }
 
   const titles: Record<AuthMode, [string, string]> = {
-    login: ['Masuk ke Wanychat', 'Kelola automasi Instagram, Facebook & TikTok dari satu akun.'],
-    register: ['Buat akun Wanychat', 'Gratis, tanpa kartu kredit. Hubungkan Instagram, Facebook & TikTok setelah daftar.'],
-    verify: ['Cek email kamu', email ? `Kami mengirim kode 6 digit ke ${email}.` : 'Masukkan email dan kode 6 digit yang kami kirim.'],
-    forgot: ['Lupa password', 'Masukkan email akunmu. Kami kirim kode untuk membuat password baru.'],
-    reset: ['Buat password baru', email ? `Masukkan kode yang dikirim ke ${email} dan password barumu.` : 'Masukkan email, kode, dan password barumu.'],
+    login: [L('Masuk ke Wanychat', 'Log in to Wanychat'), L('Kelola automasi Instagram, Facebook & TikTok dari satu akun.', 'Manage Instagram, Facebook & TikTok automations from one account.')],
+    register: [L('Buat akun Wanychat', 'Create a Wanychat account'), L('Gratis, tanpa kartu kredit. Hubungkan Instagram, Facebook & TikTok setelah daftar.', 'Free, no credit card. Connect Instagram, Facebook & TikTok after signing up.')],
+    verify: [L('Cek email kamu', 'Check your email'), email ? L(`Kami mengirim kode 6 digit ke ${email}.`, `We sent a 6-digit code to ${email}.`) : L('Masukkan email dan kode 6 digit yang kami kirim.', 'Enter your email and the 6-digit code we sent.')],
+    forgot: [L('Lupa password', 'Forgot password'), L('Masukkan email akunmu. Kami kirim kode untuk membuat password baru.', 'Enter your account email. We will send a code to create a new password.')],
+    reset: [L('Buat password baru', 'Create a new password'), email ? L(`Masukkan kode yang dikirim ke ${email} dan password barumu.`, `Enter the code sent to ${email} and your new password.`) : L('Masukkan email, kode, dan password barumu.', 'Enter your email, the code, and your new password.')],
   }
   const [title, sub] = titles[mode]
 
   return (
     <div className="auth solo">
       <header className="auth-top">
-        <a href="/" className="brand-link" aria-label="Wanychat, beranda"><Brand /></a>
-        <a href="/" className="auth-home">Beranda</a>
+        <a href="/" className="brand-link" aria-label={L('Wanychat, beranda', 'Wanychat, home')}><Brand /></a>
+        <a href="/" className="auth-home">{L('Beranda', 'Home')}</a>
       </header>
 
       <main className="auth-main">
@@ -68,12 +69,12 @@ export default function AuthPage({ mode, error, onSignedIn }: { mode: AuthMode; 
             <h1 className="auth-title">{title}</h1>
             <p className="muted" style={{ margin: '6px 0 0' }}>{sub}</p>
           </div>
-          {err && <div className="callout pink" role="alert">{err}</div>}
+          {err && <div className="callout pink" role="alert">{S(err)}</div>}
           {notice && !err && <div className="callout yellow" role="status">{notice}</div>}
           {mode === 'register' && beta && (
             <div className="callout blue" role="note">
-              <b>Wanychat sedang early access.</b> Akun baru aktif setelah pendaftaranmu disetujui tim.{' '}
-              <a href="#/beta">Lihat benefit & isi form early access</a>
+              <b>{L('Wanychat sedang early access.', 'Wanychat is in early access.')}</b>{L(' Akun baru aktif setelah pendaftaranmu disetujui tim.', ' New accounts are activated once the team approves your sign-up.')}{' '}
+              <a href="#/beta">{L('Lihat benefit & isi form early access', 'See the benefits & fill in the early access form')}</a>
             </div>
           )}
 
@@ -85,27 +86,27 @@ export default function AuthPage({ mode, error, onSignedIn }: { mode: AuthMode; 
 
           {(mode === 'login' || mode === 'register') && (
             <>
-              <div className="or"><span>atau</span></div>
-              <a className="btn google-btn" href={GOOGLE_URL}><GoogleIcon /> Lanjut dengan Google</a>
+              <div className="or"><span>{L('atau', 'or')}</span></div>
+              <a className="btn google-btn" href={GOOGLE_URL}><GoogleIcon />{L(' Lanjut dengan Google', ' Continue with Google')}</a>
             </>
           )}
           <p className="small muted" style={{ margin: 0, textAlign: 'center' }}>
-            {mode === 'login' && <>Belum punya akun? <a href="#/register">Daftar gratis</a></>}
-            {mode === 'register' && <>Sudah punya akun? <a href="#/login">Masuk</a></>}
-            {(mode === 'verify' || mode === 'forgot' || mode === 'reset') && <a href="#/login">Kembali ke halaman masuk</a>}
+            {mode === 'login' && <>{L('Belum punya akun? ', 'No account yet? ')}<a href="#/register">{L('Daftar gratis', 'Sign up free')}</a></>}
+            {mode === 'register' && <>{L('Sudah punya akun? ', 'Already have an account? ')}<a href="#/login">{L('Masuk', 'Log in')}</a></>}
+            {(mode === 'verify' || mode === 'forgot' || mode === 'reset') && <a href="#/login">{L('Kembali ke halaman masuk', 'Back to log in')}</a>}
           </p>
         </div>
         {mode === 'register' && (
           <p className="hint" style={{ textAlign: 'center', maxWidth: 420 }}>
-            Dengan mendaftar kamu menyetujui penggunaan data akun untuk menjalankan layanan Wanychat.
+            {L('Dengan mendaftar kamu menyetujui penggunaan data akun untuk menjalankan layanan Wanychat.', 'By signing up you agree to the use of your account data to run the Wanychat service.')}
           </p>
         )}
       </main>
 
       <footer className="auth-legal">
-        <p>Dengan {mode === 'register' ? 'mendaftar' : 'melanjutkan'}, kamu menyetujui <a href="/terms.html">Syarat Layanan</a> dan <a href="/privacy.html">Kebijakan Privasi</a> Wanychat.</p>
+        <p>{L('Dengan ', 'By ')}{mode === 'register' ? L('mendaftar', 'signing up') : L('melanjutkan', 'continuing')}{L(', kamu menyetujui ', ', you agree to the ')}<a href="/terms.html">{L('Syarat Layanan', 'Terms of Service')}</a>{L(' dan ', ' and ')}<a href="/privacy.html">{L('Kebijakan Privasi', 'Privacy Policy')}</a>{L(' Wanychat.', ' of Wanychat.')}</p>
         <nav aria-label="Legal">
-          <a href="/terms.html">Syarat Layanan</a><span aria-hidden>·</span><a href="/privacy.html">Kebijakan Privasi</a><span aria-hidden>·</span><a href="#/kontak">Kontak</a>
+          <a href="/terms.html">{L('Syarat Layanan', 'Terms of Service')}</a><span aria-hidden>·</span><a href="/privacy.html">{L('Kebijakan Privasi', 'Privacy Policy')}</a><span aria-hidden>·</span><a href="#/kontak">{L('Kontak', 'Contact')}</a>
         </nav>
         <p className="co">© {new Date().getFullYear()} PT Remotin Cloud Infrastructure</p>
       </footer>
@@ -153,8 +154,8 @@ function PasswordField({ id, label, value, onChange, autoComplete, hint }: { id:
       <div className="pw-wrap">
         <input id={id} className="input" type={show ? 'text' : 'password'} autoComplete={autoComplete} required minLength={8} maxLength={128}
           value={value} onChange={(e) => onChange(e.target.value)} />
-        <button type="button" className="pw-toggle" onClick={() => setShow(!show)} aria-label={show ? 'Sembunyikan password' : 'Tampilkan password'}>
-          {show ? 'Sembunyikan' : 'Lihat'}
+        <button type="button" className="pw-toggle" onClick={() => setShow(!show)} aria-label={show ? L('Sembunyikan password', 'Hide password') : L('Tampilkan password', 'Show password')}>
+          {show ? L('Sembunyikan', 'Hide') : L('Lihat', 'Show')}
         </button>
       </div>
       {hint && <p className="hint">{hint}</p>}
@@ -165,10 +166,10 @@ function PasswordField({ id, label, value, onChange, autoComplete, hint }: { id:
 function LoginForm({ email, setEmail, submit }: FormProps) {
   const [password, setPassword] = useState('')
   return (
-    <Form label="Masuk" onSubmit={() => submit('login', { email, password })}>
+    <Form label={L('Masuk', 'Log in')} onSubmit={() => submit('login', { email, password })}>
       <EmailField email={email} setEmail={setEmail} autoFocus />
       <PasswordField id="auth-pw" label="Password" value={password} onChange={setPassword} autoComplete="current-password" />
-      <a href="#/forgot" className="small" style={{ alignSelf: 'flex-end', marginTop: -6 }}>Lupa password?</a>
+      <a href="#/forgot" className="small" style={{ alignSelf: 'flex-end', marginTop: -6 }}>{L('Lupa password?', 'Forgot password?')}</a>
     </Form>
   )
 }
@@ -178,16 +179,16 @@ function RegisterForm({ email, setEmail, submit }: FormProps) {
   const [password, setPassword] = useState('')
   const [promo, setPromo] = useState(true)
   return (
-    <Form label="Buat akun" onSubmit={() => submit('register', { name, email, password, marketing_opt_in: promo })}>
+    <Form label={L('Buat akun', 'Create account')} onSubmit={() => submit('register', { name, email, password, marketing_opt_in: promo })}>
       <div className="field">
-        <label htmlFor="auth-name">Nama</label>
+        <label htmlFor="auth-name">{L('Nama', 'Name')}</label>
         <input id="auth-name" className="input" autoComplete="name" required maxLength={80} autoFocus value={name} onChange={(e) => setName(e.target.value)} />
       </div>
       <EmailField email={email} setEmail={setEmail} />
-      <PasswordField id="auth-pw" label="Password" value={password} onChange={setPassword} autoComplete="new-password" hint="Minimal 8 karakter, berisi huruf dan angka." />
+      <PasswordField id="auth-pw" label="Password" value={password} onChange={setPassword} autoComplete="new-password" hint={L('Minimal 8 karakter, berisi huruf dan angka.', 'At least 8 characters, with letters and numbers.')} />
       <label className="check-line small">
         <input type="checkbox" checked={promo} onChange={(e) => setPromo(e.target.checked)} />
-        Kirimi saya tips & promo Wanychat lewat email (bisa berhenti kapan saja)
+        {L('Kirimi saya tips & promo Wanychat lewat email (bisa berhenti kapan saja)', 'Send me Wanychat tips & offers by email (you can stop any time)')}
       </label>
     </Form>
   )
@@ -209,7 +210,7 @@ function CodeField({ code, setCode }: { code: string; setCode: (v: string) => vo
   useEffect(() => { ref.current?.focus() }, [])
   return (
     <div className="field">
-      <label htmlFor="auth-code">Kode 6 digit</label>
+      <label htmlFor="auth-code">{L('Kode 6 digit', '6-digit code')}</label>
       <input id="auth-code" ref={ref} className="input otp-input" inputMode="numeric" autoComplete="one-time-code" maxLength={6} required
         pattern="\d{6}" value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))} />
     </div>
@@ -221,11 +222,11 @@ function Resend({ email, purpose, submit }: { email: string; purpose: 'verify' |
   const [busy, setBusy] = useState(false)
   return (
     <p className="small muted" style={{ margin: 0 }}>
-      Tidak menerima email? Cek folder spam/promosi.{' '}
-      {left > 0 ? <span>Kirim ulang dalam {left} dtk.</span> : (
+      {L('Tidak menerima email? Cek folder spam/promosi.', 'No email? Check your spam/promotions folder.')}{' '}
+      {left > 0 ? <span>{L('Kirim ulang dalam ', 'Resend in ')}{left}{L(' dtk.', ' s.')}</span> : (
         <button type="button" className="linklike" disabled={busy || !email}
           onClick={async () => { setBusy(true); await submit('otp.resend', { email, purpose }, () => setLeft(60)); setBusy(false) }}>
-          Kirim ulang kode
+          {L('Kirim ulang kode', 'Resend code')}
         </button>
       )}
     </p>
@@ -237,7 +238,7 @@ function VerifyForm({ email, setEmail, submit }: FormProps) {
   const known = useRef(!!email).current
   return (
     <>
-      <Form label="Verifikasi" onSubmit={() => submit('otp.verify', { email, code })}>
+      <Form label={L('Verifikasi', 'Verify')} onSubmit={() => submit('otp.verify', { email, code })}>
         {!known && <EmailField email={email} setEmail={setEmail} />}
         <CodeField code={code} setCode={setCode} />
       </Form>
@@ -248,7 +249,7 @@ function VerifyForm({ email, setEmail, submit }: FormProps) {
 
 function ForgotForm({ email, setEmail, submit }: FormProps) {
   return (
-    <Form label="Kirim kode" onSubmit={() => submit('password.forgot', { email })}>
+    <Form label={L('Kirim kode', 'Send code')} onSubmit={() => submit('password.forgot', { email })}>
       <EmailField email={email} setEmail={setEmail} autoFocus />
     </Form>
   )
@@ -260,10 +261,10 @@ function ResetForm({ email, setEmail, submit }: FormProps) {
   const known = useRef(!!email).current
   return (
     <>
-      <Form label="Simpan password baru" onSubmit={() => submit('password.reset', { email, code, password })}>
+      <Form label={L('Simpan password baru', 'Save new password')} onSubmit={() => submit('password.reset', { email, code, password })}>
         {!known && <EmailField email={email} setEmail={setEmail} />}
         <CodeField code={code} setCode={setCode} />
-        <PasswordField id="auth-pw" label="Password baru" value={password} onChange={setPassword} autoComplete="new-password" hint="Minimal 8 karakter, berisi huruf dan angka. Semua perangkat lain akan dikeluarkan." />
+        <PasswordField id="auth-pw" label={L('Password baru', 'New password')} value={password} onChange={setPassword} autoComplete="new-password" hint={L('Minimal 8 karakter, berisi huruf dan angka. Semua perangkat lain akan dikeluarkan.', 'At least 8 characters, with letters and numbers. All other devices will be logged out.')} />
       </Form>
       <Resend email={email} purpose="reset" submit={submit} />
     </>

@@ -1,5 +1,6 @@
 import { Icon } from './Icon'
 import { cloneElement, createContext, isValidElement, useCallback, useContext, useEffect, useId, useState, type CSSProperties, type ReactElement, type ReactNode } from 'react'
+import { byLang, L, locale } from '../i18n'
 
 // Label otomatis terhubung ke input tunggal di dalamnya (aksesibilitas & klik label)
 export function Field(props: { label: string; hint?: ReactNode; children: ReactNode; htmlFor?: string }) {
@@ -52,11 +53,11 @@ export function Segmented<T extends string>(props: { value: T; options: { value:
 }
 
 export function Spinner() {
-  return <span className="spin" aria-label="memuat" />
+  return <span className="spin" aria-label={L('memuat', 'loading')} />
 }
 
 // Loader: logo Wanychat melayang naik-turun dengan bayangan (diam untuk prefers-reduced-motion). full = satu layar penuh.
-export function Loader({ label = 'Memuat…', full }: { label?: string; full?: boolean }) {
+export function Loader({ label = L('Memuat…', 'Loading…'), full }: { label?: string; full?: boolean }) {
   return (
     <div className={'logo-loader' + (full ? ' full' : '')} role="status" aria-live="polite">
       <span className="logo-float" aria-hidden><img src="/brand/maskot-bening.webp" width={88} height={88} alt="" /></span>
@@ -85,7 +86,7 @@ export function Confirm(props: { title: string; body: ReactNode; confirmLabel: s
         <h3 className="card-title">{props.title}</h3>
         <div className="muted">{props.body}</div>
         <div className="row modal-actions">
-          <button className="btn" onClick={props.onCancel}>Batal</button>
+          <button className="btn" onClick={props.onCancel}>{L('Batal', 'Cancel')}</button>
           <button className={'btn ' + (props.tone === 'primary' ? 'dark' : 'danger')} onClick={props.onConfirm} autoFocus>{props.confirmLabel}</button>
         </div>
       </div>
@@ -128,45 +129,45 @@ export function timeAgo(iso?: string | null) {
   const s = Math.round((Date.now() - d) / 1000)
   if (s < 0) {
     const m = Math.round(-s / 60)
-    return m < 60 ? `dalam ${m} mnt` : `dalam ${Math.round(m / 60)} jam`
+    return m < 60 ? L(`dalam ${m} mnt`, `in ${m} min`) : L(`dalam ${Math.round(m / 60)} jam`, `in ${Math.round(m / 60)} h`)
   }
-  if (s < 60) return 'baru saja'
-  if (s < 3600) return `${Math.floor(s / 60)} mnt lalu`
-  if (s < 86400) return `${Math.floor(s / 3600)} jam lalu`
-  return new Date(iso).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
+  if (s < 60) return L('baru saja', 'just now')
+  if (s < 3600) return L(`${Math.floor(s / 60)} mnt lalu`, `${Math.floor(s / 60)} min ago`)
+  if (s < 86400) return L(`${Math.floor(s / 3600)} jam lalu`, `${Math.floor(s / 3600)} h ago`)
+  return new Date(iso).toLocaleDateString(locale(), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
 }
 
-export const EVENT_META: Record<string, { label: string; color: string; icon: string }> = {
-  comment_in: { label: 'Komentar masuk', color: 'blue', icon: 'chat' },
-  comment_reply: { label: 'Balas komentar', color: 'purple', icon: 'reply' },
-  private_reply: { label: 'DM pertama', color: 'pink', icon: 'mail' },
-  button_tap: { label: 'Tombol ditekan', color: 'yellow', icon: 'tap' },
-  dm_in: { label: 'DM masuk', color: 'blue', icon: 'inbox' },
-  dm_out: { label: 'DM terkirim', color: 'pink', icon: 'send' },
-  ai_reply: { label: 'Balasan AI', color: 'green', icon: 'spark' },
+export const EVENT_META: Record<string, { label: string; color: string; icon: string }> = byLang(() => ({
+  comment_in: { label: L('Komentar masuk', 'Comments in'), color: 'blue', icon: 'chat' },
+  comment_reply: { label: L('Balas komentar', 'Comment reply'), color: 'purple', icon: 'reply' },
+  private_reply: { label: L('DM pertama', 'First DM'), color: 'pink', icon: 'mail' },
+  button_tap: { label: L('Tombol ditekan', 'Button taps'), color: 'yellow', icon: 'tap' },
+  dm_in: { label: L('DM masuk', 'DMs in'), color: 'blue', icon: 'inbox' },
+  dm_out: { label: L('DM terkirim', 'DMs sent'), color: 'pink', icon: 'send' },
+  ai_reply: { label: L('Balasan AI', 'AI replies'), color: 'green', icon: 'spark' },
   followup: { label: 'Follow-up', color: 'orange', icon: 'clock' },
-  quota: { label: 'Kuota habis', color: 'orange', icon: 'stop' },
-  security: { label: 'Keamanan', color: 'red', icon: 'shield' },
-  tt_comment_in: { label: 'Komentar TikTok', color: 'blue', icon: 'chat' },
-  tt_reply: { label: 'Balas komentar', color: 'purple', icon: 'reply' },
-  tt_ai_reply: { label: 'Balasan AI', color: 'green', icon: 'spark' },
-  tt_hide: { label: 'Disembunyikan', color: 'orange', icon: 'eyeoff' },
-  tt_error: { label: 'Koneksi TikTok', color: 'red', icon: 'alert' },
-  tt_video_gone: { label: 'Video tidak tersedia', color: 'orange', icon: 'alert' },
-  fb_hide: { label: 'Disembunyikan', color: 'orange', icon: 'eyeoff' },
-  fb_like: { label: 'Disukai', color: 'pink', icon: 'heart' },
-  ref_in: { label: 'Buka link m.me', color: 'green', icon: 'link' },
-  menu_tap: { label: 'Menu / ice breaker', color: 'yellow', icon: 'tap' },
-  admin_reply: { label: 'Admin membalas', color: 'purple', icon: 'user' },
-  paused: { label: 'Automasi dijeda', color: 'orange', icon: 'clock' },
-  post_published: { label: 'Post terbit', color: 'green', icon: 'send' },
-  post_failed: { label: 'Post gagal', color: 'red', icon: 'send' },
-  ai_dm: { label: 'Balasan AI', color: 'green', icon: 'spark' },
-  wa_status: { label: 'Gagal terkirim', color: 'red', icon: 'alert' },
-  order_new: { label: 'Pesanan baru', color: 'green', icon: 'bag' },
-  order_proof: { label: 'Bukti bayar', color: 'blue', icon: 'image' },
-  order_error: { label: 'Pesanan', color: 'orange', icon: 'bag' },
-}
+  quota: { label: L('Kuota habis', 'Quota used up'), color: 'orange', icon: 'stop' },
+  security: { label: L('Keamanan', 'Security'), color: 'red', icon: 'shield' },
+  tt_comment_in: { label: L('Komentar TikTok', 'TikTok comment'), color: 'blue', icon: 'chat' },
+  tt_reply: { label: L('Balas komentar', 'Comment reply'), color: 'purple', icon: 'reply' },
+  tt_ai_reply: { label: L('Balasan AI', 'AI replies'), color: 'green', icon: 'spark' },
+  tt_hide: { label: L('Disembunyikan', 'Hidden'), color: 'orange', icon: 'eyeoff' },
+  tt_error: { label: L('Koneksi TikTok', 'TikTok connection'), color: 'red', icon: 'alert' },
+  tt_video_gone: { label: L('Video tidak tersedia', 'Video unavailable'), color: 'orange', icon: 'alert' },
+  fb_hide: { label: L('Disembunyikan', 'Hidden'), color: 'orange', icon: 'eyeoff' },
+  fb_like: { label: L('Disukai', 'Liked'), color: 'pink', icon: 'heart' },
+  ref_in: { label: L('Buka link m.me', 'Opened m.me link'), color: 'green', icon: 'link' },
+  menu_tap: { label: L('Menu / ice breaker', 'Menu / ice breaker'), color: 'yellow', icon: 'tap' },
+  admin_reply: { label: L('Admin membalas', 'Admin replied'), color: 'purple', icon: 'user' },
+  paused: { label: L('Automasi dijeda', 'Automation paused'), color: 'orange', icon: 'clock' },
+  post_published: { label: L('Post terbit', 'Published posts'), color: 'green', icon: 'send' },
+  post_failed: { label: L('Post gagal', 'Post failed'), color: 'red', icon: 'send' },
+  ai_dm: { label: L('Balasan AI', 'AI replies'), color: 'green', icon: 'spark' },
+  wa_status: { label: L('Gagal terkirim', 'Not delivered'), color: 'red', icon: 'alert' },
+  order_new: { label: L('Pesanan baru', 'New order'), color: 'green', icon: 'bag' },
+  order_proof: { label: L('Bukti bayar', 'Payment proof'), color: 'blue', icon: 'image' },
+  order_error: { label: L('Pesanan', 'Orders'), color: 'orange', icon: 'bag' },
+}))
 
 export function Brand({ size = 20 }: { size?: number }) {
   return (
@@ -177,7 +178,7 @@ export function Brand({ size = 20 }: { size?: number }) {
 }
 
 // Status log dalam bahasa manusia (bukan kode mentah ok/error)
-export const STATUS_LABEL: Record<string, string> = { ok: 'Berhasil', error: 'Gagal', skipped: 'Dilewati' }
+export const STATUS_LABEL: Record<string, string> = byLang(() => ({ ok: L('Berhasil', 'Success'), error: L('Gagal', 'Failed'), skipped: L('Dilewati', 'Skipped') }))
 
 // Foto profil akun sosial. URL foto Instagram/Facebook/TikTok ditandatangani CDN dan kedaluwarsa
 // (parameter oe= / x-expires=), jadi foto akun yang jarang dibuka bisa rusak sampai backend memperbaruinya.

@@ -17,5 +17,5 @@ const after = q.after ? new Date(q.after).getTime() : 0;
 const changed = all.filter(c => !after || viewMs(c.updatedAt) >= after || c.conv_id === q.conv);
 const messages = after ? $('Baca Pesan Baru').all().map(i => i.json).filter(r => r && r.id).sort((a, b) => viewMs(a.sent_at) - viewMs(b.sent_at) || a.id - b.id).map(msgView) : [];
 return [{ json: { mark, conv: q.conv, gid: q.gid, read_at: new Date().toISOString(), response: Object.assign({
-  ok: true, cursor: q.cursor, full: !after, unread: all.filter(chatUnread).length, conversations: changed.map(c => convView(c, paused[c.account_id + ':' + c.contact_id])), messages,
+  ok: true, cursor: q.cursor, full: !after, unread: all.filter(c => chatUnread(c) || chatDue(c)).length, conversations: changed.map(c => convView(c, paused[c.account_id + ':' + c.contact_id])), messages,
 }, after ? {} : { accounts: q.accounts }) } }];

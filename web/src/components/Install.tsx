@@ -1,9 +1,10 @@
 import { useInstall } from '../pwa'
 import { useToast } from './ui'
+import { getLang, L } from '../i18n'
 
 // Tombol "Pasang aplikasi" (PWA). Android/desktop: prompt bawaan browser. iPhone: petunjuk Safari.
 // en: teks bahasa Inggris (dipakai landing saat toggle EN aktif; dasbor tetap Bahasa Indonesia)
-export function InstallButton({ className = 'btn sm', en = false }: { className?: string; en?: boolean }) {
+export function InstallButton({ className = 'btn sm', en = getLang() === 'en' }: { className?: string; en?: boolean }) {
   const toast = useToast()
   const app = useInstall()
   if (app.installed || (!app.canInstall && !app.ios)) return null
@@ -22,13 +23,13 @@ export function InstallCard() {
   return (
     <section className="card stack tint-blue">
       <div>
-        <h2 className="card-title">Aplikasi Wanychat</h2>
+        <h2 className="card-title">{L('Aplikasi Wanychat', 'Wanychat app')}</h2>
         <p className="card-sub" style={{ margin: 0, color: 'inherit' }}>
           {app.installed
-            ? 'Sudah terpasang di perangkat ini. Buka dari ikon Wanychat di layar utama.'
+            ? L('Sudah terpasang di perangkat ini. Buka dari ikon Wanychat di layar utama.', 'Already installed on this device. Open it from the Wanychat icon on your home screen.')
             : app.canInstall || app.ios
-              ? 'Pasang di HP atau laptop supaya dasbor terbuka seperti aplikasi, tanpa mengetik alamat.'
-              : 'Buka wanychat.remot.in di Chrome (Android/PC) atau Safari (iPhone) untuk memasang aplikasi.'}
+              ? L('Pasang di HP atau laptop supaya dasbor terbuka seperti aplikasi, tanpa mengetik alamat.', 'Install it on your phone or laptop so the dashboard opens like an app, without typing the address.')
+              : L('Buka wanychat.remot.in di Chrome (Android/PC) atau Safari (iPhone) untuk memasang aplikasi.', 'Open wanychat.remot.in in Chrome (Android/PC) or Safari (iPhone) to install the app.')}
         </p>
       </div>
       <InstallButton className="btn" />
