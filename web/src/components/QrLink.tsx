@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import qrcode from 'qrcode-generator'
+import { L } from '../i18n'
 
 // QR code untuk link m.me: dibuat di browser (tanpa layanan luar), bisa diunduh sebagai PNG untuk dicetak.
 function qrPng(text: string, cell = 12, margin = 4): string {
@@ -39,17 +40,17 @@ function QrModal({ link, code, onClose }: { link: string; code: string; onClose:
     return () => window.removeEventListener('keydown', esc)
   }, [src, onClose])
   return (
-    <div className="overlay" role="dialog" aria-modal="true" aria-label="QR code link m.me" onClick={onClose}>
+    <div className="overlay" role="dialog" aria-modal="true" aria-label={L('QR code link m.me', 'QR code for the m.me link')} onClick={onClose}>
       <div className="card modal stack" style={{ alignItems: 'center', textAlign: 'center' }} onClick={(e) => e.stopPropagation()}>
-        <h3 className="card-title" style={{ margin: 0 }}>QR code link m.me</h3>
+        <h3 className="card-title" style={{ margin: 0 }}>{L('QR code link m.me', 'QR code for the m.me link')}</h3>
         {ready
-          ? <img src={src} alt={`QR code untuk ${link}`} width={240} height={240} style={{ imageRendering: 'pixelated', borderRadius: 8 }} />
-          : <p className="small muted">QR code gagal dibuat.</p>}
+          ? <img src={src} alt={L(`QR code untuk ${link}`, `QR code for ${link}`)} width={240} height={240} style={{ imageRendering: 'pixelated', borderRadius: 8 }} />
+          : <p className="small muted">{L('QR code gagal dibuat.', 'The QR code could not be created.')}</p>}
         <code className="small" style={{ wordBreak: 'break-all' }}>{link}</code>
-        <p className="hint" style={{ margin: 0 }}>Pindai dengan kamera HP untuk langsung membuka Messenger Page ini. Cetak di kemasan, struk, atau poster.</p>
+        <p className="hint" style={{ margin: 0 }}>{L('Pindai dengan kamera HP untuk langsung membuka Messenger Page ini. Cetak di kemasan, struk, atau poster.', 'Scan with a phone camera to open this Page\'s Messenger. Print it on packaging, receipts, or posters.')}</p>
         <div className="row modal-actions" style={{ justifyContent: 'center' }}>
-          <button className="btn" onClick={onClose}>Tutup</button>
-          {ready && <a className="btn dark" href={src} download={`qr-mme-${code || 'link'}.png`}>Unduh PNG</a>}
+          <button className="btn" onClick={onClose}>{L('Tutup', 'Close')}</button>
+          {ready && <a className="btn dark" href={src} download={`qr-mme-${code || 'link'}.png`}>{L('Unduh PNG', 'Download PNG')}</a>}
         </div>
       </div>
     </div>

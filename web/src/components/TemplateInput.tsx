@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent } from 'react'
+import { byLang, L } from '../i18n'
 
 // Kolom pesan dengan variabel ({username}, {nama}) sebagai chip yang tidak bisa diketik atau diubah isinya.
 // Chip diambil dari baris di bawah kolom: seret ke posisi yang diinginkan, atau klik untuk menyisipkan di posisi kursor.
@@ -9,19 +10,19 @@ export interface TplVar { key: VarKey; label: string; desc: string; hidden?: boo
 
 // Arti token per kanal mengikuti fill() di n8n: Instagram & TikTok punya @handle; Facebook & WhatsApp hanya nama profil
 // (di sana {username} dan {nama} sama-sama nama profil, jadi {username} hanya ditampilkan, tidak ditawarkan).
-const AT: TplVar = { key: 'username', label: '@username', desc: 'mention, mis. @pembeli' }
-const HANDLE: TplVar = { key: 'nama', label: 'username', desc: 'tanpa @, mis. pembeli' }
+const AT: TplVar = byLang(() => ({ key: 'username', label: '@username', desc: L('mention, mis. @pembeli', 'mention, e.g. @buyer') }))
+const HANDLE: TplVar = byLang(() => ({ key: 'nama', label: 'username', desc: L('tanpa @, mis. pembeli', 'without @, e.g. buyer') }))
 const profile = (desc: string): TplVar[] => [
-  { key: 'nama', label: 'nama profil', desc },
-  { key: 'username', label: 'nama profil', desc, hidden: true },
+  { key: 'nama', label: L('nama profil', 'profile name'), desc },
+  { key: 'username', label: L('nama profil', 'profile name'), desc, hidden: true },
 ]
-export const VARS = {
+export const VARS = byLang(() => ({
   igComment: [AT, HANDLE],
   igDm: [HANDLE, AT],
   tiktok: [AT, HANDLE],
-  fb: profile('mis. Budi Santoso'),
-  wa: profile('nama WhatsApp pelanggan'),
-} satisfies Record<string, TplVar[]>
+  fb: profile(L('mis. Budi Santoso', 'e.g. Budi Santoso')),
+  wa: profile(L('nama WhatsApp pelanggan', 'customer\'s WhatsApp name')),
+} satisfies Record<string, TplVar[]>))
 
 const MIME = 'application/x-wany-var'
 const TOKENS = /\{(username|nama)\}/gi
@@ -383,7 +384,7 @@ export function TemplateInput({ value, onChange, vars, rows = 3, placeholder, la
       />
       {palette.length > 0 && (
         <div className="tpl-vars">
-          <span className="tpl-vars-label"><span className="fine">Seret ke kolom atau klik:</span><span className="coarse">Ketuk untuk menyisipkan:</span></span>
+          <span className="tpl-vars-label"><span className="fine">{L('Seret ke kolom atau klik:', 'Drag into the field or click:')}</span><span className="coarse">{L('Ketuk untuk menyisipkan:', 'Tap to insert:')}</span></span>
           {palette.map((v) => (
             <span className="tpl-var" key={v.key}>
               <button
@@ -391,7 +392,7 @@ export function TemplateInput({ value, onChange, vars, rows = 3, placeholder, la
                 className="var-chip"
                 draggable={!disabled}
                 disabled={disabled}
-                title={`Sisipkan ${v.label} (${v.desc})`}
+                title={L(`Sisipkan ${v.label} (${v.desc})`, `Insert ${v.label} (${v.desc})`)}
                 onClick={() => insertVar(v.key)}
                 onDragStart={(e) => {
                   e.dataTransfer.setData(MIME, v.key)

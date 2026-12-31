@@ -109,11 +109,16 @@ COLUMNS = {
     'conversations': {'conv_id': 'string', 'owner_id': 'string', 'channel': 'string', 'account_id': 'string', 'contact_id': 'string',
                       'username': 'string', 'name': 'string', 'avatar': 'string', 'last_text': 'string', 'last_type': 'string',
                       'last_dir': 'string', 'last_source': 'string', 'last_mid': 'string', 'last_at': 'date', 'last_in_at': 'date',
-                      'read_at': 'date', 'done_at': 'date'},
+                      'read_at': 'date', 'done_at': 'date', 'labels': 'string', 'starred': 'boolean', 'remind_at': 'date'},
     'messages': {'conv_id': 'string', 'owner_id': 'string', 'channel': 'string', 'account_id': 'string', 'contact_id': 'string',
                  'mid': 'string', 'dir': 'string', 'source': 'string', 'type': 'string', 'text': 'string', 'media': 'string',
                  'has_media': 'boolean', 'status': 'string', 'error': 'string', 'sent_at': 'date', 'client_ref': 'string',
                  'rule_name': 'string'},
+    # Inbox: label (name + color) dan balasan cepat (name + body) buatan admin
+    'inbox_kit': {'owner_id': 'string', 'kind': 'string', 'uid': 'string', 'name': 'string', 'color': 'string', 'body': 'string'},
+    # Inbox: balasan terjadwal. status pending | sending | sent | failed | cancelled; ref = client_ref pesan yang akan dikirim
+    'outbox': {'ref': 'string', 'owner_id': 'string', 'conv_id': 'string', 'channel': 'string', 'account_id': 'string', 'contact_id': 'string',
+               'text': 'string', 'media': 'string', 'send_at': 'date', 'status': 'string', 'error': 'string'},
     # early access (mode beta): satu baris per akun Wanychat (uid). status pending | approved | rejected + isi form pendaftaran
     'beta': {'uid': 'string', 'email': 'string', 'name': 'string', 'status': 'string', 'platform': 'string', 'social': 'string',
              'business': 'string', 'plan': 'string', 'note': 'string', 'applied_at': 'date', 'decided_at': 'date'},

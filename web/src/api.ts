@@ -1,4 +1,5 @@
 import type { Plan } from './plans'
+import { byLang, L, loadServerText, S } from './i18n'
 
 // Client for the "Wanychat · Admin API" webhook in n8n (proxied as /api by Vite locally, by vercel.json in production)
 
@@ -208,13 +209,19 @@ export interface InboxConv {
   unread: boolean
   done: boolean
   paused_until: string // bot diam sampai waktu ini
+  labels?: string[] // id label (InboxKit kind 'label')
+  starred?: boolean
+  remind_at?: string // pengingat untuk admin
 }
-export interface InboxMedia { t: string; url: string; name: string; mime: string }
+export interface InboxMedia { t: string; url: string; name: string; mime: string; key?: string }
+// Balasan yang menunggu jam kirim, dan label / balasan cepat buatan admin
+export interface InboxJob { ref: string; text: string; at: string; media: InboxMedia[] }
+export interface InboxKit { id: string; kind: 'label' | 'reply'; name: string; color: string; body: string }
 export interface InboxMsg {
   id: number
   mid: string
   dir: 'in' | 'out'
-  source: 'customer' | 'bot' | 'ai' | 'admin' | 'app'
+  source: 'customer' | 'bot' | 'ai' | 'admin' | 'app' | 'note' // note = catatan internal, tidak pernah dikirim
   type: string
   text: string
   status: 'ok' | 'error' | 'sending'
@@ -226,7 +233,7 @@ export interface InboxMsg {
 }
 export interface InboxOrder { order_id: string; status: OrderStatus; total: number; items: { name: string; qty: number }[]; created_at: string }
 export interface InboxSync { cursor: string; full: boolean; unread: number; conversations: InboxConv[]; messages: InboxMsg[]; accounts?: InboxAccount[] }
-export interface InboxThread { conversation: InboxConv; more: boolean; messages: InboxMsg[]; orders: InboxOrder[] }
+export interface InboxThread { conversation: InboxConv; more: boolean; messages: InboxMsg[]; orders: InboxOrder[]; scheduled?: InboxJob[] }
 
 export interface Media {
   id: string
@@ -385,17 +392,18 @@ async function post<T>(url: string, headers: Record<string, string>, action: str
       body: JSON.stringify({ action, payload }),
     })
   } catch {
-    throw new ApiError('Tidak bisa terhubung ke server. Periksa koneksi internet kamu.', 0)
+    throw new ApiError(L('Tidak bisa terhubung ke server. Periksa koneksi internet kamu.', 'Cannot reach the server. Check your internet connection.'), 0)
   }
   let data: { ok?: boolean; error?: string } & Record<string, unknown>
   try {
     data = await res.json()
   } catch {
-    throw new ApiError(`Server sedang bermasalah (HTTP ${res.status}). Coba lagi sebentar lagi.`, res.status)
+    throw new ApiError(L(`Server sedang bermasalah (HTTP ${res.status}). Coba lagi sebentar lagi.`, `The server is having problems (HTTP ${res.status}). Try again in a moment.`), res.status)
   }
   // Akun ditahan mode beta (mis. akses dicabut saat panel masih terbuka): App memuat ulang status dan menampilkan layar tunggu
   if (!data.ok && data.beta_hold && url !== '/sa-api') window.dispatchEvent(new Event(BETA_HOLD_EVENT))
-  if (!data.ok) throw Object.assign(new ApiError(data.error || 'Permintaan gagal', res.status), { data })
+  if (!data.ok) await loadServerText()
+  if (!data.ok) throw Object.assign(new ApiError(S(data.error) || L('Permintaan gagal', 'Request failed'), res.status), { data })
   return data as T
 }
 
@@ -468,29 +476,29 @@ export const emptyRule = (): Rule => ({
 })
 
 // Template automasi siap pakai (Beranda): dipilih di Beranda, dibuka di editor halaman Automasi
-export const RULE_TEMPLATES: { id: string; title: string; desc: string; rule: Partial<Rule> }[] = [
+export const RULE_TEMPLATES: { id: string; title: string; desc: string; rule: Partial<Rule> }[] = byLang(() => [
   {
-    id: 'katalog', title: 'Kirim katalog lewat DM', desc: 'Orang komentar "katalog" atau "harga", langsung dapat DM berisi tombol ke katalogmu.',
+    id: 'katalog', title: L('Kirim katalog lewat DM', 'Send the catalog by DM'), desc: L('Orang komentar "katalog" atau "harga", langsung dapat DM berisi tombol ke katalogmu.', 'People comment "catalog" or "price" and get a DM with a button to your catalog.'),
     rule: { name: 'Kirim katalog', keywords: 'katalog, harga, pricelist', dm_message: 'Halo {nama}! Makasih udah komen. Tekan tombol di bawah ya, katalog lengkapnya aku kirim.', dm_button_title: 'Lihat katalog', dm_content: 'Ini katalog + harga lengkapnya kak: (tempel link katalogmu)' },
   },
   {
-    id: 'giveaway', title: 'Catat peserta giveaway', desc: 'Setiap komentar "ikut" dibalas publik, lalu peserta dapat DM berisi syarat dan link.',
+    id: 'giveaway', title: L('Catat peserta giveaway', 'Track giveaway entries'), desc: L('Setiap komentar "ikut" dibalas publik, lalu peserta dapat DM berisi syarat dan link.', 'Every "join" comment gets a public reply, then the participant gets a DM with the rules and link.'),
     rule: { name: 'Giveaway', keywords: 'ikut, mau, join', comment_replies: 'Sudah tercatat {username}, cek DM ya\nSiap {username}, syaratnya ada di DM', dm_message: 'Makasih sudah ikut giveaway, {nama}! Tekan tombol untuk lihat syarat lengkapnya.', dm_button_title: 'Lihat syarat', dm_content: 'Syarat giveaway: (tulis syaratnya di sini)' },
   },
   {
-    id: 'tanya-ai', title: 'Jawab pertanyaan pakai AI', desc: 'Pertanyaan seperti "ready?" atau "bisa COD?" dijawab AI dari info produk yang kamu tulis.',
+    id: 'tanya-ai', title: L('Jawab pertanyaan pakai AI', 'Answer questions with AI'), desc: L('Pertanyaan seperti "ready?" atau "bisa COD?" dijawab AI dari info produk yang kamu tulis.', 'Questions like "in stock?" or "cash on delivery?" are answered by AI from your product info.'),
     rule: { name: 'Tanya produk (AI)', keywords: 'ready, cod, ukuran, stok', ai_fallback: true, ai_context: 'Tulis info produkmu di sini: harga, ukuran, stok, ongkir, cara order.' },
   },
-]
+])
 // Template automasi Page Facebook (dasbor Facebook)
-export const FB_TEMPLATES: typeof RULE_TEMPLATES = [
+export const FB_TEMPLATES: typeof RULE_TEMPLATES = byLang(() => [
   RULE_TEMPLATES[0],
   {
-    id: 'fb-spam', title: 'Sembunyikan spam', desc: 'Komentar berisi judi online, pinjol, atau promosi liar langsung disembunyikan dari publik.',
-    rule: { name: 'Sembunyikan spam', keywords: 'slot, judi, gacor, togel, pinjol, deposit, maxwin', hide_comment: true, like_comment: false, comment_replies: '', dm_message: '', dm_button_title: '' },
+    id: 'fb-spam', title: L('Sembunyikan spam', 'Hide spam'), desc: L('Komentar berisi judi online, pinjol, atau promosi liar langsung disembunyikan dari publik.', 'Comments with online gambling, loan offers, or unwanted promos are hidden from the public right away.'),
+    rule: { name: L('Sembunyikan spam', 'Hide spam'), keywords: 'slot, judi, gacor, togel, pinjol, deposit, maxwin', hide_comment: true, like_comment: false, comment_replies: '', dm_message: '', dm_button_title: '' },
   },
   RULE_TEMPLATES[2],
-]
+])
 const TPL = 'wany_tpl'
 export const pendingTemplate = {
   set: (id: string) => { try { sessionStorage.setItem(TPL, id) } catch { /* mode privat */ } },

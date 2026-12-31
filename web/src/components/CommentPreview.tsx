@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { Icon } from './Icon'
+import { byLang, L } from '../i18n'
 
 // Pratinjau kolom komentar mirip aplikasi aslinya (Instagram, Facebook, TikTok): komentar pembeli + balasan otomatis
 // akun/Page sebagai balasan berutas. Dipakai editor automasi saat kolom "Balas komentar" sedang diisi.
@@ -18,7 +19,7 @@ interface Props {
   post?: { thumb?: string; caption?: string } | null // post tertentu yang dipilih
 }
 
-const TITLE: Record<CommentPlatform, string> = { instagram: 'Komentar', facebook: 'Komentar', tiktok: '2 komentar' }
+const TITLE: Record<CommentPlatform, string> = byLang(() => ({ instagram: L('Komentar', 'Comments'), facebook: L('Komentar', 'Comments'), tiktok: L('2 komentar', '2 comments') }))
 
 export function CommentPreview({ platform, owner, ownerAvatar, commenter, comment, replies = [], ai, hidden, liked, post }: Props) {
   const [i, setI] = useState(0)
@@ -33,10 +34,10 @@ export function CommentPreview({ platform, owner, ownerAvatar, commenter, commen
     <div className="stack" style={{ gap: 8 }}>
       {n > 1 && !hidden && (
         <div className="cp-pager">
-          <span>Variasi {at + 1} dari {n} <span className="muted">(dipilih acak)</span></span>
+          <span>{L('Variasi ', 'Variation ')}{at + 1}{L(' dari ', ' of ')}{n} <span className="muted">{L('(dipilih acak)', '(picked at random)')}</span></span>
           <span className="row" style={{ gap: 4 }}>
-            <button type="button" className="btn sm icon" aria-label="Variasi sebelumnya" onClick={() => setI((at - 1 + n) % n)}><Icon name="left" size={14} /></button>
-            <button type="button" className="btn sm icon" aria-label="Variasi berikutnya" onClick={() => setI((at + 1) % n)}><Icon name="right" size={14} /></button>
+            <button type="button" className="btn sm icon" aria-label={L('Variasi sebelumnya', 'Previous variation')} onClick={() => setI((at - 1 + n) % n)}><Icon name="left" size={14} /></button>
+            <button type="button" className="btn sm icon" aria-label={L('Variasi berikutnya', 'Next variation')} onClick={() => setI((at + 1) % n)}><Icon name="right" size={14} /></button>
           </span>
         </div>
       )}
@@ -54,19 +55,19 @@ export function CommentPreview({ platform, owner, ownerAvatar, commenter, commen
             </div>
           )}
           <div className="cp-list">
-            <Item platform={platform} name={commenter} avatar={<Av name={commenter} />} time="2 mnt" text={text(comment)} hidden={hidden} liked={liked} likes={liked ? 1 : 0} />
+            <Item platform={platform} name={commenter} avatar={<Av name={commenter} />} time={L('2 mnt', '2 min')} text={text(comment)} hidden={hidden} liked={liked} likes={liked ? 1 : 0} />
             {showReply && (
               <div className="cp-thread">
-                <Item platform={platform} name={owner} avatar={<Av name={owner} src={ownerAvatar} owner />} time="1 mnt" owner
-                  text={reply ? text(reply) : <span className="cp-ai"><Icon name="spark" size={13} /> Dijawab AI sesuai konteks & katalog</span>} />
+                <Item platform={platform} name={owner} avatar={<Av name={owner} src={ownerAvatar} owner />} time={L('1 mnt', '1 min')} owner
+                  text={reply ? text(reply) : <span className="cp-ai"><Icon name="spark" size={13} />{L(' Dijawab AI sesuai konteks & katalog', ' Answered by AI from your context & catalog')}</span>} />
               </div>
             )}
-            {hidden && <div className="cp-hidden"><Icon name="eyeoff" size={13} /> Disembunyikan otomatis: hanya penulis & temannya yang bisa melihat</div>}
-            {!showReply && !hidden && <div className="cp-none">Tidak dibalas di kolom komentar{platform === 'tiktok' ? '' : ' (hanya DM)'}</div>}
+            {hidden && <div className="cp-hidden"><Icon name="eyeoff" size={13} />{L(' Disembunyikan otomatis: hanya penulis & temannya yang bisa melihat', ' Hidden automatically: only the author & their friends can see it')}</div>}
+            {!showReply && !hidden && <div className="cp-none">{L('Tidak dibalas di kolom komentar', 'No reply in the comments')}{platform === 'tiktok' ? '' : L(' (hanya DM)', ' (DM only)')}</div>}
           </div>
           <div className="cp-input">
             <Av name={owner} src={ownerAvatar} owner small />
-            <span>{platform === 'facebook' ? 'Tulis komentar…' : platform === 'tiktok' ? 'Tambahkan komentar…' : `Tambahkan komentar untuk ${commenter}…`}</span>
+            <span>{platform === 'facebook' ? L('Tulis komentar…', 'Write a comment…') : platform === 'tiktok' ? L('Tambahkan komentar…', 'Add a comment…') : L(`Tambahkan komentar untuk ${commenter}…`, `Add a comment for ${commenter}…`)}</span>
           </div>
         </div>
       </div>
@@ -83,12 +84,12 @@ function Item({ platform, name, avatar, time, text, owner, hidden, liked, likes 
         {avatar}
         <div className="cp-main">
           <div className="cp-bubble">
-            {owner && <span className="cp-author">Penulis</span>}
+            {owner && <span className="cp-author">{L('Penulis', 'Author')}</span>}
             <b>{name}</b>
             <div>{text}</div>
-            {liked && <span className="cp-like" aria-label="Disukai Page"><Icon name="thumb" size={10} stroke={2.4} /> 1</span>}
+            {liked && <span className="cp-like" aria-label={L('Disukai Page', 'Liked by the Page')}><Icon name="thumb" size={10} stroke={2.4} /> 1</span>}
           </div>
-          <div className="cp-meta">{time}<span>Suka</span><span>Balas</span></div>
+          <div className="cp-meta">{time}<span>{L('Suka', 'Like')}</span><span>{L('Balas', 'Reply')}</span></div>
         </div>
       </div>
     )
@@ -99,9 +100,9 @@ function Item({ platform, name, avatar, time, text, owner, hidden, liked, likes 
       <div className="cp-main">
         {platform === 'instagram'
           ? <div className="cp-name"><b>{name}</b> <span>{time}</span></div>
-          : <div className="cp-name">{name}{owner && <span className="cp-creator">Kreator</span>}</div>}
+          : <div className="cp-name">{name}{owner && <span className="cp-creator">{L('Kreator', 'Creator')}</span>}</div>}
         <div className="cp-text">{text}</div>
-        <div className="cp-meta">{platform === 'tiktok' && <span>{time}</span>}<span>Balas</span></div>
+        <div className="cp-meta">{platform === 'tiktok' && <span>{time}</span>}<span>{L('Balas', 'Reply')}</span></div>
       </div>
       <span className="cp-heart" aria-hidden><Icon name="heart" size={platform === 'tiktok' ? 16 : 13} />{platform === 'tiktok' && <small>{owner ? 1 : 12}</small>}</span>
     </div>

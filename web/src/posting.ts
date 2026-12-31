@@ -1,4 +1,5 @@
 import { ApiError, BETA_HOLD_EVENT, connectUrl } from './api'
+import { byLang, L, loadServerText, S } from './i18n'
 
 // Posting multi-platform: klien untuk workflow n8n "Wanychat · Posting" (/post-api), pengolahan media di browser
 // (foto -> JPEG, cek MP4, "faststart"), unggah langsung ke bucket R2, dan aturan format yang sama dengan n8n/code/lib_post.js.
@@ -138,12 +139,13 @@ export async function postApi<T = Record<string, unknown>>(action: string, paylo
       method: 'POST', headers: { 'content-type': 'application/json' }, credentials: 'same-origin', body: JSON.stringify({ action, payload }),
     })
   } catch {
-    throw new ApiError('Tidak bisa terhubung ke server. Periksa koneksi internet kamu.', 0)
+    throw new ApiError(L('Tidak bisa terhubung ke server. Periksa koneksi internet kamu.', 'Cannot reach the server. Check your internet connection.'), 0)
   }
   let data: { ok?: boolean; error?: string } & Record<string, unknown>
-  try { data = await res.json() } catch { throw new ApiError(`Server sedang bermasalah (HTTP ${res.status}). Coba lagi sebentar lagi.`, res.status) }
+  try { data = await res.json() } catch { throw new ApiError(L(`Server sedang bermasalah (HTTP ${res.status}). Coba lagi sebentar lagi.`, `The server is having problems (HTTP ${res.status}). Try again in a moment.`), res.status) }
   if (!data.ok && data.beta_hold) window.dispatchEvent(new Event(BETA_HOLD_EVENT))
-  if (!data.ok) throw Object.assign(new ApiError(data.error || 'Permintaan gagal', res.status), { data })
+  if (!data.ok) await loadServerText()
+  if (!data.ok) throw Object.assign(new ApiError(S(data.error) || L('Permintaan gagal', 'Request failed'), res.status), { data })
   return data as T
 }
 
@@ -318,7 +320,7 @@ export async function toJpeg(file: Blob, opts: { fitInstagram: boolean; maxBytes
   try {
     const img = new Image()
     img.src = url
-    try { await img.decode() } catch { throw new Error('Foto tidak bisa dibuka browser ini (mis. HEIC). Ubah ke JPEG atau PNG dulu.') }
+    try { await img.decode() } catch { throw new Error(L('Foto tidak bisa dibuka browser ini (mis. HEIC). Ubah ke JPEG atau PNG dulu.', 'This browser cannot open the photo (e.g. HEIC). Convert it to JPEG or PNG first.')) }
     const { sx, sy, sw, sh, w, h, cropped } = planImage(img.naturalWidth, img.naturalHeight, opts.fitInstagram)
     const canvas = document.createElement('canvas')
     canvas.width = w; canvas.height = h
@@ -332,7 +334,7 @@ export async function toJpeg(file: Blob, opts: { fitInstagram: boolean; maxBytes
       blob = await new Promise<Blob | null>((res) => canvas.toBlob(res, 'image/jpeg', q))
       if (blob && blob.size <= opts.maxBytes) break
     }
-    if (!blob) throw new Error('Gagal mengonversi foto ke JPEG.')
+    if (!blob) throw new Error(L('Gagal mengonversi foto ke JPEG.', 'Could not convert the photo to JPEG.'))
     return { blob, width: w, height: h, cropped, original: { width: img.naturalWidth, height: img.naturalHeight } }
   } finally {
     URL.revokeObjectURL(url)
@@ -346,9 +348,9 @@ export function uploadPut(url: string, blob: Blob, contentType: string, onProgre
     xhr.open('PUT', url)
     xhr.setRequestHeader('content-type', contentType)
     xhr.upload.onprogress = (e) => { if (e.lengthComputable) onProgress(e.loaded / e.total) }
-    xhr.onload = () => (xhr.status >= 200 && xhr.status < 300 ? resolve() : reject(new Error(`Unggah gagal (HTTP ${xhr.status}). Coba lagi.`)))
-    xhr.onerror = () => reject(new Error('Unggah terputus. Periksa koneksi lalu coba lagi.'))
-    xhr.onabort = () => reject(new Error('Unggah dibatalkan.'))
+    xhr.onload = () => (xhr.status >= 200 && xhr.status < 300 ? resolve() : reject(new Error(L(`Unggah gagal (HTTP ${xhr.status}). Coba lagi.`, `Upload failed (HTTP ${xhr.status}). Try again.`))))
+    xhr.onerror = () => reject(new Error(L('Unggah terputus. Periksa koneksi lalu coba lagi.', 'Upload interrupted. Check your connection and try again.')))
+    xhr.onabort = () => reject(new Error(L('Unggah dibatalkan.', 'Upload cancelled.')))
     signal?.addEventListener('abort', () => xhr.abort())
     xhr.send(blob)
   })
@@ -360,7 +362,7 @@ export interface CheckItem { kind: 'image' | 'video'; mime: string; size: number
 const countHashtags = (s: string) => (s.match(/(^|[^&\w])#[\p{L}\p{N}_]+/gu) || []).length
 const countMentions = (s: string) => (s.match(/(^|[^\w])@[\w.]{1,30}/g) || []).length
 export const captionStats = (s: string) => ({ chars: s.length, hashtags: countHashtags(s), mentions: countMentions(s) })
-const fmtSec = (s: number) => (s >= 60 ? Math.floor(s / 60) + ' menit' + (s % 60 ? ' ' + Math.round(s % 60) + ' detik' : '') : Math.round(s) + ' detik')
+const fmtSec = (s: number) => (s >= 60 ? Math.floor(s / 60) + L(' menit', ' min') + (s % 60 ? ' ' + Math.round(s % 60) + L(' detik', ' sec') : '') : Math.round(s) + L(' detik', ' sec'))
 export const fmtMb = (b: number) => Math.round((b / 1048576) * 10) / 10 + ' MB'
 
 // Video tegak pendek terbit sebagai Reels Facebook, selain itu sebagai video biasa (sama dengan isFbReel di lib_post.js)
@@ -373,79 +375,79 @@ export function checkTarget(platform: Platform, media: CheckItem[], caption: str
   const errs: string[] = []
   const carousel = media.length > 1
   const videos = media.filter((m) => m.kind === 'video')
-  const name = (m: CheckItem, i: number) => (carousel ? 'Media ke-' + (i + 1) : m.kind === 'video' ? 'Video' : 'Foto')
+  const name = (m: CheckItem, i: number) => (carousel ? L('Media ke-', 'Media #') + (i + 1) : m.kind === 'video' ? 'Video' : L('Foto', 'Photo'))
   if (platform === 'instagram') {
-    if (caption.length > R.caption_max) errs.push(`Caption maksimal ${R.caption_max} karakter (sekarang ${caption.length}).`)
-    if (countHashtags(caption) > R.ig_hashtags_max) errs.push(`Maksimal ${R.ig_hashtags_max} hashtag.`)
-    if (countMentions(caption) > R.ig_mentions_max) errs.push(`Maksimal ${R.ig_mentions_max} @mention.`)
-    if (carousel && media.length > R.ig_carousel_max) errs.push(`Carousel maksimal ${R.ig_carousel_max} media.`)
+    if (caption.length > R.caption_max) errs.push(L(`Caption maksimal ${R.caption_max} karakter (sekarang ${caption.length}).`, `Captions are limited to ${R.caption_max} characters (now ${caption.length}).`))
+    if (countHashtags(caption) > R.ig_hashtags_max) errs.push(L(`Maksimal ${R.ig_hashtags_max} hashtag.`, `Up to ${R.ig_hashtags_max} hashtags.`))
+    if (countMentions(caption) > R.ig_mentions_max) errs.push(L(`Maksimal ${R.ig_mentions_max} @mention.`, `Up to ${R.ig_mentions_max} @mentions.`))
+    if (carousel && media.length > R.ig_carousel_max) errs.push(L(`Carousel maksimal ${R.ig_carousel_max} media.`, `A carousel can have up to ${R.ig_carousel_max} media.`))
     media.forEach((m, i) => {
       const n = name(m, i)
       if (m.kind === 'image') {
         const r = m.width / m.height
-        if (m.width && (r < R.ig_image.min_ratio - 0.01 || r > R.ig_image.max_ratio + 0.01)) errs.push(`${n}: rasio harus 4:5 sampai 1.91:1.`)
-        if (m.width && m.width < R.ig_image.min_width) errs.push(`${n}: lebar minimal ${R.ig_image.min_width} px.`)
+        if (m.width && (r < R.ig_image.min_ratio - 0.01 || r > R.ig_image.max_ratio + 0.01)) errs.push(L(`${n}: rasio harus 4:5 sampai 1.91:1.`, `${n}: the ratio must be 4:5 to 1.91:1.`))
+        if (m.width && m.width < R.ig_image.min_width) errs.push(L(`${n}: lebar minimal ${R.ig_image.min_width} px.`, `${n}: minimum width ${R.ig_image.min_width} px.`))
       } else {
         const lim = carousel ? R.ig_carousel_video : R.ig_video
-        if (m.duration && (m.duration < lim.min_sec - 0.05 || m.duration > lim.max_sec + 0.5)) errs.push(`${n}: durasi harus ${lim.min_sec} detik–${fmtSec(lim.max_sec)}${carousel ? ' di carousel' : ''} (sekarang ${fmtSec(m.duration)}).`)
-        if (m.fps && (m.fps < R.ig_video.fps[0] - 0.5 || m.fps > R.ig_video.fps[1] + 0.5)) errs.push(`${n}: frame rate harus ${R.ig_video.fps[0]}-${R.ig_video.fps[1]} FPS (sekarang ${Math.round(m.fps)}).`)
-        if (m.width && m.width > R.ig_video.max_width) errs.push(`${n}: lebar maksimal ${R.ig_video.max_width} px (sekarang ${m.width}).`)
-        if (m.video_codec && !R.ig_video.codecs.includes(m.video_codec)) errs.push(`${n}: codec harus H.264/HEVC (sekarang ${m.video_codec}).`)
-        if (m.audio_codec && !R.ig_video.audio.includes(m.audio_codec)) errs.push(`${n}: audio harus AAC (sekarang ${m.audio_codec}).`)
-        if (m.size > R.ig_video.max_bytes) errs.push(`${n}: maksimal ${fmtMb(R.ig_video.max_bytes)}.`)
-        if (m.duration && (m.size * 8) / m.duration / 1e6 > R.ig_video.max_mbps * 1.05) errs.push(`${n}: bitrate maksimal ${R.ig_video.max_mbps} Mbps. Ekspor ulang dengan kualitas lebih rendah.`)
+        if (m.duration && (m.duration < lim.min_sec - 0.05 || m.duration > lim.max_sec + 0.5)) errs.push(L(`${n}: durasi harus ${lim.min_sec} detik–${fmtSec(lim.max_sec)}${carousel ? L(' di carousel', ' in a carousel') : ''} (sekarang ${fmtSec(m.duration)}).`, `${n}: the length must be ${lim.min_sec} sec–${fmtSec(lim.max_sec)}${carousel ? L(' di carousel', ' in a carousel') : ''} (now ${fmtSec(m.duration)}).`))
+        if (m.fps && (m.fps < R.ig_video.fps[0] - 0.5 || m.fps > R.ig_video.fps[1] + 0.5)) errs.push(L(`${n}: frame rate harus ${R.ig_video.fps[0]}-${R.ig_video.fps[1]} FPS (sekarang ${Math.round(m.fps)}).`, `${n}: the frame rate must be ${R.ig_video.fps[0]}-${R.ig_video.fps[1]} FPS (now ${Math.round(m.fps)}).`))
+        if (m.width && m.width > R.ig_video.max_width) errs.push(L(`${n}: lebar maksimal ${R.ig_video.max_width} px (sekarang ${m.width}).`, `${n}: maximum width ${R.ig_video.max_width} px (now ${m.width}).`))
+        if (m.video_codec && !R.ig_video.codecs.includes(m.video_codec)) errs.push(L(`${n}: codec harus H.264/HEVC (sekarang ${m.video_codec}).`, `${n}: the codec must be H.264/HEVC (now ${m.video_codec}).`))
+        if (m.audio_codec && !R.ig_video.audio.includes(m.audio_codec)) errs.push(L(`${n}: audio harus AAC (sekarang ${m.audio_codec}).`, `${n}: the audio must be AAC (now ${m.audio_codec}).`))
+        if (m.size > R.ig_video.max_bytes) errs.push(L(`${n}: maksimal ${fmtMb(R.ig_video.max_bytes)}.`, `${n}: maximum ${fmtMb(R.ig_video.max_bytes)}.`))
+        if (m.duration && (m.size * 8) / m.duration / 1e6 > R.ig_video.max_mbps * 1.05) errs.push(L(`${n}: bitrate maksimal ${R.ig_video.max_mbps} Mbps. Ekspor ulang dengan kualitas lebih rendah.`, `${n}: maximum bitrate ${R.ig_video.max_mbps} Mbps. Export again at a lower quality.`))
       }
     })
   } else if (platform === 'facebook') {
-    if (caption.length > R.fb_caption_max) errs.push(`Caption maksimal ${R.fb_caption_max} karakter (sekarang ${caption.length}).`)
-    if (carousel && videos.length) errs.push('Facebook tidak menerima album berisi video. Pakai satu video, atau album foto saja.')
-    if (carousel && media.length > R.fb_album_max) errs.push(`Album maksimal ${R.fb_album_max} foto.`)
+    if (caption.length > R.fb_caption_max) errs.push(L(`Caption maksimal ${R.fb_caption_max} karakter (sekarang ${caption.length}).`, `Captions are limited to ${R.fb_caption_max} characters (now ${caption.length}).`))
+    if (carousel && videos.length) errs.push(L('Facebook tidak menerima album berisi video. Pakai satu video, atau album foto saja.', 'Facebook does not accept albums with videos. Use one video, or a photo-only album.'))
+    if (carousel && media.length > R.fb_album_max) errs.push(L(`Album maksimal ${R.fb_album_max} foto.`, `An album can have up to ${R.fb_album_max} photos.`))
     media.forEach((m, i) => {
       if (m.kind !== 'video') return
       const n = name(m, i)
-      if (m.duration && (m.duration < R.fb_video.min_sec - 0.05 || m.duration > R.fb_video.max_sec + 0.5)) errs.push(`${n}: durasi harus ${R.fb_video.min_sec} detik–${fmtSec(R.fb_video.max_sec)} (sekarang ${fmtSec(m.duration)}).`)
-      if (m.size > R.fb_video.max_bytes) errs.push(`${n}: maksimal ${fmtMb(R.fb_video.max_bytes)}.`)
+      if (m.duration && (m.duration < R.fb_video.min_sec - 0.05 || m.duration > R.fb_video.max_sec + 0.5)) errs.push(L(`${n}: durasi harus ${R.fb_video.min_sec} detik–${fmtSec(R.fb_video.max_sec)} (sekarang ${fmtSec(m.duration)}).`, `${n}: the length must be ${R.fb_video.min_sec} sec–${fmtSec(R.fb_video.max_sec)} (now ${fmtSec(m.duration)}).`))
+      if (m.size > R.fb_video.max_bytes) errs.push(L(`${n}: maksimal ${fmtMb(R.fb_video.max_bytes)}.`, `${n}: maximum ${fmtMb(R.fb_video.max_bytes)}.`))
     })
   } else {
     const photo = videos.length === 0
     const capMax = photo ? R.tt_photo_caption_max : R.caption_max
-    if (caption.length > capMax) errs.push(`Caption maksimal ${capMax} karakter (sekarang ${caption.length}).`)
-    if (countMentions(caption) > R.tt_mentions_max) errs.push(`Maksimal ${R.tt_mentions_max} @mention.`)
-    if (photo && (opt.title || '').length > R.tt_title_max) errs.push(`Judul foto maksimal ${R.tt_title_max} karakter.`)
-    if (carousel && videos.length) errs.push('TikTok tidak menerima carousel berisi video. Pakai satu video, atau carousel foto saja.')
-    if (photo && media.length > R.tt_photo_max) errs.push(`Maksimal ${R.tt_photo_max} foto.`)
+    if (caption.length > capMax) errs.push(L(`Caption maksimal ${capMax} karakter (sekarang ${caption.length}).`, `Captions are limited to ${capMax} characters (now ${caption.length}).`))
+    if (countMentions(caption) > R.tt_mentions_max) errs.push(L(`Maksimal ${R.tt_mentions_max} @mention.`, `Up to ${R.tt_mentions_max} @mentions.`))
+    if (photo && (opt.title || '').length > R.tt_title_max) errs.push(L(`Judul foto maksimal ${R.tt_title_max} karakter.`, `Photo titles are limited to ${R.tt_title_max} characters.`))
+    if (carousel && videos.length) errs.push(L('TikTok tidak menerima carousel berisi video. Pakai satu video, atau carousel foto saja.', 'TikTok does not accept carousels with videos. Use one video, or a photo-only carousel.'))
+    if (photo && media.length > R.tt_photo_max) errs.push(L(`Maksimal ${R.tt_photo_max} foto.`, `Up to ${R.tt_photo_max} photos.`))
     media.forEach((m, i) => {
       const n = name(m, i)
       if (m.kind === 'image') {
         const lo = Math.min(m.width, m.height)
-        if (m.width && lo < R.tt_image.min_side) errs.push(`${n}: sisi terpendek minimal ${R.tt_image.min_side} px.`)
+        if (m.width && lo < R.tt_image.min_side) errs.push(L(`${n}: sisi terpendek minimal ${R.tt_image.min_side} px.`, `${n}: the shortest side must be at least ${R.tt_image.min_side} px.`))
       } else {
         const maxSec = Math.min(R.tt_video.max_sec, limits?.max_sec || R.tt_video.max_sec)
-        if (m.duration && (m.duration < R.tt_video.min_sec - 0.05 || m.duration > maxSec + 0.5)) errs.push(`${n}: durasi untuk akun ini harus ${R.tt_video.min_sec} detik–${fmtSec(maxSec)} (sekarang ${fmtSec(m.duration)}).`)
-        if (m.fps && (m.fps < R.tt_video.fps[0] - 0.5 || m.fps > R.tt_video.fps[1] + 0.5)) errs.push(`${n}: frame rate harus ${R.tt_video.fps[0]}-${R.tt_video.fps[1]} FPS (sekarang ${Math.round(m.fps)}).`)
-        if (m.width && (Math.min(m.width, m.height) < R.tt_video.min_side || Math.max(m.width, m.height) > R.tt_video.max_side)) errs.push(`${n}: resolusi harus ${R.tt_video.min_side}-${R.tt_video.max_side} px per sisi.`)
-        if (m.video_codec && !R.tt_video.codecs.includes(m.video_codec)) errs.push(`${n}: codec harus H.264/H.265/VP8/VP9 (sekarang ${m.video_codec}).`)
+        if (m.duration && (m.duration < R.tt_video.min_sec - 0.05 || m.duration > maxSec + 0.5)) errs.push(L(`${n}: durasi untuk akun ini harus ${R.tt_video.min_sec} detik–${fmtSec(maxSec)} (sekarang ${fmtSec(m.duration)}).`, `${n}: for this account the length must be ${R.tt_video.min_sec} sec–${fmtSec(maxSec)} (now ${fmtSec(m.duration)}).`))
+        if (m.fps && (m.fps < R.tt_video.fps[0] - 0.5 || m.fps > R.tt_video.fps[1] + 0.5)) errs.push(L(`${n}: frame rate harus ${R.tt_video.fps[0]}-${R.tt_video.fps[1]} FPS (sekarang ${Math.round(m.fps)}).`, `${n}: the frame rate must be ${R.tt_video.fps[0]}-${R.tt_video.fps[1]} FPS (now ${Math.round(m.fps)}).`))
+        if (m.width && (Math.min(m.width, m.height) < R.tt_video.min_side || Math.max(m.width, m.height) > R.tt_video.max_side)) errs.push(L(`${n}: resolusi harus ${R.tt_video.min_side}-${R.tt_video.max_side} px per sisi.`, `${n}: each side must be ${R.tt_video.min_side}-${R.tt_video.max_side} px.`))
+        if (m.video_codec && !R.tt_video.codecs.includes(m.video_codec)) errs.push(L(`${n}: codec harus H.264/H.265/VP8/VP9 (sekarang ${m.video_codec}).`, `${n}: the codec must be H.264/H.265/VP8/VP9 (now ${m.video_codec}).`))
       }
     })
-    if (photo && opt.privacy && limits?.privacy?.length && !limits.privacy.includes(opt.privacy)) errs.push(`Privasi ini tidak tersedia untuk akun ini.`)
+    if (photo && opt.privacy && limits?.privacy?.length && !limits.privacy.includes(opt.privacy)) errs.push(L(`Privasi ini tidak tersedia untuk akun ini.`, 'This privacy setting is not available for this account.'))
   }
   return errs
 }
 
-export const TARGET_LABEL: Record<TargetStatus, { label: string; color: string }> = {
-  queued: { label: 'Mengantre', color: 'blue' },
-  processing: { label: 'Memproses', color: 'yellow' },
-  published: { label: 'Terbit', color: 'green' },
-  failed: { label: 'Gagal', color: 'red' },
-  canceled: { label: 'Dibatalkan', color: 'dark' },
-  deleted: { label: 'Dihapus', color: 'dark' },
-}
-export const POST_LABEL: Record<PostStatus, { label: string; color: string }> = {
-  scheduled: { label: 'Terjadwal', color: 'purple' },
-  processing: { label: 'Sedang diproses', color: 'yellow' },
-  published: { label: 'Terbit semua', color: 'green' },
-  partial: { label: 'Sebagian terbit', color: 'orange' },
-  failed: { label: 'Gagal', color: 'red' },
-  canceled: { label: 'Dibatalkan', color: 'dark' },
-  deleted: { label: 'Dihapus', color: 'dark' },
-}
+export const TARGET_LABEL: Record<TargetStatus, { label: string; color: string }> = byLang(() => ({
+  queued: { label: L('Mengantre', 'Queued'), color: 'blue' },
+  processing: { label: L('Memproses', 'Processing'), color: 'yellow' },
+  published: { label: L('Terbit', 'Published'), color: 'green' },
+  failed: { label: L('Gagal', 'Failed'), color: 'red' },
+  canceled: { label: L('Dibatalkan', 'Cancelled'), color: 'dark' },
+  deleted: { label: L('Dihapus', 'Deleted'), color: 'dark' },
+}))
+export const POST_LABEL: Record<PostStatus, { label: string; color: string }> = byLang(() => ({
+  scheduled: { label: L('Terjadwal', 'Scheduled'), color: 'purple' },
+  processing: { label: L('Sedang diproses', 'In progress'), color: 'yellow' },
+  published: { label: L('Terbit semua', 'All published'), color: 'green' },
+  partial: { label: L('Sebagian terbit', 'Partly published'), color: 'orange' },
+  failed: { label: L('Gagal', 'Failed'), color: 'red' },
+  canceled: { label: L('Dibatalkan', 'Cancelled'), color: 'dark' },
+  deleted: { label: L('Dihapus', 'Deleted'), color: 'dark' },
+}))

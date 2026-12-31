@@ -1,25 +1,26 @@
 import { useCallback, useEffect, useState } from 'react'
 import { api, type Billing, type Payment } from '../api'
-import { planFeatures, rupiah, rupiahShort, fmt, type Plan, type Topup } from '../plans'
+import { planFeatures, rupiah, rupiahShort, fmt, type Plan, type Topup, planLabel } from '../plans'
 import { Confirm, Loader, Spinner, useToast } from '../components/ui'
 import { TrialCard } from '../components/Trial'
 import { planTone } from '../components/PlanCard'
+import { byLang, L, locale } from '../i18n'
 
-const STATUS: Record<string, { label: string; color: string }> = {
-  settlement: { label: 'lunas', color: 'green' },
-  capture: { label: 'lunas', color: 'green' },
-  pending: { label: 'menunggu', color: 'yellow' },
-  expire: { label: 'kedaluwarsa', color: '' },
-  cancel: { label: 'batal', color: '' },
-  deny: { label: 'ditolak', color: 'red' },
-  failure: { label: 'gagal', color: 'red' },
+const STATUS: Record<string, { label: string; color: string }> = byLang(() => ({
+  settlement: { label: L('lunas', 'paid'), color: 'green' },
+  capture: { label: L('lunas', 'paid'), color: 'green' },
+  pending: { label: L('menunggu', 'pending'), color: 'yellow' },
+  expire: { label: L('kedaluwarsa', 'expired'), color: '' },
+  cancel: { label: L('batal', 'cancelled'), color: '' },
+  deny: { label: L('ditolak', 'declined'), color: 'red' },
+  failure: { label: L('gagal', 'failed'), color: 'red' },
   refund: { label: 'refund', color: 'purple' },
-  amount_mismatch: { label: 'perlu dicek', color: 'red' },
-}
+  amount_mismatch: { label: L('perlu dicek', 'to check'), color: 'red' },
+}))
 type Method = { id: string; label: string; totals: Record<string, number> }
 // Yang sedang dibayar: paket langganan atau top-up kredit AI
 type Item = { kind: 'plan' | 'topup'; id: string; name: string; price: number }
-const date = (iso?: string | null) => (iso ? new Date(iso).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' }) : '-')
+const date = (iso?: string | null) => (iso ? new Date(iso).toLocaleDateString(locale(), { day: 'numeric', month: 'long', year: 'numeric' }) : '-')
 
 export default function BillingPage({ billing: initial, reload }: { billing: Billing | null; reload: () => Promise<unknown> }) {
   const toast = useToast()
@@ -57,7 +58,7 @@ export default function BillingPage({ billing: initial, reload }: { billing: Bil
     const want = new URLSearchParams(window.location.hash.split('?')[1] || '').get('plan')
     const p = want && plans?.find((x) => x.id === want && x.price > 0)
     if (!p || !methods.length) return
-    setChoose({ kind: 'plan', id: p.id, name: 'Langganan ' + p.name, price: p.price })
+    setChoose({ kind: 'plan', id: p.id, name: L('Langganan ', 'Subscription: ') + planLabel(p.name), price: p.price })
     setMethod(methods[0].id)
     window.history.replaceState(null, '', '#/billing')
   }, [plans, methods])
@@ -72,7 +73,7 @@ export default function BillingPage({ billing: initial, reload }: { billing: Bil
         const r = await load()
         const last = r.payments[0]
         if (last && ['settlement', 'capture'].includes(last.status)) {
-          clearInterval(t); setWaiting(false); reload(); toast('Pembayaran berhasil, paket aktif.')
+          clearInterval(t); setWaiting(false); reload(); toast(L('Pembayaran berhasil, paket aktif.', 'Payment received, your plan is active.'))
           window.history.replaceState(null, '', '#/billing')
         }
       } catch { /* coba lagi */ }
@@ -111,23 +112,23 @@ export default function BillingPage({ billing: initial, reload }: { billing: Bil
   const paid = plan.id !== 'free'
   // Pembayaran yang belum selesai (link bayar masih berlaku ±2 jam sejak checkout)
   const open = payments?.find((x) => x.pay_url)
-  const itemName = (x: Payment) => (x.kind === 'topup' ? `${fmt(x.credits || 0)} kredit AI` : plans?.find((p) => p.id === x.plan)?.name || x.plan)
+  const itemName = (x: Payment) => (x.kind === 'topup' ? L(`${fmt(x.credits || 0)} kredit AI`, `${fmt(x.credits || 0)} AI credits`) : plans?.find((p) => p.id === x.plan)?.name || x.plan)
 
   return (
     <>
       <div className="page-head">
         <div>
-          <h1>Langganan</h1>
-          <p>Paket kamu, pemakaian bulan ini, dan riwayat pembayaran.</p>
+          <h1>{L('Langganan', 'Subscription')}</h1>
+          <p>{L('Paket kamu, pemakaian bulan ini, dan riwayat pembayaran.', 'Your plan, this month\'s usage, and payment history.')}</p>
         </div>
       </div>
 
-      {waiting && <div className="callout yellow" style={{ marginBottom: 20 }}><Spinner /> &nbsp;Menunggu konfirmasi pembayaran{gateway ? ' dari ' + gateway : ''}… (pembayaran VA/minimarket bisa dibayar nanti; paket aktif otomatis begitu lunas)</div>}
+      {waiting && <div className="callout yellow" style={{ marginBottom: 20 }}><Spinner />{L('  Menunggu konfirmasi pembayaran', '  Waiting for payment confirmation')}{gateway ? L(' dari ', ' of ') + gateway : ''}{L('… (pembayaran VA/minimarket bisa dibayar nanti; paket aktif otomatis begitu lunas)', '… (VA/convenience store payments can be paid later; the plan starts as soon as it is paid)')}</div>}
 
       {open && !waiting && (
         <div className="callout yellow row between" style={{ marginBottom: 20, gap: 12, flexWrap: 'wrap' }}>
-          <span>Ada pembayaran yang belum selesai: <b>{itemName(open)}</b> {rupiah(open.amount)}.</span>
-          <a className="btn sm" href={open.pay_url}>Lanjutkan pembayaran</a>
+          <span>{L('Ada pembayaran yang belum selesai: ', 'You have an unfinished payment: ')}<b>{itemName(open)}</b> {rupiah(open.amount)}.</span>
+          <a className="btn sm" href={open.pay_url}>{L('Lanjutkan pembayaran', 'Continue payment')}</a>
         </div>
       )}
 
@@ -137,47 +138,47 @@ export default function BillingPage({ billing: initial, reload }: { billing: Bil
         <section className={'card stack plan-hero tone-' + planTone(billing)}>
           <div className="row between">
             <div>
-              <div className="small">{billing.trial?.active ? 'Free trial' : 'Paket sekarang'}</div>
-              <div className="plan-now">{plan.name}</div>
+              <div className="small">{billing.trial?.active ? 'Free trial' : L('Paket sekarang', 'Current plan')}</div>
+              <div className="plan-now">{planLabel(plan.name)}</div>
             </div>
-            <div className="plan-price">{rupiahShort(plan.price)}<span>/bulan</span></div>
+            <div className="plan-price">{rupiahShort(plan.price)}<span>{L('/bulan', '/month')}</span></div>
           </div>
           <div className="small">
-            {!paid && 'Paket gratis selamanya. Upgrade kapan saja untuk kuota lebih besar, follow-up, dan AI.'}
-            {paid && billing.trial?.active && <>Free trial sampai <b>{date(billing.period_end)}</b>, lalu kembali ke Gratis. Berlangganan {plan.name} sekarang tidak menghapus sisa trial: 1 bulan dihitung setelah trial selesai.</>}
-            {paid && !billing.trial?.active && <>Aktif sampai <b>{date(billing.period_end)}</b>.{billing.source === 'beta' && ' Hadiah peserta early access Wanychat.'}{billing.source !== 'manual' && ' Bayar lagi sebelum tanggal itu untuk memperpanjang 1 bulan (sisa masa aktif tidak hilang).'}</>}
-            {billing.accounts_limit > 1 && <div style={{ marginTop: 6 }}>{billing.accounts_used} dari {billing.accounts_limit} akun Instagram terpakai. <a href="#/settings">Kelola akun</a></div>}
-            {!billing.is_owner && billing.owner_username && <div style={{ marginTop: 6 }}>Langganan grup milik <b>@{billing.owner_username}</b>. Pembayaran dari akun ini memperpanjang paket grup.</div>}
-            {billing.status === 'past_due' && <div className="callout pink" style={{ marginTop: 10 }}>Tagihan bulan ini gagal. Perbarui pembayaran supaya paket tidak turun ke Gratis.</div>}
+            {!paid && L('Paket gratis selamanya. Upgrade kapan saja untuk kuota lebih besar, follow-up, dan AI.', 'Free forever. Upgrade any time for a bigger quota, follow-ups, and AI.')}
+            {paid && billing.trial?.active && <>{L('Free trial sampai ', 'Free trial until ')}<b>{date(billing.period_end)}</b>{L(', lalu kembali ke Gratis. Berlangganan ', ', then back to Free. Subscribing to ')}{planLabel(plan.name)}{L(' sekarang tidak menghapus sisa trial: 1 bulan dihitung setelah trial selesai.', ' now does not cut your trial short: the month starts after the trial ends.')}</>}
+            {paid && !billing.trial?.active && <>{L('Aktif sampai ', 'Active until ')}<b>{date(billing.period_end)}</b>.{billing.source === 'beta' && L(' Hadiah peserta early access Wanychat.', ' A gift for Wanychat early access members.')}{billing.source !== 'manual' && L(' Bayar lagi sebelum tanggal itu untuk memperpanjang 1 bulan (sisa masa aktif tidak hilang).', ' Pay again before that date to extend by 1 month (you keep the remaining days).')}</>}
+            {billing.accounts_limit > 1 && <div style={{ marginTop: 6 }}>{billing.accounts_used}{L(' dari ', ' of ')}{billing.accounts_limit}{L(' akun Instagram terpakai. ', ' Instagram accounts used. ')}<a href="#/settings">{L('Kelola akun', 'Manage accounts')}</a></div>}
+            {!billing.is_owner && billing.owner_username && <div style={{ marginTop: 6 }}>{L('Langganan grup milik ', 'Group subscription owned by ')}<b>@{billing.owner_username}</b>{L('. Pembayaran dari akun ini memperpanjang paket grup.', '. Payments from this account extend the group plan.')}</div>}
+            {billing.status === 'past_due' && <div className="callout pink" style={{ marginTop: 10 }}>{L('Tagihan bulan ini gagal. Perbarui pembayaran supaya paket tidak turun ke Gratis.', 'This month\'s payment failed. Update it so your plan does not drop to Free.')}</div>}
           </div>
         </section>
 
         <section className="card stack">
-          <h2 className="card-title">Pemakaian {new Date(billing.month + '-01').toLocaleDateString('id-ID', { month: 'long', year: 'numeric' })}</h2>
-          <Meter label="DM otomatis" used={billing.usage.dm} limit={plan.dm} />
-          <Meter label="Balasan AI" used={billing.usage.ai} limit={plan.ai} none={billing.credits > 0 ? 'Memakai kredit top-up' : 'Tidak termasuk paket'} />
-          {billing.credits > 0 && <div className="small"><b>+ {fmt(billing.credits)} kredit AI</b> dipakai setelah kuota bulanan habis.</div>}
-          <Meter label="Automasi" used={billing.rules_used} limit={plan.rules} unlimited="Tanpa batas" />
-          <p className="hint">Kuota direset setiap tanggal 1{billing.accounts_limit > 1 ? ' dan dipakai bersama semua akun di langganan ini' : ''}. Balasan komentar publik tidak dihitung.</p>
+          <h2 className="card-title">{L('Pemakaian ', 'Usage in ')}{new Date(billing.month + '-01').toLocaleDateString(locale(), { month: 'long', year: 'numeric' })}</h2>
+          <Meter label={L('DM otomatis', 'Automated DMs')} used={billing.usage.dm} limit={plan.dm} />
+          <Meter label={L('Balasan AI', 'AI replies')} used={billing.usage.ai} limit={plan.ai} none={billing.credits > 0 ? L('Memakai kredit top-up', 'Uses top-up credits') : L('Tidak termasuk paket', 'Not included in the plan')} />
+          {billing.credits > 0 && <div className="small"><b>+ {fmt(billing.credits)}{L(' kredit AI', ' AI credits')}</b>{L(' dipakai setelah kuota bulanan habis.', ' are used once the monthly quota runs out.')}</div>}
+          <Meter label={L('Automasi', 'Automations')} used={billing.rules_used} limit={plan.rules} unlimited={L('Tanpa batas', 'Unlimited')} />
+          <p className="hint">{L('Kuota direset setiap tanggal 1', 'The quota resets on the 1st of each month')}{billing.accounts_limit > 1 ? L(' dan dipakai bersama semua akun di langganan ini', ' and is shared by all accounts on this subscription') : ''}{L('. Balasan komentar publik tidak dihitung.', '. Public comment replies are not counted.')}</p>
         </section>
       </div>
 
-      <h2 className="section-title">Pilih paket</h2>
-      {!enabled && <div className="callout" style={{ marginBottom: 16 }}>Pembayaran online sedang disiapkan. Hubungi admin Wanychat untuk upgrade.</div>}
+      <h2 className="section-title">{L('Pilih paket', 'Choose a plan')}</h2>
+      {!enabled && <div className="callout" style={{ marginBottom: 16 }}>{L('Pembayaran online sedang disiapkan. Hubungi admin Wanychat untuk upgrade.', 'Online payment is being set up. Contact the Wanychat admin to upgrade.')}</div>}
       {!plans ? <Loader /> : (
         <div className="grid lp-plans">
           {plans.map((p) => {
             const current = p.id === plan.id
             return (
               <article key={p.id} className={'card plan' + (current ? ' current' : '')}>
-                {current && <span className="badge dark plan-tag">Paket kamu</span>}
-                <h3>{p.name}</h3>
-                <div className="plan-price">{rupiahShort(p.price)}<span>{p.price ? '/bulan' : ''}</span></div>
+                {current && <span className="badge dark plan-tag">{L('Paket kamu', 'Your plan')}</span>}
+                <h3>{planLabel(p.name)}</h3>
+                <div className="plan-price">{rupiahShort(p.price)}<span>{p.price ? L('/bulan', '/month') : ''}</span></div>
                 <ul className="plan-list">{planFeatures(p).map((f) => <li key={f}>{f}</li>)}</ul>
                 {p.price > 0 && (
                   <button className={'btn ' + (current ? '' : 'dark')} style={{ marginTop: 'auto' }}
-                    disabled={!enabled || busy} onClick={() => { setChoose({ kind: 'plan', id: p.id, name: 'Langganan ' + p.name, price: p.price }); setMethod(methods[0]?.id || '') }}>
-                    {current ? 'Perpanjang' : plan.price > p.price ? 'Turun ke ' + p.name : 'Upgrade ke ' + p.name}
+                    disabled={!enabled || busy} onClick={() => { setChoose({ kind: 'plan', id: p.id, name: L('Langganan ', 'Subscription: ') + planLabel(p.name), price: p.price }); setMethod(methods[0]?.id || '') }}>
+                    {current ? L('Perpanjang', 'Renew') : plan.price > p.price ? L('Turun ke ', 'Downgrade to ') + planLabel(p.name) : L('Upgrade ke ', 'Upgrade to ') + planLabel(p.name)}
                   </button>
                 )}
               </article>
@@ -186,26 +187,25 @@ export default function BillingPage({ billing: initial, reload }: { billing: Bil
         </div>
       )}
       <p className="hint" style={{ marginTop: 12 }}>
-        Pembayaran diproses {gateway || 'payment gateway'} (Virtual Account, minimarket, e-wallet). Tiap pembayaran = 1 bulan, tanpa tagihan otomatis.
-        Biaya layanan metode bayar ditambahkan ke total. Ganti paket berlaku langsung tanpa prorata.
+        {L('Pembayaran diproses ', 'Payments are processed by ')}{gateway || 'payment gateway'}{L(' (Virtual Account, minimarket, e-wallet). Tiap pembayaran = 1 bulan, tanpa tagihan otomatis. Biaya layanan metode bayar ditambahkan ke total. Ganti paket berlaku langsung tanpa prorata.', ' (Virtual Account, convenience store, e-wallet). Each payment covers 1 month, with no automatic billing. The payment method fee is added to the total. Plan changes apply immediately, without proration.')}
       </p>
 
       {topups.length > 0 && (
         <section className="card stack tint-green" style={{ marginTop: 28 }}>
           <div className="row between">
             <div>
-              <h2 className="card-title" style={{ margin: 0 }}>Top-up kredit balasan AI</h2>
-              <p className="small" style={{ margin: '4px 0 0' }}>Kredit tidak hangus dan dipakai otomatis setelah kuota AI bulanan habis.{plan.ai === 0 && ' Di paket Gratis, kredit membuka fitur Balasan AI.'}</p>
+              <h2 className="card-title" style={{ margin: 0 }}>{L('Top-up kredit balasan AI', 'Top up AI reply credits')}</h2>
+              <p className="small" style={{ margin: '4px 0 0' }}>{L('Kredit tidak hangus dan dipakai otomatis setelah kuota AI bulanan habis.', 'Credits never expire and are used automatically once the monthly AI quota runs out.')}{plan.ai === 0 && L(' Di paket Gratis, kredit membuka fitur Balasan AI.', ' On the Free plan, credits unlock AI replies.')}</p>
             </div>
-            <div className="plan-price">{fmt(billing.credits)}<span> kredit</span></div>
+            <div className="plan-price">{fmt(billing.credits)}<span>{L(' kredit', ' credits')}</span></div>
           </div>
           <div className="topups">
             {topups.map((t) => (
               <button key={t.id} className="card plan topup" disabled={!enabled || busy}
-                onClick={() => { setChoose({ kind: 'topup', id: t.id, name: fmt(t.credits) + ' kredit AI', price: t.price }); setMethod(methods[0]?.id || '') }}>
-                <b style={{ fontSize: 22 }}>{fmt(t.credits)} kredit</b>
+                onClick={() => { setChoose({ kind: 'topup', id: t.id, name: fmt(t.credits) + L(' kredit AI', ' AI credits'), price: t.price }); setMethod(methods[0]?.id || '') }}>
+                <b style={{ fontSize: 22 }}>{fmt(t.credits)}{L(' kredit', ' credits')}</b>
                 <span>{rupiah(t.price)}</span>
-                <span className="small muted">{rupiah(t.price / t.credits)} / balasan</span>
+                <span className="small muted">{rupiah(t.price / t.credits)}{L(' / balasan', ' / reply')}</span>
               </button>
             ))}
           </div>
@@ -213,11 +213,11 @@ export default function BillingPage({ billing: initial, reload }: { billing: Bil
       )}
 
       <section className="card" style={{ marginTop: 28 }}>
-        <h2 className="card-title">Riwayat pembayaran</h2>
-        {!payments ? <Loader label="Memuat riwayat…" /> : payments.length === 0 ? <p className="muted" style={{ margin: 0 }}>Belum ada pembayaran.</p> : (
+        <h2 className="card-title">{L('Riwayat pembayaran', 'Payment history')}</h2>
+        {!payments ? <Loader label={L('Memuat riwayat…', 'Loading history…')} /> : payments.length === 0 ? <p className="muted" style={{ margin: 0 }}>{L('Belum ada pembayaran.', 'No payments yet.')}</p> : (
           <div className="table-wrap">
             <table className="table">
-              <thead><tr><th>Tanggal</th><th>Paket</th><th>Jumlah</th><th>Status</th><th>Order</th><th></th></tr></thead>
+              <thead><tr><th>{L('Tanggal', 'Date')}</th><th>{L('Paket', 'Plan')}</th><th>{L('Jumlah', 'Amount')}</th><th>Status</th><th>Order</th><th></th></tr></thead>
               <tbody>
                 {payments.map((x) => {
                   // Link bayar sudah lewat batas waktu tapi status belum disinkron gateway
@@ -229,7 +229,7 @@ export default function BillingPage({ billing: initial, reload }: { billing: Bil
                       <td>{rupiah(x.amount)}</td>
                       <td><span className={'badge ' + st.color}>{st.label}</span></td>
                       <td className="mono">{x.order_id}</td>
-                      <td>{x.pay_url && <a className="btn sm" href={x.pay_url}>Bayar</a>}</td>
+                      <td>{x.pay_url && <a className="btn sm" href={x.pay_url}>{L('Bayar', 'Pay')}</a>}</td>
                     </tr>
                   )
                 })}
@@ -244,7 +244,7 @@ export default function BillingPage({ billing: initial, reload }: { billing: Bil
           title={choose.name}
           tone="primary"
           body={<>
-            <p style={{ marginTop: 0 }}>{choose.kind === 'plan' ? <>{choose.name} <b>{rupiah(choose.price)}</b> untuk 1 bulan.</> : <>{choose.name} <b>{rupiah(choose.price)}</b>, tidak hangus.</>} Pilih cara bayar:</p>
+            <p style={{ marginTop: 0 }}>{choose.kind === 'plan' ? <>{choose.name} <b>{rupiah(choose.price)}</b>{L(' untuk 1 bulan.', ' for 1 month.')}</> : <>{choose.name} <b>{rupiah(choose.price)}</b>{L(', tidak hangus.', ', never expires.')}</>}{L(' Pilih cara bayar:', ' Choose how to pay:')}</p>
             <div className="pay-methods" role="radiogroup">
               {methods.map((m) => (
                 <label key={m.id} className={'pay-method' + (m.id === method ? ' on' : '')}>
@@ -254,11 +254,10 @@ export default function BillingPage({ billing: initial, reload }: { billing: Bil
                 </label>
               ))}
             </div>
-            <p className="small" style={{ marginBottom: 0 }}>Total sudah termasuk biaya layanan pembayaran
-              {method && <> (<b>{rupiah((methods.find((m) => m.id === method)?.totals[choose.id] ?? choose.price) - choose.price)}</b>)</>}.
-              Kamu akan diarahkan ke halaman pembayaran aman {gateway || 'payment gateway'}.</p>
+            <p className="small" style={{ marginBottom: 0 }}>{L('Total sudah termasuk biaya layanan pembayaran', 'The total includes the payment service fee')}
+              {method && <> (<b>{rupiah((methods.find((m) => m.id === method)?.totals[choose.id] ?? choose.price) - choose.price)}</b>)</>}{L('. Kamu akan diarahkan ke halaman pembayaran aman ', '. You will be taken to a secure payment page ')}{gateway || 'payment gateway'}.</p>
           </>}
-          confirmLabel={busy ? 'Membuka…' : method ? 'Bayar ' + rupiah(methods.find((m) => m.id === method)?.totals[choose.id] ?? choose.price) : 'Pilih metode'}
+          confirmLabel={busy ? L('Membuka…', 'Opening…') : method ? L('Bayar ', 'Pay ') + rupiah(methods.find((m) => m.id === method)?.totals[choose.id] ?? choose.price) : L('Pilih metode', 'Choose a method')}
           onConfirm={() => method && !busy && checkout(choose, method)}
           onCancel={() => !busy && setChoose(null)}
         />

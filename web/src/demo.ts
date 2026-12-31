@@ -2,7 +2,7 @@
 // Tidak ikut ke build produksi: api.ts hanya mengimpor file ini di cabang import.meta.env.VITE_DEMO.
 import { DEFAULT_PLANS } from './plans'
 import type { LiveComment, LivePost, PostConfig, PostView } from './posting'
-import type { BetaInfo, BetaStatus, Billing, EventRow, InboxConv, InboxMsg, InboxOrder, Me, Rule } from './api'
+import type { BetaInfo, BetaStatus, Billing, EventRow, InboxConv, InboxJob, InboxKit, InboxMsg, InboxOrder, Me, Rule } from './api'
 
 const now = Date.now()
 const ago = (min: number) => new Date(now - min * 60000).toISOString()
@@ -61,6 +61,14 @@ export async function demo(action: string): Promise<Record<string, unknown>> {
     case 'auth.me': return { ...base, ...me, beta: betaInfo() }
     case 'beta.apply': try { localStorage.setItem('wany_demo_beta', 'pending') } catch { /* mode privat */ } return { ...base, beta: betaInfo() }
     case 'events.list': return { ...base, events }
+    case 'analytics.get': case 'fb.analytics': return { ...base,
+      days: 30, since: '', events: 1, truncated: false,
+      totals: { comments: 184, matched: 96, dms: 90, taps: 58, followups: 12, ai: 31, dm_in: 47, errors: 0, quota: 0, leads: 102, commenters: 140, match_rate: 52.2, tap_rate: 64.4 },
+      funnel: [{ key: 'comments', label: 'Komentar masuk', value: 184 }, { key: 'matched', label: 'Cocok automasi', value: 96 }, { key: 'dms', label: 'DM terkirim', value: 90 }, { key: 'taps', label: 'Tombol ditekan', value: 58 }],
+      series: Array.from({ length: 30 }, (_, i) => ({ date: new Date(now - (29 - i) * 864e5).toISOString().slice(0, 10), comments: 3 + ((i * 37) % 9), leads: 1 + ((i * 23) % 6), dms: 0, taps: 0 })),
+      posts: [], rules: [{ rule_id: 'r1', name: 'Kirim katalog', matched: 96, dms: 90, taps: 58, followups: 12, ai: 0, tap_rate: 64.4 }],
+      hours: Array.from({ length: 7 }, (_, d) => Array.from({ length: 24 }, (_, h) => (h >= 19 && h <= 22 ? 8 + d : 1))), words: [{ word: 'harga', count: 41 }], leads: [],
+    }
     case 'followups.list': return { ...base, followups: [] }
     case 'rules.list': return { ...base, rules }
     case 'ig.media': return { ...base, media: [] }
@@ -135,6 +143,13 @@ const boxMsgs: Record<string, InboxMsg[]> = {
     mg('app', 'Betul kak, yang itu.', 7), mg('customer', 'Kalau ambil 3 box bisa dikirim sore ini kak?', 3)],
   [boxConvs[2].id]: [mg('customer', 'kak ini bukti transfernya', 47), mg('customer', '', 46, { type: 'image', media: [{ t: 'image', url: '/lp/av/3.webp', name: '', mime: 'image/webp' }] })],
 }
+const kitRows: InboxKit[] = [
+  { id: 'aaaaaaaaaaa1', kind: 'label', name: 'Calon pembeli', color: 'green', body: '' }, { id: 'aaaaaaaaaaa2', kind: 'label', name: 'Katering', color: 'orange', body: '' }, { id: 'aaaaaaaaaaa3', kind: 'label', name: 'Komplain', color: 'pink', body: '' },
+  { id: 'aaaaaaaaaaa4', kind: 'reply', name: 'ongkir', color: '', body: 'Halo {nama}, ongkir dalam kota Rp10.000 ya, gratis untuk belanja di atas Rp150.000.' },
+  { id: 'aaaaaaaaaaa5', kind: 'reply', name: 'rekening', color: '', body: 'Pembayaran bisa ke BCA 1234567890 a.n. Warung Senja ya {nama}. Kirim bukti transfernya di sini 🙏' },
+]
+const boxJobs: Record<string, InboxJob[]> = {}
+Object.assign(boxConvs[0], { labels: ['aaaaaaaaaaa1'], starred: true }); Object.assign(boxConvs[3], { labels: ['aaaaaaaaaaa2'] }); Object.assign(boxConvs[1], { remind_at: new Date(now + 3 * 3600000).toISOString() })
 const boxOrders: InboxOrder[] = [{ order_id: 'WS1042', status: 'menunggu_bayar', total: 255123, items: [{ name: 'Box sambal goreng isi 4', qty: 3 }], created_at: ago(2) }]
 export async function demoInbox(action: string, p: Record<string, unknown> = {}): Promise<Record<string, unknown>> {
   await new Promise((r) => setTimeout(r, 200))
@@ -148,15 +163,32 @@ export async function demoInbox(action: string, p: Record<string, unknown> = {})
         { channel: 'instagram', id: '1784', name: '@warungsenja', avatar: '', active: true, error: '' }, { channel: 'facebook', id: '1029', name: 'Warung Senja Official', avatar: '', active: true, error: '' }] }
     case 'inbox.thread':
       c!.unread = false
-      return { ok: true, conversation: { ...c }, more: false, orders: c === boxConvs[0] ? boxOrders : [], messages: boxMsgs[c!.id] || [mg(c!.last_source as 'customer', c!.last_text, (Date.now() - +new Date(c!.last_at)) / 60000)] }
+      return { ok: true, conversation: { ...c }, more: false, scheduled: boxJobs[c!.id] || [], orders: c === boxConvs[0] ? boxOrders : [], messages: boxMsgs[c!.id] || [mg(c!.last_source as 'customer', c!.last_text, (Date.now() - +new Date(c!.last_at)) / 60000)] }
     case 'inbox.send': {
       const bad = /gagal/.test(String(p.text))
-      const m = mg('admin', String(p.text), 0, { ref: String(p.ref), at: new Date().toISOString(), ...(bad ? { status: 'error', error: 'Ditolak Meta: contoh pesan gagal.' } : {}) })
+      const file = p.media as { key: string; name: string } | undefined
+      const m = mg('admin', String(p.text), 0, { ...(file ? { type: file.key } : {}), ref: String(p.ref), at: new Date().toISOString(), ...(bad ? { status: 'error', error: 'Ditolak Meta: contoh pesan gagal.' } : {}) })
       ;(boxMsgs[c!.id] = boxMsgs[c!.id] || []).push(m)
-      if (!bad) Object.assign(c!, { last_text: m.text, last_type: 'text', last_dir: 'out', last_source: 'admin', last_at: m.at, paused_until: new Date(Date.now() + 3600000).toISOString() })
+      if (!bad) Object.assign(c!, { last_text: m.text, last_type: m.type, last_dir: 'out', last_source: 'admin', last_at: m.at, paused_until: new Date(Date.now() + 3600000).toISOString() })
       return { ok: true, message: m, paused_until: bad ? '' : c!.paused_until }
     }
     case 'inbox.mark': Object.assign(c!, p.unread ? { unread: true, done: false } : { done: !!p.done, unread: false }); return { ok: true }
+    case 'inbox.upload': return { ok: true, key: String(p.mime) === 'application/pdf' ? 'file' : String(p.mime).split('/')[0], url: '', headers: {} }
+    case 'inbox.schedule': { const j = { ref: String(p.ref), text: String(p.text || ''), at: String(p.at), media: [] }; (boxJobs[c!.id] ||= []).push(j); return { ok: true, scheduled: j } }
+    case 'inbox.unschedule': boxJobs[c!.id] = (boxJobs[c!.id] || []).filter((j) => j.ref !== p.ref); return { ok: true }
+    case 'inbox.note': { const m = mg('note', String(p.text), 0, { type: 'note', ref: String(p.ref), at: new Date().toISOString() }); (boxMsgs[c!.id] ||= []).push(m); return { ok: true, message: m } }
+    case 'inbox.note_del': boxMsgs[c!.id] = (boxMsgs[c!.id] || []).filter((m) => m.ref !== p.ref); return { ok: true }
+    case 'inbox.label': c!.labels = p.labels as string[]; return { ok: true }
+    case 'inbox.star': c!.starred = !!p.on; return { ok: true }
+    case 'inbox.remind': c!.remind_at = String(p.at || ''); return { ok: true }
+    case 'inbox.kit': return { ok: true, items: kitRows.map((k) => ({ ...k })) }
+    case 'inbox.kit_save': {
+      const old = kitRows.find((k) => k.id === p.id)
+      const item = { id: old?.id || Math.random().toString(16).slice(2, 14).padEnd(12, '0'), kind: p.kind as 'label', name: String(p.name), color: String(p.color || ''), body: String(p.body || '') }
+      if (old) Object.assign(old, item); else kitRows.push(item)
+      return { ok: true, item }
+    }
+    case 'inbox.kit_del': kitRows.splice(kitRows.findIndex((k) => k.id === p.id), 1); return { ok: true }
     case 'inbox.pause': c!.paused_until = Number(p.minutes) ? new Date(Date.now() + Number(p.minutes) * 60000).toISOString() : ''; return { ok: true, paused_until: c!.paused_until }
     default: return { ok: true }
   }

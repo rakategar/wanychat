@@ -2,8 +2,10 @@ import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { accountLabel, api, ApiError, avatarFallback, inboxApi, BETA_HOLD_EVENT, channelPref, switchAccount, type BetaInfo, type Me, type SocialAccount, type User } from './api'
 import { Avatar, Loader, scrollTop, Spinner, useToast } from './components/ui'
 import { Icon, type IconName } from './components/Icon'
-import { fmt } from './plans'
-import { useLang } from './i18n'
+import { fmt, planLabel } from './plans'
+import { loadServerText, setLang, byLang, useLang, L, pl } from './i18n'
+import { EmojiDock } from './components/Emoji'
+import { LangToggle } from './components/LangToggle'
 import { CHANNEL, ChannelLogo } from './components/Connect'
 import Landing from './pages/Landing'
 import Contact from './pages/Contact'
@@ -35,44 +37,44 @@ type Channel = SocialAccount['type'] | 'none'
 type NavItem = { id: Page; label: string; icon: IconName }
 
 // Menu mengikuti akun yang sedang dibuka (seperti ManyChat): tiap kanal punya dasbornya sendiri
-const CHANNEL_NAV: Record<Channel, NavItem[]> = {
+const CHANNEL_NAV: Record<Channel, NavItem[]> = byLang(() => ({
   instagram: [
-    { id: 'dashboard', label: 'Beranda', icon: 'home' },
-    { id: 'automations', label: 'Automasi', icon: 'flow' },
+    { id: 'dashboard', label: L('Beranda', 'Home'), icon: 'home' },
+    { id: 'automations', label: L('Automasi', 'Automations'), icon: 'flow' },
     { id: 'posting', label: 'Post', icon: 'send' },
-    { id: 'activity', label: 'Aktivitas', icon: 'list' },
-    { id: 'analytics', label: 'Analitik', icon: 'chart' },
+    { id: 'activity', label: L('Aktivitas', 'Activity'), icon: 'list' },
+    { id: 'analytics', label: L('Analitik', 'Analytics'), icon: 'chart' },
   ],
   tiktok: [
-    { id: 'dashboard', label: 'Beranda', icon: 'home' },
-    { id: 'automations', label: 'Automasi', icon: 'flow' },
+    { id: 'dashboard', label: L('Beranda', 'Home'), icon: 'home' },
+    { id: 'automations', label: L('Automasi', 'Automations'), icon: 'flow' },
     { id: 'posting', label: 'Post', icon: 'send' },
-    { id: 'activity', label: 'Aktivitas', icon: 'list' },
+    { id: 'activity', label: L('Aktivitas', 'Activity'), icon: 'list' },
   ],
   facebook: [
-    { id: 'dashboard', label: 'Beranda', icon: 'home' },
-    { id: 'automations', label: 'Automasi', icon: 'flow' },
+    { id: 'dashboard', label: L('Beranda', 'Home'), icon: 'home' },
+    { id: 'automations', label: L('Automasi', 'Automations'), icon: 'flow' },
     { id: 'messenger', label: 'Messenger', icon: 'chat' },
     { id: 'posting', label: 'Post', icon: 'send' },
-    { id: 'activity', label: 'Aktivitas', icon: 'list' },
-    { id: 'analytics', label: 'Analitik', icon: 'chart' },
+    { id: 'activity', label: L('Aktivitas', 'Activity'), icon: 'list' },
+    { id: 'analytics', label: L('Analitik', 'Analytics'), icon: 'chart' },
   ],
   whatsapp: [
-    { id: 'dashboard', label: 'Beranda', icon: 'home' },
-    { id: 'automations', label: 'Automasi', icon: 'flow' },
-    { id: 'activity', label: 'Aktivitas', icon: 'list' },
-    { id: 'profile', label: 'Profil', icon: 'user' },
+    { id: 'dashboard', label: L('Beranda', 'Home'), icon: 'home' },
+    { id: 'automations', label: L('Automasi', 'Automations'), icon: 'flow' },
+    { id: 'activity', label: L('Aktivitas', 'Activity'), icon: 'list' },
+    { id: 'profile', label: L('Profil', 'Profile'), icon: 'user' },
   ],
-  none: [{ id: 'dashboard', label: 'Beranda', icon: 'home' }, { id: 'posting', label: 'Post', icon: 'send' }],
-}
+  none: [{ id: 'dashboard', label: L('Beranda', 'Home'), icon: 'home' }, { id: 'posting', label: 'Post', icon: 'send' }],
+}))
 // Inbox: satu daftar DM dari semua akun yang terhubung, jadi menunya sama di kanal mana pun
 const INBOX_NAV: NavItem = { id: 'inbox', label: 'Inbox', icon: 'inbox' }
-const ACCOUNT_NAV: NavItem[] = [
+const ACCOUNT_NAV: NavItem[] = byLang(() => [
   // Toko berisi tab Pesanan, Katalog & Pembayaran (pages/Shop.tsx); satu toko per akun Wanychat, dipakai AI di semua kanal
-  { id: 'orders', label: 'Toko', icon: 'store' },
-  { id: 'billing', label: 'Langganan', icon: 'card' },
-  { id: 'settings', label: 'Pengaturan', icon: 'gear' },
-]
+  { id: 'orders', label: L('Toko', 'Store'), icon: 'store' },
+  { id: 'billing', label: L('Langganan', 'Subscription'), icon: 'card' },
+  { id: 'settings', label: L('Pengaturan', 'Settings'), icon: 'gear' },
+])
 const PAGES: Page[] = ['dashboard', 'automations', 'activity', 'analytics', 'billing', 'settings', 'tiktok', 'posting', 'messenger', 'catalog', 'payments', 'whatsapp', 'orders', 'inbox', 'profile']
 const AUTH_MODES: AuthMode[] = ['login', 'register', 'verify', 'forgot', 'reset']
 
@@ -134,6 +136,7 @@ function UserApp() {
   const [route, setRoute] = useState(readHash)
   // Ganti bahasa = render ulang halaman publik dari awal (teksnya dibaca saat render)
   const lang = useLang()
+  useEffect(() => { loadServerText() }, [lang])
   const [unread, setUnread] = useInboxUnread(!!me?.inbox, route.path === 'inbox')
   const [rail, setRail] = useRail()
   const [auth, setAuth] = useState<'checking' | 'out' | 'in'>(() => (needsSession(readHash().path) || (softSession(readHash().path) && hint.get()) ? 'checking' : 'out'))
@@ -151,14 +154,14 @@ function UserApp() {
     if (params.get('warn')) toast(params.get('warn')!, 'error')
     if (params.get('error') && isPanel(path)) toast(params.get('error')!, 'error')
     if (params.get('linked') === 'instagram') channelPref.set('instagram')
-    if (params.get('linked') === 'instagram') toast(params.get('claimed') === '1' ? 'Instagram terhubung. Automasi dan data lamanya ikut masuk.' : 'Instagram terhubung.')
-    if (params.get('linked') === 'facebook' && path === 'posting') toast('Izin posting Facebook tersimpan.')
+    if (params.get('linked') === 'instagram') toast(params.get('claimed') === '1' ? L('Instagram terhubung. Automasi dan data lamanya ikut masuk.', 'Instagram connected. Its earlier automations and data came along.') : L('Instagram terhubung.', 'Instagram connected.'))
+    if (params.get('linked') === 'facebook' && path === 'posting') toast(L('Izin posting Facebook tersimpan.', 'Facebook posting permission saved.'))
     else if (params.get('linked') === 'facebook') {
       channelPref.set('facebook')
       const n = Number(params.get('pages') || 1)
-      toast(n > 1 ? `${n} Page Facebook terhubung.` : 'Page Facebook terhubung.')
+      toast(n > 1 ? L(`${n} Page Facebook terhubung.`, `${n} Facebook Pages connected.`) : L('Page Facebook terhubung.', 'Facebook Page connected.'))
     }
-    if (params.get('connected') === '1') toast(path === 'posting' ? 'Izin posting TikTok tersimpan.' : 'TikTok terhubung.')
+    if (params.get('connected') === '1') toast(path === 'posting' ? L('Izin posting TikTok tersimpan.', 'TikTok posting permission saved.') : L('TikTok terhubung.', 'TikTok connected.'))
     // ?post= & ?tab= di #/posting (halaman status, tab) dan ?c= di #/inbox (percakapan) adalah alamat, bukan pesan sekali jalan
     if (isPanel(path) && params.size && !params.has('paid') && !params.has('plan') && !params.has('post') && !params.has('tab') && !params.has('c')) window.history.replaceState(null, '', '#/' + path)
   }, [toast])
@@ -263,7 +266,7 @@ function UserApp() {
   // Halaman yang tidak ada di kanal ini (mis. Analitik saat membuka TikTok) jatuh ke dasbor kanal
   // #/whatsapp = formulir hubungkan nomor WhatsApp (tidak lewat OAuth), bisa dibuka dari kanal mana pun
   const page: Page = nav.some((n) => n.id === want) || ACCOUNT_NAV.some((n) => n.id === want) || isShop(want) || want === 'whatsapp' ? want : 'dashboard'
-  const planName = billing?.plan.name || 'Gratis'
+  const planName = planLabel(billing?.plan.name) || L('Gratis', 'Free')
   // Di HP, Inbox dibuka dari ikon di bilah atas supaya bilah bawah tidak penuh
   const tabs = [...CHANNEL_NAV[channel], ACCOUNT_NAV.find((n) => n.id === 'settings')!]
   const free = !billing || billing.plan.id === 'free'
@@ -271,8 +274,8 @@ function UserApp() {
   return (
     <div className={'shell' + (rail ? ' rail' : '')}>
       <Promo free={free} announcement={me.announcement} />
-      <aside className="sidebar" aria-label="Menu utama">
-        <a className="sb-logo" href="#/" aria-label="Wanychat, ke halaman utama">
+      <aside className="sidebar" aria-label={L('Menu utama', 'Main menu')}>
+        <a className="sb-logo" href="#/" aria-label={L('Wanychat, ke halaman utama', 'Wanychat, go to the home page')}>
           <img className="brand-mark" src="/brand/logo-icon.png" alt="" /><span className="wordmark">Wanychat</span>
         </a>
         <WorkspaceSwitcher accounts={accounts} channel={channel} go={go} />
@@ -280,40 +283,41 @@ function UserApp() {
           {[...nav, ...ACCOUNT_NAV].map((n) => <NavButton key={n.id} item={n} on={page === n.id || (n.id === 'orders' && isShop(page))} go={go} count={n.id === 'orders' ? me.orders_pending || 0 : n.id === 'inbox' ? unread : 0} />)}
         </nav>
         <div className="sb-gap" />
-        <button className="sb-collapse" onClick={() => setRail(!rail)} aria-label={rail ? 'Lebarkan menu' : 'Ciutkan menu'} title={rail ? 'Lebarkan menu' : 'Ciutkan menu'}>
+        <button className="sb-collapse" onClick={() => setRail(!rail)} aria-label={rail ? L('Lebarkan menu', 'Expand menu') : L('Ciutkan menu', 'Collapse menu')} title={rail ? L('Lebarkan menu', 'Expand menu') : L('Ciutkan menu', 'Collapse menu')}>
           <Icon name={rail ? 'expand' : 'collapse'} size={16} />
         </button>
         <div className="sb-block">
+          <div className="sb-lang"><Icon name="globe" /><span className="sb-lang-t">{L('Bahasa', 'Language')}</span><LangToggle /></div>
           <MeMenu user={user} go={go} logout={logout} />
-          <a className="nav-item" href="#/kontak"><Icon name="help" /><span>Bantuan</span><span className="tip">Bantuan</span></a>
+          <a className="nav-item" href="#/kontak"><Icon name="help" /><span>{L('Bantuan', 'Help')}</span><span className="tip">{L('Bantuan', 'Help')}</span></a>
           {billing && <QuotaRing used={billing.usage.dm} limit={billing.plan.dm} />}
-          <a className={'sb-pro tone-' + planTone(billing)} href="#/billing" aria-label={'Paket ' + planName} title={'Paket ' + planName}><Icon name={PLAN_ICON[planTone(billing)]} size={18} stroke={2.2} /></a>
+          <a className={'sb-pro tone-' + planTone(billing)} href="#/billing" aria-label={L('Paket ', 'Plan ') + planName} title={L('Paket ', 'Plan ') + planName}><Icon name={PLAN_ICON[planTone(billing)]} size={18} stroke={2.2} /></a>
         </div>
         {billing && <PlanCard billing={billing} />}
       </aside>
 
       <header className="mobile-bar">
-        <a className="mb-logo" href="#/" aria-label="Wanychat, ke halaman utama"><img src="/brand/logo-icon.png" alt="" width={32} height={32} /></a>
+        <a className="mb-logo" href="#/" aria-label={L('Wanychat, ke halaman utama', 'Wanychat, go to the home page')}><img src="/brand/logo-icon.png" alt="" width={32} height={32} /></a>
         <WorkspaceSwitcher accounts={accounts} channel={channel} go={go} compact />
         {me.inbox && (
-          <button className={'mb-inbox' + (page === 'inbox' ? ' on' : '')} onClick={() => go('inbox')} aria-label={'Inbox' + (unread ? ', ' + unread + ' belum dibaca' : '')} aria-current={page === 'inbox' ? 'page' : undefined}>
+          <button className={'mb-inbox' + (page === 'inbox' ? ' on' : '')} onClick={() => go('inbox')} aria-label={'Inbox' + (unread ? ', ' + unread + L(' belum dibaca', ' unread') : '')} aria-current={page === 'inbox' ? 'page' : undefined}>
             <Icon name="inbox" size={22} />{unread > 0 && <span className="nav-count" aria-hidden>{unread > 99 ? '99+' : unread}</span>}
           </button>
         )}
-        <button className={'mb-plan tone-' + planTone(billing)} onClick={() => go('billing')}>{free ? 'Upgrade' : billing.trial?.active ? 'Trial ' + planName : planName}</button>
+        <button className="mb-lang" onClick={() => setLang(lang === 'id' ? 'en' : 'id')} aria-label={lang === 'id' ? 'Switch to English' : 'Ganti ke Bahasa Indonesia'}><Icon name="globe" size={15} />{lang.toUpperCase()}</button>
+        <button className={'mb-plan tone-' + planTone(billing)} onClick={() => go('billing')}>{free ? 'Upgrade' : billing.trial?.active ? <>Trial<span className="mb-plan-n"> {planName}</span></> : planName}</button>
       </header>
 
       <main className={'main' + (page === 'inbox' ? ' main-inbox' : '')} id="main">
         {page === 'dashboard' && <BetaWelcome beta={me.beta} />}
         {!!me.orders_pending && page === 'dashboard' && (
           <div className="callout green announce" role="status">
-            {me.orders_pending} bukti bayar menunggu dicek. <a href="#/orders">Buka Toko</a>
+            {me.orders_pending}{L(' bukti bayar menunggu dicek. ', ` payment ${pl(me.orders_pending, 'proof')} waiting for your check. `)}<a href="#/orders">{L('Buka Toko', 'Open Store')}</a>
           </div>
         )}
         {billing?.group_inactive && channel === 'instagram' && (
           <div className="callout pink announce" role="status">
-            Akun ini tidak aktif: paket {billing.plan.name} hanya untuk {billing.accounts_limit} akun Instagram. Automasi akun ini berhenti sampai paket dinaikkan
-            atau akun lain dilepas. <a href="#/billing">Lihat paket</a>
+            {L('Akun ini tidak aktif: paket ', 'This account is inactive: the ')}{planLabel(billing.plan.name)}{L(' hanya untuk ', ' plan only covers ')}{billing.accounts_limit}{L(' akun Instagram. Automasi akun ini berhenti sampai paket dinaikkan atau akun lain dilepas. ', ' Instagram account(s). Its automations are stopped until you upgrade or disconnect another account. ')}<a href="#/billing">{L('Lihat paket', 'See plans')}</a>
           </div>
         )}
         {channel === 'tiktok' && me.tiktok && ['dashboard', 'automations', 'activity'].includes(page) && (
@@ -346,6 +350,7 @@ function UserApp() {
           </button>
         ))}
       </nav>
+      <EmojiDock />
     </div>
   )
 }
@@ -354,7 +359,7 @@ function NavButton({ item, on, go, count = 0 }: { item: NavItem; on: boolean; go
   return (
     <button className={'nav-item' + (on ? ' active' : '')} onClick={() => go(item.id)} aria-current={on ? 'page' : undefined}>
       <Icon name={item.icon} /><span>{item.label}</span><span className="tip" aria-hidden>{item.label}</span>
-      {count > 0 && <span className="nav-count" aria-label={count + ' perlu dicek'}>{count > 99 ? '99+' : count}</span>}
+      {count > 0 && <span className="nav-count" aria-label={count + L(' perlu dicek', ' to check')}>{count > 99 ? '99+' : count}</span>}
     </button>
   )
 }
@@ -393,12 +398,12 @@ function Promo({ free, announcement }: { free: boolean; announcement: string }) 
         {announcement
           ? <span>{announcement}</span>
           : <>
-            <span>Naikkan paket untuk kuota DM lebih besar dan DM tanpa tanda Wanychat</span>
-            <a className="btn green sm" href="#/billing">Lihat paket</a>
-            <a className="link" href="/#harga">Bandingkan harga</a>
+            <span>{L('Naikkan paket untuk kuota DM lebih besar dan DM tanpa tanda Wanychat', 'Upgrade for a bigger DM quota and DMs without the Wanychat tag')}</span>
+            <a className="btn green sm" href="#/billing">{L('Lihat paket', 'See plans')}</a>
+            <a className="link" href="/#harga">{L('Bandingkan harga', 'Compare prices')}</a>
           </>}
       </div>
-      <button className="promo-x" onClick={close} aria-label="Tutup"><Icon name="x" size={16} /></button>
+      <button className="promo-x" onClick={close} aria-label={L('Tutup', 'Close')}><Icon name="x" size={16} /></button>
     </div>
   )
 }
@@ -408,12 +413,12 @@ function QuotaRing({ used, limit }: { used: number; limit: number }) {
   const r = 8, c = 2 * Math.PI * r
   const pct = limit > 0 ? Math.min(1, used / limit) : 0
   return (
-    <a className="sb-quota" href="#/billing" title={`DM otomatis bulan ini: ${fmt(used)} / ${limit > 0 ? fmt(limit) : 'tanpa batas'}`}>
+    <a className="sb-quota" href="#/billing" title={L(`DM otomatis bulan ini: ${fmt(used)} / ${limit > 0 ? fmt(limit) : L('tanpa batas', 'unlimited')}`, `Automated DMs this month: ${fmt(used)} / ${limit > 0 ? fmt(limit) : L('tanpa batas', 'unlimited')}`)}>
       <svg className={'ring' + (pct >= 1 ? ' full' : pct >= 0.8 ? ' warn' : '')} width={22} height={22} viewBox="0 0 22 22" aria-hidden>
         <circle className="track-c" cx={11} cy={11} r={r} />
         <circle className="val-c" cx={11} cy={11} r={r} strokeDasharray={c} strokeDashoffset={c * (1 - pct)} />
       </svg>
-      <span>DM otomatis<b>{fmt(used)}/{limit > 0 ? fmt(limit) : '∞'}</b></span>
+      <span>{L('DM otomatis', 'Automated DMs')}<b>{fmt(used)}/{limit > 0 ? fmt(limit) : '∞'}</b></span>
     </a>
   )
 }
@@ -435,7 +440,7 @@ function MeMenu({ user, go, logout }: { user: User; go: (p: Page) => void; logou
     <div className="me-menu" ref={ref}>
       <button className="nav-item" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
         {user.avatar ? <Avatar className="avatar-dot" src={user.avatar} name={user.name || user.email} /> : <span className="avatar-dot">{initial}</span>}
-        <span>Profil saya</span><span className="tip" aria-hidden>Profil saya</span>
+        <span>{L('Profil saya', 'My profile')}</span><span className="tip" aria-hidden>{L('Profil saya', 'My profile')}</span>
       </button>
       {open && (
         <div className="me-pop" role="menu">
@@ -443,9 +448,9 @@ function MeMenu({ user, go, logout }: { user: User; go: (p: Page) => void; logou
             <div className="ellipsis" style={{ fontWeight: 600, color: 'var(--n900)' }}>{user.name || user.email}</div>
             <div className="small muted ellipsis">{user.email}</div>
           </div>
-          <button role="menuitem" className="ws-item" onClick={() => { setOpen(false); go('settings') }}><Icon name="user" size={16} /> <span className="ellipsis">Pengaturan akun</span></button>
-          <button role="menuitem" className="ws-item" onClick={() => { setOpen(false); go('billing') }}><Icon name="card" size={16} /> <span className="ellipsis">Langganan</span></button>
-          <button role="menuitem" className="ws-item" onClick={logout}><Icon name="logout" size={16} /> <span className="ellipsis">Keluar</span></button>
+          <button role="menuitem" className="ws-item" onClick={() => { setOpen(false); go('settings') }}><Icon name="user" size={16} /> <span className="ellipsis">{L('Pengaturan akun', 'Account settings')}</span></button>
+          <button role="menuitem" className="ws-item" onClick={() => { setOpen(false); go('billing') }}><Icon name="card" size={16} /> <span className="ellipsis">{L('Langganan', 'Subscription')}</span></button>
+          <button role="menuitem" className="ws-item" onClick={logout}><Icon name="logout" size={16} /> <span className="ellipsis">{L('Keluar', 'Log out')}</span></button>
         </div>
       )}
     </div>
@@ -488,8 +493,8 @@ function WorkspaceSwitcher({ accounts, channel, go, compact }: { accounts: Socia
           {cur && <span className="ws-badge"><ChannelLogo type={cur.type} size={16} /></span>}
         </span>
         <span className="ws-text">
-          <b className="ellipsis">{cur ? accountLabel(cur) : 'Belum ada akun'}</b>
-          <span className="small muted ellipsis">{cur ? CHANNEL[cur.type].label + (cur.active ? '' : ' · tidak aktif') : 'Hubungkan Instagram, TikTok, Facebook, atau WhatsApp'}</span>
+          <b className="ellipsis">{cur ? accountLabel(cur) : L('Belum ada akun', 'No account yet')}</b>
+          <span className="small muted ellipsis">{cur ? CHANNEL[cur.type].label + (cur.active ? '' : L(' · tidak aktif', ' · inactive')) : L('Hubungkan Instagram, TikTok, Facebook, atau WhatsApp', 'Connect Instagram, TikTok, Facebook, or WhatsApp')}</span>
         </span>
         <span aria-hidden className="ws-caret"><Icon name="down" size={14} /></span>
       </button>
@@ -504,13 +509,13 @@ function WorkspaceSwitcher({ accounts, channel, go, compact }: { accounts: Socia
                   <button key={a.id} role="menuitem" className={'ws-item' + (on ? ' on' : '')} disabled={!!busy} onClick={() => pick(a)}>
                     <Avatar src={a.avatar} fallback={avatarFallback(a)} name={accountLabel(a)} />
                     <span className="ellipsis">{accountLabel(a)}</span>
-                    {busy === a.type + a.id ? <Spinner /> : on ? <span aria-label="sedang dibuka" style={{ display: "grid" }}><Icon name="check" size={16} /></span> : !a.active ? <span className="badge orange">nonaktif</span> : null}
+                    {busy === a.type + a.id ? <Spinner /> : on ? <span aria-label={L('sedang dibuka', 'currently open')} style={{ display: "grid" }}><Icon name="check" size={16} /></span> : !a.active ? <span className="badge orange">{L('nonaktif', 'inactive')}</span> : null}
                   </button>
                 )
               })}
             </div>
           ))}
-          <button role="menuitem" className="ws-item add" onClick={() => { setOpen(false); go('settings') }}><Icon name="plus" size={15} /> {accounts.length ? 'Tambah / kelola akun' : 'Hubungkan akun'}</button>
+          <button role="menuitem" className="ws-item add" onClick={() => { setOpen(false); go('settings') }}><Icon name="plus" size={15} /> {accounts.length ? L('Tambah / kelola akun', 'Add / manage accounts') : L('Hubungkan akun', 'Connect account')}</button>
         </div>
       )}
     </div>

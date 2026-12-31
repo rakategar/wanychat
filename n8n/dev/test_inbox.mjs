@@ -283,7 +283,7 @@ check('kirim', r.route === 'send' && r.text === 'Halo' && r.contact_id === UID, 
 check('jeda terlalu lama ditolak', (await route('inbox.pause', { conv: CV, minutes: 99999 })).status === 400)
 
 const crow = (extra = {}) => ({ id: 1, conv_id: CV, owner_id: GID, channel: 'instagram', account_id: IG, contact_id: UID, username: 'nadia.r', last_at: ago(1), last_in_at: ago(1), updatedAt: ago(1), ...extra })
-const q = { gid: GID, conv: CV, account_id: IG, contact_id: UID, channel: 'instagram', accounts: [{ channel: 'instagram', id: IG }], text: 'Halo', ref: 'abcdefgh1', after: '', cursor: 'c' }
+const q = { gid: GID, conv: CV, account_id: IG, contact_id: UID, channel: 'instagram', accounts: [{ channel: 'instagram', id: IG }], text: 'Halo', media: [], ref: 'abcdefgh1', after: '', cursor: 'c' }
 const sync = async (rows, qx = {}) => (await run('inbox_sync.js', { 'Baca Settings': S(), 'Cek Permintaan': { ...q, ...qx }, 'Baca Jeda': [], 'Baca Percakapan': rows, 'Baca Pesan Baru': [] }))[0]
 r = await sync([crow(), crow({ id: 2, conv_id: 'b', read_at: ago(0) }), crow({ id: 3, conv_id: 'c', done_at: ago(0) }), crow({ id: 4, conv_id: 'd', last_in_at: null }), crow({ id: 5, conv_id: 'e', account_id: '999' })])
 check('belum dibaca / selesai dihitung; bot-saja & akun terlepas disembunyikan', r.response.unread === 1 && r.response.conversations.map((x) => x.id).join() === CV + ',b,c' && r.response.conversations[2].done, r)
@@ -300,6 +300,70 @@ out = await send(graph({ fail: { message: 'outside of allowed window', error_sub
 check('ditolak Meta: alasan jelas, bot tidak dijeda', /24 jam/.test(kind(out, 'resp')[0].response.message.error) && !kind(out, 'pause').length, out)
 out = await send(async () => { throw new Error('timeout') })
 check('koneksi putus: diminta cek dulu sebelum kirim ulang', /Cek dulu/.test(kind(out, 'resp')[0].response.message.error), out)
+
+console.log('Inbox: lampiran, jadwal, catatan, label')
+const OUT = `inbox/${GID}/out-${'a'.repeat(40)}.jpg`, PDF = OUT.replace('.jpg', '.pdf')
+const s3on = { settings: S3 }
+r = await route('inbox.upload', { conv: CV, mime: 'image/jpeg', size: 1000 }, s3on)
+check('unggah: URL bertanda tangan ke folder grup sendiri', r.status === 200 && new RegExp(`^inbox/${GID}/out-[a-f0-9]{40}\\.jpg$`).test(r.response.key) && /X-Amz-Signature/.test(r.response.url), r)
+check('unggah: jenis asing, terlalu besar, kosong, percakapan lain, bucket mati ditolak', (await route('inbox.upload', { conv: CV, mime: 'image/svg+xml', size: 9 }, s3on)).status === 400
+  && (await route('inbox.upload', { conv: CV, mime: 'constructor', size: 9 }, s3on)).status === 400 && (await route('inbox.upload', { conv: CV, mime: 'image/png', size: 9e6 }, s3on)).status === 400
+  && (await route('inbox.upload', { conv: CV, mime: 'image/png', size: 0 }, s3on)).status === 400 && (await route('inbox.upload', { conv: 'instagram:9:9', mime: 'image/png', size: 9 }, s3on)).status === 404
+  && (await route('inbox.upload', { conv: CV, mime: 'image/png', size: 9 })).status === 503)
+check('kirim: kunci lampiran grup lain / bentuk lain ditolak', (await route('inbox.send', { conv: CV, ref: 'abcdefgh1', media: { key: OUT.replace(GID, OTHER) } })).status === 400
+  && (await route('inbox.send', { conv: CV, ref: 'abcdefgh1', media: { key: `inbox/${GID}/out-../../x.jpg` } })).status === 400)
+r = await route('inbox.send', { conv: CV, ref: 'abcdefgh1', text: 'ikut', media: { key: PDF, name: 'menu.pdf' } })
+check('kirim: lampiran PDF jadi jenis file, teks tidak digabung', r.route === 'send' && r.text === '' && r.media[0].t === 'file' && r.media[0].n === 'menu.pdf', r)
+const soon = (min) => new Date(Date.now() + min * 60000).toISOString()
+check('jadwal: waktu lampau ditolak, akan datang diterima', (await route('inbox.schedule', { conv: CV, ref: 'abcdefgh1', text: 'x', at: ago(1) })).status === 400
+  && (await route('inbox.schedule', { conv: CV, ref: 'abcdefgh1', text: 'x', at: 'besok' })).status === 400 && (await route('inbox.schedule', { conv: CV, ref: 'abcdefgh1', text: 'x', at: soon(60) })).route === 'schedule')
+check('catatan: kosong / kepanjangan ditolak, baris ber-source note', (await route('inbox.note', { conv: CV, ref: 'abcdefgh1', text: ' ' })).status === 400
+  && (await route('inbox.note', { conv: CV, ref: 'abcdefgh1', text: 'x'.repeat(2001) })).status === 400 && (await route('inbox.note', { conv: CV, ref: 'abcdefgh1', text: 'ok' })).row.source === 'note')
+check('label: id aneh ditolak, dobel dibuang', (await route('inbox.label', { conv: CV, labels: ['x,y'] })).status === 400 && (await route('inbox.label', { conv: CV, labels: ['a'.repeat(12), 'a'.repeat(12)] })).labels === 'a'.repeat(12))
+check('pengingat: lampau & ngawur ditolak, kosong = hapus', (await route('inbox.remind', { conv: CV, at: ago(5) })).status === 400 && (await route('inbox.remind', { conv: CV, at: 'x' })).status === 400
+  && (await route('inbox.remind', { conv: CV, at: '' })).remind_at === null && (await route('inbox.remind', { conv: CV, at: soon(9) })).route === 'set_remind')
+check('kit: tanpa nama / jenis asing / hapus tanpa id ditolak', (await route('inbox.kit_save', { kind: 'label', name: ' ' })).status === 400 && (await route('inbox.kit_save', { kind: 'x', name: 'a' })).status === 400
+  && (await route('inbox.kit_del', { kind: 'label' })).status === 400 && (await route('inbox.kit_save', { kind: 'reply', name: 'a' })).status === 400)
+check('jadwal/batal/catatan/label/favorit/pengingat percakapan lain 404', (await Promise.all(['inbox.schedule', 'inbox.unschedule', 'inbox.note', 'inbox.note_del', 'inbox.label', 'inbox.star', 'inbox.remind'].map((a) => route(a, { conv: 'instagram:9:9', ref: 'abcdefgh1' })))).every((x) => x.status === 404))
+
+const head = (size, type, status = 200) => async (o) => (o.method === 'HEAD' ? { statusCode: status, body: '', headers: { 'content-length': String(size), 'content-type': type } } : { statusCode: 204, body: '', headers: {} })
+const mq = { ...q, text: '', media: [{ t: 'image', k: OUT, m: 'image/jpeg', n: 'a.jpg' }] }
+const preM = async (http) => (await run('inbox_presend.js', { 'Baca Settings': S(S3), 'Cek Permintaan': mq, 'Baca Percakapan Kirim': [crow()], 'Cari Kiriman': [{}] }, http))[0]
+r = await preM(head(5000, 'image/jpeg')); check('lampiran ada di bucket: siap dikirim', r.route === 'send' && r.type === 'image' && r.has_media === true, r)
+check('lampiran belum terunggah / jenis beda / kebesaran ditolak', (await preM(head(0, '', 404))).status === 400 && (await preM(head(5000, 'text/html'))).status === 400 && (await preM(head(9e6, 'image/jpeg'))).status === 400)
+const sch = async (o = {}) => (await run('inbox_schedule.js', { 'Baca Settings': S(S3), 'Cek Permintaan': { ...q, at: soon(o.min ?? 60), ...o.q }, 'Baca Percakapan Jadwalkan': [o.conv || crow()], 'Baca Antrean': o.rows || [{}] }, o.http))[0]
+r = await sch(); check('jadwal disimpan pending', r.route === 'save' && r.status === 'pending' && r.response.scheduled.ref === q.ref, r)
+check('jadwal di luar 24 jam ditolak', (await sch({ min: 1439 })).status === 409)
+r = await sch({ rows: [{ id: 1, ref: q.ref, text: 'Halo', send_at: soon(5), status: 'pending' }] }); check('jadwal dobel tidak disimpan ulang', r.route === 'direct' && r.response.ok, r)
+check('antrean dibatasi 200', (await sch({ rows: Array.from({ length: 200 }, (_, i) => ({ id: i + 1, ref: 'r' + i, status: 'pending' })) })).status === 429)
+
+const job = (extra = {}) => ({ id: 1, ref: 'jobjob001', owner_id: GID, conv_id: CV, channel: 'instagram', account_id: IG, contact_id: UID, text: 'Halo lagi', media: '', send_at: ago(1), status: 'sending', ...extra })
+const worker = (jobs, http, o = {}) => run('inbox_worker.js', { 'Baca Settings Jadwal': S({ ...S3, ...o.settings }), 'Klaim Terjadwal': jobs, 'Baca Akun Jadwal': o.accounts || [igAcc], 'Baca Halaman Jadwal': [], 'Baca Billing Jadwal': o.billing || pro,
+  'Pilih Percakapan Jadwal': o.convs || [crow()] }, http)
+g = graph(); out = await worker([job()], g.http)
+check('terjadwal terkirim: status, pesan, percakapan, log; bot tidak dijeda', kind(out, 'job')[0].status === 'sent' && kind(out, 'msg')[0].status === 'ok' && kind(out, 'conv').length === 1 && kind(out, 'log').length === 1 && !kind(out, 'pause').length, out)
+g = graph(); out = await worker([job({ id: 2, ref: 'jobjob002', text: 'B', send_at: ago(1) }), job({ text: 'A', send_at: ago(2) })], g.http)
+check('dua jadwal satu percakapan: urut jam kirim', g.sent().map((x) => x.body.message.text).join() === 'A,B', g.sent())
+g = graph(); out = await worker([job({ text: '', media: JSON.stringify(mq.media) })], g.http)
+check('terjadwal lampiran: URL bertanda tangan', g.sent()[0].body.message.attachment.type === 'image' && /X-Amz-Signature/.test(g.sent()[0].body.message.attachment.payload.url), g.sent())
+g = graph(); out = await worker([job()], g.http, { convs: [crow({ last_in_at: ago(1445) })] })
+check('terjadwal lewat 24 jam: gagal dan dicatat', !g.sent().length && kind(out, 'job')[0].status === 'failed' && kind(out, 'msg')[0].status === 'error', out)
+g = graph(); out = await worker([job()], g.http, { accounts: [] })
+check('akun dilepas: gagal tanpa menulis ke percakapan', !g.sent().length && kind(out, 'job')[0].status === 'failed' && !kind(out, 'msg').length, out)
+g = graph(); out = await worker([job()], g.http, { settings: { inbox_mode: 'off' } }); check('Inbox dimatikan: jadwal tidak dikirim', !g.sent().length && kind(out, 'job')[0].status === 'failed', out)
+g = graph(); out = await worker([job()], g.http, { billing: [{ ...pro[0], suspended: true }] }); check('akun dinonaktifkan: jadwal tidak dikirim', !g.sent().length, out)
+out = await run('inbox_stuck.js', {}, undefined, [job()]); check('jadwal macet: tidak dikirim ulang, admin diberi tahu', out[0].status === 'error' && /tidak pasti/.test(out[0].error) && out[0].source === 'admin', out)
+
+const kitRow = { id: 1, uid: 'b'.repeat(12), owner_id: GID, kind: 'label', name: 'VIP', color: 'red' }
+const kit = async (op, item, rows = [kitRow]) => (await run('inbox_kit.js', { 'Cek Permintaan': { gid: GID, op, item }, 'Baca Kit': rows }))[0]
+check('kit: daftar, baru, ubah, hapus', (await kit('list')).response.items[0].name === 'VIP' && /^[a-f0-9]{12}$/.test((await kit('save', { kind: 'label', uid: '', name: 'Baru', color: '', body: '' })).uid)
+  && (await kit('save', { kind: 'label', uid: kitRow.uid, name: 'vip', color: '', body: '' })).route === 'save' && (await kit('del', { kind: 'label', uid: kitRow.uid })).route === 'del')
+check('kit: nama dobel, tidak ditemukan, penuh ditolak', (await kit('save', { kind: 'label', uid: '', name: 'vip' })).status === 409 && (await kit('del', { kind: 'label', uid: 'c'.repeat(12) })).status === 404
+  && (await kit('save', { kind: 'label', uid: '', name: 'x' }, Array.from({ length: 30 }, (_, i) => ({ ...kitRow, id: i + 1, uid: String(i).padStart(12, '0'), name: 'L' + i })))).status === 409)
+const th = (await run('inbox_thread.js', { 'Baca Settings': S(), 'Cek Permintaan': { ...q, older: false }, 'Baca Percakapan Satu': [crow({ labels: 'x,y', starred: true, remind_at: ago(1), read_at: ago(0) })], 'Baca Kontak': [{}], 'Baca Pesan': [{}], 'Baca Pesanan Kontak': [{}],
+  'Baca Terjadwal': [job({ status: 'pending', send_at: soon(9) }), job({ id: 3, ref: 'jobjob003', status: 'pending', send_at: soon(5) })] }))[0]
+check('isi percakapan: jadwal urut, label, favorit, pengingat', th.response.scheduled.map((x) => x.ref).join() === 'jobjob003,jobjob001' && th.response.conversation.labels.length === 2 && th.response.conversation.starred && th.response.conversation.remind_at, th)
+r = await sync([crow({ read_at: ago(0), remind_at: ago(1) })]); check('pengingat jatuh tempo ikut dihitung', r.response.unread === 1, r)
 
 console.log('Superadmin: setelan Inbox')
 const saNodes = (values) => ({ 'Baca Users SA': [{ id: 1, uid: GID, group_id: GID, email: 'uji@toko.id' }], 'Baca Beta SA': [], 'Baca Billing': [], 'Baca Settings': S({ inbox_mode: 'off' }),
