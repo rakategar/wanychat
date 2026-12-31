@@ -86,7 +86,9 @@
       "orders": "PaQ9Zkz6vSdlm4aR",
       "beta": "r2aoPRSNJFvDHqh3",
       "conversations": "AD3Mi59avk8T1Kyl",
-      "messages": "NzKIWntBlKDicp1k"
+      "messages": "NzKIWntBlKDicp1k",
+      "inbox_kit": "t8HsRMQ1vOcK8xZ1",
+      "outbox": "ILvAdYUCAJNtPw7v"
     },
     "smtp": {
       "id": "toHrI2BzMojBewnm",
