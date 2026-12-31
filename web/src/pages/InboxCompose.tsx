@@ -21,6 +21,7 @@ export function Composer({ conv, drafts, until, now, closed, replies, onSaveKit,
   const [text, setText] = useState(drafts[key] || '')
   const [files, setFiles] = useState<OutFile[]>([])
   const [busy, setBusy] = useState(false)
+  const [saving, setSaving] = useState(false) // jadwal / catatan sedang disimpan: teks dikunci supaya ketikan baru tidak ikut terhapus saat selesai
   const [rec, setRec] = useState<{ r: Recording; at: number } | null>(null)
   const [, tick] = useState(0)
   const [pick, setPick] = useState(0)
@@ -83,9 +84,9 @@ export function Composer({ conv, drafts, until, now, closed, replies, onSaveKit,
     if (!can) return
     const t = text.trim()
     if (note) {
-      setBusy(true)
+      setBusy(true); setSaving(true)
       try { await onNote(t); set('') } catch (e) { toast((e as Error).message, 'error') }
-      setBusy(false)
+      setBusy(false); setSaving(false)
       return
     }
     const f = files
@@ -95,12 +96,12 @@ export function Composer({ conv, drafts, until, now, closed, replies, onSaveKit,
   }
   const later = async (at: string) => {
     const t = text.trim()
-    setBusy(true)
+    setBusy(true); setSaving(true)
     try {
       for (const f of files) { await onSchedule(at, { file: f }); setFiles((l) => l.filter((x) => x.id !== f.id)) }
       if (t) { await onSchedule(at, { text: t }); set('') }
     } catch (e) { toast((e as Error).message, 'error') }
-    setBusy(false)
+    setBusy(false); setSaving(false)
   }
 
   // "/kata" di awal kolom = cari balasan cepat
@@ -116,8 +117,8 @@ export function Composer({ conv, drafts, until, now, closed, replies, onSaveKit,
 
   const tabs = (
     <div className="ib-modes" role="tablist">
-      <button type="button" role="tab" aria-selected={!note} className={note ? '' : 'on'} onClick={() => swap('reply')}>{L('Balas', 'Reply')}</button>
-      <button type="button" role="tab" aria-selected={note} className={note ? 'on' : ''} onClick={() => swap('note')}>{L('Catatan', 'Note')}</button>
+      <button type="button" role="tab" aria-selected={!note} disabled={saving} className={note ? '' : 'on'} onClick={() => swap('reply')}>{L('Balas', 'Reply')}</button>
+      <button type="button" role="tab" aria-selected={note} disabled={saving} className={note ? 'on' : ''} onClick={() => swap('note')}>{L('Catatan', 'Note')}</button>
       {!note && !closed && <span className="ib-bar-info">{over ? <span className="err">{L('Terlalu panjang, pecah jadi beberapa pesan', 'Too long, split it into several messages')}</span> : size > TEXT_MAX * 0.8 ? <span className="muted">{fmt(size)}/{fmt(TEXT_MAX)}</span> : <span className={left < 3 * 3600000 ? 'ib-late' : 'muted'}>{L('Bisa dibalas sampai ', 'You can reply until ')}{untilText(new Date(until).toISOString()).replace(/^at /, '')}</span>}</span>}
     </div>
   )
@@ -138,7 +139,7 @@ export function Composer({ conv, drafts, until, now, closed, replies, onSaveKit,
         <div className="ib-rec" role="status"><span className="ib-rec-dot" /><b>{Math.floor(secs / 60)}:{String(secs % 60).padStart(2, '0')}</b><span className="small muted">{L('Merekam pesan suara', 'Recording a voice message')}</span>
           <button type="button" className="btn sm" onClick={() => { rec.r.cancel(); setRec(null) }}>{L('Batal', 'Cancel')}</button><button type="button" className="btn sm primary" onClick={stopRec}>{L('Selesai', 'Done')}</button></div>
       ) : (
-        <textarea ref={ta} className="input" rows={1} value={text} data-no-emoji maxLength={note ? 2000 : undefined} placeholder={note ? L('Tulis catatan untuk timmu, pelanggan tidak melihatnya', 'Write a note for your team, the customer never sees it') : L('Tulis balasan', 'Write a reply')}
+        <textarea ref={ta} className="input" rows={1} value={text} readOnly={saving} data-no-emoji maxLength={note ? 2000 : undefined} placeholder={note ? L('Tulis catatan untuk timmu, pelanggan tidak melihatnya', 'Write a note for your team, the customer never sees it') : L('Tulis balasan', 'Write a reply')}
           aria-label={note ? L('Tulis catatan', 'Write a note') : L('Tulis balasan', 'Write a reply')} onChange={(e) => { set(e.target.value); setHush(false) }}
           onPaste={(e) => { const f = [...e.clipboardData.files]; if (!note && f.length) { e.preventDefault(); add(f) } }}
           onKeyDown={(e) => {

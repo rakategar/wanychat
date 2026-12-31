@@ -139,9 +139,9 @@ const boxMsgs: Record<string, InboxMsg[]> = {
   [boxConvs[0].id]: [
     mg('customer', 'Kak, sambal goreng ati masih ada?', 1500), mg('bot', 'Halo Nadia! Masih ada kak. Ini daftar harga lengkapnya: warungsenja.id/menu', 1500, { rule: 'Kirim katalog' }),
     mg('customer', 'Harga box isi 4 berapa ya', 42), mg('ai', 'Box isi 4 harganya Rp85.000 kak, sudah termasuk nasi dan kerupuk.', 41, { rule: 'Balasan AI' }),
-    mg('customer', '', 9, { type: 'image', media: [{ t: 'image', url: '/lp/av/5.webp', name: '', mime: 'image/webp' }] }), mg('customer', 'Yang ini kan?', 9),
+    mg('customer', '', 9, { type: 'image', media: [{ t: 'image', url: '/lp/kuliner.webp', name: '', mime: 'image/webp' }] }), mg('customer', 'Yang ini kan?', 9),
     mg('app', 'Betul kak, yang itu.', 7), mg('customer', 'Kalau ambil 3 box bisa dikirim sore ini kak?', 3)],
-  [boxConvs[2].id]: [mg('customer', 'kak ini bukti transfernya', 47), mg('customer', '', 46, { type: 'image', media: [{ t: 'image', url: '/lp/av/3.webp', name: '', mime: 'image/webp' }] })],
+  [boxConvs[2].id]: [mg('customer', 'kak ini bukti transfernya', 47), mg('customer', '', 46, { type: 'image', media: [{ t: 'image', url: '/lp/kuliner.webp', name: '', mime: 'image/webp' }] })],
 }
 const kitRows: InboxKit[] = [
   { id: 'aaaaaaaaaaa1', kind: 'label', name: 'Calon pembeli', color: 'green', body: '' }, { id: 'aaaaaaaaaaa2', kind: 'label', name: 'Katering', color: 'orange', body: '' }, { id: 'aaaaaaaaaaa3', kind: 'label', name: 'Komplain', color: 'pink', body: '' },
