@@ -430,7 +430,7 @@ export const emptyTtRule = (): Rule => ({
   post_ids: '*',
   keywords: '',
   match_mode: 'contains',
-  comment_replies: 'Makasih udah komen {username}! Info lengkap di bio ya\nSiap kak {username}, cek link di bio',
+  comment_replies: 'Makasih udah komen {username}! Senang kamu mampir\nHalo kak {username}, makasih udah mampir ya\nSiap kak {username}, info lengkapnya ada di bio',
   dm_message: '',
   dm_button_title: '',
   dm_content: '',

@@ -79,6 +79,8 @@ const ttComments = (openId, token, videoId, cursor) => ttCall('GET', '/business/
   business_id: openId, video_id: videoId, max_count: 30, sort_field: 'create_time', sort_order: 'desc', status: 'ALL',
 }, cursor ? { cursor } : {}) });
 const ttReplyComment = (openId, token, videoId, commentId, text) => ttCall('POST', '/business/comment/reply/create/', { token, body: { business_id: openId, video_id: videoId, comment_id: commentId, text } });
+const ttReplies = (openId, token, videoId, commentId) => ttCall('GET', '/business/comment/reply/list/', { token, qs: {
+  business_id: openId, video_id: videoId, comment_id: commentId, max_count: 30, sort_field: 'create_time', sort_order: 'desc', status: 'ALL' } });
 const ttHide = (openId, token, videoId, commentId, hide) => ttCall('POST', '/business/comment/hide/', { token, body: { business_id: openId, video_id: videoId, comment_id: commentId, action: hide ? 'HIDE' : 'UNHIDE' } });
 
 // Baris lengkap wany_tt_accounts (upsert menimpa semua kolom)

@@ -153,6 +153,7 @@ export const EVENT_META: Record<string, { label: string; color: string; icon: st
   tt_ai_reply: { label: L('Balasan AI', 'AI replies'), color: 'green', icon: 'spark' },
   tt_hide: { label: L('Disembunyikan', 'Hidden'), color: 'orange', icon: 'eyeoff' },
   tt_error: { label: L('Koneksi TikTok', 'TikTok connection'), color: 'red', icon: 'alert' },
+  tt_reply_hidden: { label: L('Balasan belum tampil', 'Reply not visible'), color: 'orange', icon: 'eyeoff' },
   tt_video_gone: { label: L('Video tidak tersedia', 'Video unavailable'), color: 'orange', icon: 'alert' },
   fb_hide: { label: L('Disembunyikan', 'Hidden'), color: 'orange', icon: 'eyeoff' },
   fb_like: { label: L('Disukai', 'Liked'), color: 'pink', icon: 'heart' },

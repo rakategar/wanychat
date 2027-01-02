@@ -27,6 +27,7 @@ function fakeTikTok() {
       const start = Number(o.qs.cursor || 0)
       return ok({ comments: list.slice(start, start + 30), cursor: start + 30, has_more: start + 30 < list.length })
     }
+    if (p.startsWith('/business/comment/reply/list')) return ok({ comments: api.replyList || [], has_more: false })
     if (p.startsWith('/business/comment/reply/create')) { api.replies.push(o.body); return ok({ comment_id: 'r' + api.replies.length }) }
     if (p.startsWith('/business/comment/hide')) { api.hidden.push(o.body); return ok({}) }
     return { statusCode: 404, body: { code: 404, message: 'unknown ' + p } }
@@ -249,12 +250,12 @@ const two = fixture({ rules: [rule(1, { post_ids: '9001', name: 'Hilang' }), rul
 api.gone = ['9001']; api.videos = [{ item_id: '7001', comments: 1 }]; api.comments['7001'] = [comment('g1', '7001', 'harga?', 5)]
 sd.tt = { [OID]: { since: NOW_S() - 60, last: 0, videos: {}, seen: [] } }
 let all = []
-for (let i = 0; i < 6; i++) { all.push(...await run('tt_auto.js', two, api.http, sd)); age(sd, 120000) }
+for (let i = 0; i < 9; i++) { all.push(...await run('tt_auto.js', two, api.http, sd)); age(sd, 120000) }
 check('video dihapus tidak menghentikan video lain di akun itu', api.replies.length === 1 && api.replies[0].comment_id === 'g1', all)
 check('video dihapus: tidak ada tt_error, satu catatan "dilewati" dengan nama automasinya', logs(all, 'tt_error').length === 0 && logs(all, 'tt_video_gone').length === 1 && logs(all, 'tt_video_gone')[0].status === 'skipped' && logs(all, 'tt_video_gone')[0].rule_name === 'Hilang' && logs(all, 'tt_video_gone')[0].media_id === '9001', all)
 const goneReads = () => api.calls.filter((c) => c.startsWith('/business/comment/list')).length
 let before = goneReads()
-check('video dihapus: setelah 3 kali gagal tidak dibaca tiap putaran', before === 3 + 1, before)
+check('video dihapus: setelah 6 kali gagal tidak dibaca tiap putaran', before === 6 + 1, before)
 sd.tt[OID].gone['9001'].at -= 7 * 3600000; api.gone = []; api.comments['9001'] = [comment('g2', '9001', 'harga dong', 1)]
 out = await run('tt_auto.js', two, api.http, sd)
 check('video tersedia lagi -> automasinya jalan lagi', api.replies.length === 2 && !sd.tt[OID].gone['9001'], out)
@@ -266,7 +267,7 @@ check('DNS gagal sesaat -> diulang di putaran yang sama, tanpa log', logs(out, '
 api = fakeTikTok(); sd = {}; api.netDown = 'timeout of 20000ms exceeded'; all = []
 for (let i = 0; i < 4; i++) { all.push(...await run('tt_auto.js', fixture(), api.http, sd)); age(sd, 120000) }
 check('timeout 4 putaran -> belum dicatat, tidak diulang di putaran yang sama', logs(all, 'tt_error').length === 0 && api.calls.length === 4, [all, api.calls])
-for (let i = 0; i < 4; i++) { all.push(...await run('tt_auto.js', fixture(), api.http, sd)); age(sd, 120000) }
+for (let i = 0; i < 7; i++) { all.push(...await run('tt_auto.js', fixture(), api.http, sd)); age(sd, 120000) }
 check('timeout terus berlanjut -> dicatat sekali', logs(all, 'tt_error').length === 1 && /berturut-turut/.test(logs(all, 'tt_error')[0].error), all)
 api.netDown = ''
 out = await run('tt_auto.js', fixture(), api.http, sd)
@@ -278,6 +279,30 @@ api = fakeTikTok(); sd = {}; api.videos = [{ item_id: '7001', comments: 1 }]; ap
 sd.tt = { [OID]: { since: NOW_S() - 60, last: 0, videos: {}, seen: [] } }; api.throws = [null, null, 'read ECONNRESET']
 out = await run('tt_auto.js', fixture(), api.http, sd)
 check('koneksi putus saat membalas -> tidak langsung dikirim ulang (cegah dobel)', api.calls.filter((c) => c.startsWith('/business/comment/reply')).length === 1, api.calls)
+
+console.log('Balasan tidak seperti spam')
+api = fakeTikTok(); api.videos = [{ item_id: '7001', comments: 2 }]
+const orang = { username: 'sonsonn', user_id: 'u9' }
+const fresh = () => ({ tt: { [OID]: { since: NOW_S() - 600, last: 0, videos: {}, seen: [] } } })
+const varian = [rule(1, { keywords: 'prikitiw, mau, harga', comment_replies: 'A {username} cek bio\nA {username} cek bio\nB {username} link di bio\nC {username} siap' })]
+sd = fresh(); api.comments['7001'] = [comment('k1', '7001', 'PRIKITIWW', 20, orang), comment('k2', '7001', 'Prikitiww', 10, orang)]
+out = await run('tt_auto.js', fixture({ rules: varian }), api.http, sd)
+check('komentar sama dari orang sama (beda huruf besar) -> satu balasan, satu dilewati', api.replies.length === 1 && api.replies[0].comment_id === 'k1' && logs(out, 'tt_reply').map((l) => l.status).join() === 'ok,skipped', out)
+api.comments['7001'].push(comment('k3', '7001', 'prikitiw', 0, { username: 'lain', user_id: 'u8' })); api.videos[0].comments = 4; age(sd)
+await run('tt_auto.js', fixture({ rules: varian }), api.http, sd)
+check('komentar sama dari orang lain tetap dibalas, teks tidak diulang', api.replies.length === 2 && api.replies[1].text[0] !== api.replies[0].text[0], api.replies)
+sd = fresh(); sd.tt[OID].people = { '7001:u9': { at: Date.now() - 60000, gist: 'halo', bio: true } }; api.replies = []
+await run('tt_auto.js', fixture({ rules: varian }), api.http, sd)
+check('orang yang sudah diarahkan ke bio dapat variasi tanpa bio', api.replies[0].text === 'C @sonsonn siap', api.replies)
+sd.tt[OID].people['7001:u9'].at -= 11 * 60000; api.replies = []; api.videos[0].comments = 6; age(sd)
+api.comments['7001'].push(comment('k4', '7001', 'prikitiw', 0, orang)); await run('tt_auto.js', fixture({ rules: varian }), api.http, sd)
+check('setelah 10 menit komentar yang sama dibalas lagi', api.replies.some((r) => r.comment_id === 'k4'), api.replies)
+const ids = sd.tt[OID].checks.map((k) => k.rid)
+for (const k of sd.tt[OID].checks) k.at -= 6 * 60000
+api.replyList = ids.slice(1).map((id) => ({ comment_id: id, status: 'PUBLIC' })); age(sd)
+out = await run('tt_auto.js', fixture({ rules: varian }), api.http, sd)
+check('balasan yang hilang di TikTok dicatat sekali, yang publik tidak', ids.length > 0 && logs(out, 'tt_reply_hidden').length === ids.filter((id) => !api.replyList.some((x) => x.comment_id === id)).length && sd.tt[OID].checks.length === 0, [ids, out])
+
 const schedNodes = { 'Baca Settings TikTok Token': settings }
 api = fakeTikTok(); api.netDown = 'timeout of 20000ms exceeded'
 out = await run('sched_tt_refresh.js', schedNodes, api.http, {}, [ttAcc()])

@@ -236,7 +236,7 @@ function TtRuleEditor({ initial, videos, username, avatar, billing, onCancel, on
                 <TemplateInput label={L('Variasi balasan', 'Reply variations')} rows={4} value={r.comment_replies} vars={VARS.tiktok} onChange={(v) => set('comment_replies', v)} />
               </Field>
               {tooLong.length > 0 && <p className="hint" style={{ color: 'var(--danger)' }}>{tooLong.length}{L(' baris lebih dari ', ' line(s) over ')}{MAX}{L(' karakter.', ' characters.')}</p>}
-              <p className="hint">{L('Hindari link di balasan; TikTok bisa menganggapnya spam. Arahkan ke "link di bio".', 'Avoid links in replies; TikTok may treat them as spam. Point people to the "link in bio".')}</p>
+              <p className="hint">{L('TikTok bisa menyaring balasan yang mirip spam, sehingga hanya kamu yang melihatnya. Jangan tulis link, buat kalimat yang benar-benar berbeda, dan jangan semuanya mengajak ke bio. Komentar sama dari orang yang sama dalam 10 menit hanya dibalas sekali.', 'TikTok may filter replies that look like spam, so only you can see them. Leave out links, write lines that really differ, and do not point every one to your bio. The same comment from the same person within 10 minutes is answered once.')}</p>
             </Section>
           )}
 
