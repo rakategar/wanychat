@@ -1,5 +1,5 @@
-// Automasi komentar TikTok (dipanggil Schedule tiap 5 menit). Accounts API tidak mengirim webhook komentar, jadi
-// komentar baru diambil lewat polling: daftar video (jumlah komentar per video) -> hanya video yang jumlah komentarnya
+// Automasi komentar TikTok (dipanggil Schedule tiap 1 menit). Komentar baru diambil lewat polling:
+// daftar video (jumlah komentar per video) -> hanya video yang jumlah komentarnya
 // berubah yang dibaca komentarnya. Rule TikTok = baris wany_rules dengan channel "tiktok", account_id = open_id.
 // Urutan per komentar: rule "sembunyikan" yang cocok -> sembunyikan; rule balasan yang cocok -> balas publik;
 // tidak cocok & ada rule AI -> balasan AI (node DeepSeek di hilir). Komentar akun sendiri & balasan (anak komentar) dilewati.
@@ -13,18 +13,24 @@ for (const it of $('Baca Settings').all()) if (it.json.key) settings[it.json.key
 if (!ttReady() || settings.engine_enabled === 'false') return [];
 
 const NOW = Date.now();
-const BUDGET_MS = 20000; // putaran tiap 2 menit: baca/balas ≤ 20 dtk, sisanya untuk AI & log (batas eksekusi 58 dtk, tidak tumpang tindih)
+const BUDGET_MS = 20000; // putaran tiap 1 menit: baca/balas ≤ 20 dtk, sisanya untuk AI & log (batas eksekusi 58 dtk, tidak tumpang tindih)
 const MAX_VIDEOS = 10; // video terbaru yang dipantau untuk rule "semua video"
 const MAX_PAGES = 3; // halaman komentar (30/halaman) per video per putaran
 const MAX_AI = 3; // balasan AI per putaran (sisanya di putaran berikut)
 const MAX_RETRY = 3; // balasan yang gagal karena gangguan jaringan / server TikTok dicoba lagi di putaran berikut
 const transient = (r) => r.code === -1 || Number(r.code) >= 500 && Number(r.code) < 600 || /EPROTO|ECONN|ETIMEDOUT|EAI_AGAIN|socket|timeout|TLS|SSL/i.test(String(r.error || ''));
 const SEEN_KEEP = 600;
-const QUIET_FAILS = 5; // gangguan sesaat baru dicatat ke log bila terjadi di 5 putaran berturut-turut (sekitar 10 menit)
-const GONE_CONFIRM = 3; // video dianggap tidak tersedia setelah 3 putaran berturut-turut gagal
+const QUIET_FAILS = 10; // gangguan sesaat baru dicatat ke log bila terjadi di 10 putaran berturut-turut (sekitar 10 menit)
+const GONE_CONFIRM = 6; // video dianggap tidak tersedia setelah 6 putaran berturut-turut gagal
 const GONE_RECHECK_MS = 6 * 3600000; // lalu dicek lagi tiap 6 jam (bisa saja dibuat publik lagi)
-const freeMin = Math.max(1, Number(settings.tt_poll_free_min) || 2);
-const paidMin = Math.max(1, Number(settings.tt_poll_paid_min) || 2);
+const freeMin = Math.max(1, Number(settings.tt_poll_free_min) || 1);
+const paidMin = Math.max(1, Number(settings.tt_poll_paid_min) || 1);
+// Balasan yang mirip dan beruntun bisa disaring TikTok (hanya terlihat oleh pemilik akun). Karena itu: satu jawaban untuk
+// komentar yang sama dari orang yang sama, variasi bergantian, dan tidak berulang kali mengarahkan orang yang sama ke bio.
+const SAME_COMMENT_MS = 10 * 60000;
+const PERSON_KEEP_MS = 24 * 3600000;
+const CHECK_AFTER_MS = 5 * 60000; // balasan dicek ulang sekali setelah 5 menit
+const CHECK_MAX = 3; // pengecekan balasan per putaran per akun
 
 const plans = loadPlans(settings);
 const month = monthKey(NOW);
@@ -56,6 +62,19 @@ const norm = (s) => String(s || '').toLowerCase().normalize('NFKD').replace(/[̀
 const words = (s) => String(s || '').split(/[,\n]/).map(norm).filter(Boolean);
 const lines = (s) => String(s || '').split('\n').map(x => x.trim()).filter(Boolean);
 const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
+const BIO = /\b(bio|link|tautan|profil)/i;
+// "PRIKITIWW", "prikitiw!!" dan "Prikitiww" dianggap komentar yang sama; emoji saja dibandingkan apa adanya
+const gist = (s) => norm(s).replace(/[^\p{L}\p{N}]+/gu, '').replace(/(\p{L})\1+/gu, '$1') || norm(s);
+// Variasi yang paling lama tidak dipakai akun ini; orang yang baru diarahkan ke bio diutamakan dapat variasi tanpa bio
+function pickReply(variants, recent, avoidBio) {
+  let pool = [...new Set(variants)];
+  const noBio = pool.filter(v => !BIO.test(v));
+  if (avoidBio && noBio.length) pool = noBio;
+  const last = (v) => recent.lastIndexOf(v);
+  const unused = pool.filter(v => last(v) < 0);
+  if (unused.length) return pick(unused);
+  return pool.sort((x, y) => last(x) - last(y))[0];
+}
 const fill = (tpl, username) => String(tpl || '')
   .replace(/\{username\}/gi, username ? '@' + username : 'kak')
   .replace(/\{nama\}/gi, username || 'kak');
@@ -106,7 +125,7 @@ for (const { a } of queue) {
   if (!ttActiveInGroup(a, igAll, ttAll, plan)) continue;
 
   // Titik awal baca = saat rule diaktifkan (updatedAt), bukan run pertama: komentar yang masuk di antara
-  // rule dibuat dan putaran berikutnya (≤ 5 menit) tetap terbaca. Dibatasi 30 menit ke belakang.
+  // rule dibuat dan putaran berikutnya tetap terbaca. Dibatasi 30 menit ke belakang.
   const nowS = Math.floor(NOW / 1000);
   const ruleTimes = rules.map(r => secs(r.updatedAt || r.createdAt)).filter(n => n > 0);
   const ruleStart = ruleTimes.length ? Math.max(nowS - 1800, Math.min(nowS, ...ruleTimes)) : nowS;
@@ -115,6 +134,10 @@ for (const { a } of queue) {
   if (!st.gone || typeof st.gone !== 'object') st.gone = {};
   if (!st.retry || typeof st.retry !== 'object') st.retry = {};
   else if (ruleStart < Number(st.since)) { st.since = ruleStart; st.videos = {}; } // state dibuat terlambat: baca ulang sekali
+  if (!Array.isArray(st.recent)) st.recent = [];
+  if (!Array.isArray(st.checks)) st.checks = [];
+  if (!st.people || typeof st.people !== 'object') st.people = {};
+  for (const k of Object.keys(st.people)) if (NOW - Number(st.people[k].at) > PERSON_KEEP_MS) delete st.people[k];
   const every = (Number(plan.price) > 0 ? paidMin : freeMin) * 60000;
   if (st.last && NOW - st.last < every - 30000) continue;
   st.last = NOW;
@@ -252,6 +275,9 @@ for (const { a } of queue) {
       if (aiRule && aiReady && aiCount >= MAX_AI) { done = false; break; } // batas per putaran: sisanya putaran berikut
       seenSet.add(cid); st.seen.push(cid);
       const retrying = !!st.retry[cid];
+      const pkey = vid + ':' + (who.ig_user_id || username);
+      const person = (who.ig_user_id || username) && st.people[pkey] || null;
+      const answered = (reply) => { if (who.ig_user_id || username) st.people[pkey] = { at: NOW, gist: gist(text), bio: BIO.test(reply) || !!(person && person.bio) }; };
       if (!retrying) { log(Object.assign({ type: 'tt_comment_in', text }, who)); u.comments++; u.changed = true; }
       // Gagal sementara (jaringan / server TikTok): komentar dibuka lagi untuk putaran berikut, tanpa log dobel
       const again = (r) => {
@@ -260,6 +286,12 @@ for (const { a } of queue) {
         seenSet.delete(cid); st.seen = st.seen.filter(x => x !== cid); done = false;
         return true;
       };
+
+      if (!hideRule && (rule || aiRule && aiReady) && person && person.gist === gist(text) && NOW - Number(person.at) < SAME_COMMENT_MS) {
+        log(Object.assign({ type: rule ? 'tt_reply' : 'tt_ai_reply', status: 'skipped', rule: rule || aiRule,
+          text: 'Komentar yang sama dari orang ini baru saja dijawab. Tidak dibalas lagi supaya tidak dianggap spam oleh TikTok.' }, who));
+        continue;
+      }
 
       if (rule) {
         if (isTrue(rule.hide_comment)) {
@@ -270,10 +302,17 @@ for (const { a } of queue) {
         }
         const variants = lines(rule.comment_replies);
         if (variants.length) {
-          const reply = fill(pick(variants), username).slice(0, 150);
+          const variant = pickReply(variants, st.recent, !!(person && person.bio));
+          const reply = fill(variant, username).slice(0, 150);
           const r = await ttReplyComment(oid, token, vid, cid, reply);
           if (again(r)) continue;
           log(Object.assign({ type: 'tt_reply', status: r.ok ? 'ok' : 'error', rule, text: reply, error: r.error }, who));
+          if (r.ok) {
+            st.recent.push(variant);
+            answered(reply);
+            const rid = String((r.data && (r.data.comment_id || r.data.reply_id)) || '');
+            if (rid) st.checks.push({ at: NOW, rid, cid, vid, username, rule_id: String(rule.id), rule_name: String(rule.name || '') });
+          }
         }
         continue;
       }
@@ -288,6 +327,7 @@ for (const { a } of queue) {
         continue;
       }
       aiCount++;
+      answered('');
       const persona = (plan.persona && a.ai_persona) || settings.gemini_persona || '';
       const aiContext = withCatalog(aiRule.ai_context, prodBy[gid], payBy[gid], text);
       u.ai_tokens += Math.ceil((persona.length + aiContext.length + text.length + 400) / 4) + 80;
@@ -298,6 +338,26 @@ for (const { a } of queue) {
     if (done && Number.isFinite(count)) st.videos[vid] = count;
     else delete st.videos[vid];
   }
+
+  // Cek ulang balasan: bila TikTok melaporkannya tidak publik / tidak ada, pemilik diberi tahu di Aktivitas.
+  // API dibaca sebagai pemilik akun, jadi balasan yang disaring diam-diam bisa saja tetap terbaca normal di sini.
+  const due = st.checks.filter(k => NOW - Number(k.at) >= CHECK_AFTER_MS).slice(0, CHECK_MAX);
+  for (const k of due) {
+    if (Date.now() - NOW > BUDGET_MS) break;
+    const r = await ttReplies(oid, token, k.vid, k.cid);
+    if (!r.ok && ttTransient(r) && (k.n || 0) < MAX_RETRY) { k.n = (k.n || 0) + 1; continue; }
+    st.checks = st.checks.filter(x => x !== k);
+    if (!r.ok || r.data.has_more) continue; // tidak bisa dipastikan: jangan menuduh
+    const mine = (r.data.comments || []).find(c => String(c.comment_id) === k.rid);
+    const status = mine ? String(mine.status || '').toUpperCase() : '';
+    if (mine && (!status || status === 'PUBLIC')) continue;
+    log({ type: 'tt_reply_hidden', status: 'skipped', rule: { id: k.rule_id, name: k.rule_name }, username: k.username, ref_id: k.rid, media_id: k.vid,
+      text: 'Balasan sudah dikirim, tetapi tidak tampil di TikTok. Kemungkinan disaring TikTok atau sudah dihapus.' });
+  }
+  if (st.checks.length > 50) st.checks = st.checks.slice(-50);
+  if (st.recent.length > 40) st.recent = st.recent.slice(-40);
+  const pk = Object.keys(st.people);
+  if (pk.length > 300) for (const k of pk.sort((x, y) => st.people[x].at - st.people[y].at).slice(0, pk.length - 300)) delete st.people[k];
   if (!shaky) st.fails = 0;
   if (!bad && !shaky) st.errMsg = '';
   if (st.seen.length > SEEN_KEEP) st.seen = st.seen.slice(-SEEN_KEEP);
